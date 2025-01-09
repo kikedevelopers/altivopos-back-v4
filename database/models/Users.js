@@ -18,7 +18,7 @@ const schema = new mongoose.Schema({
     password: {
         type: String,
     },
-    business: {
+    company: {
         type: mongoose.Schema.Types.ObjectId,
         ref: 'Company',
     },

@@ -1,6 +1,8 @@
 const router = require('express').Router()
 
-const privates = []
+const privates = [
+    require('./user'),
+]
 
 for( let private of privates ){
     router.use(private)

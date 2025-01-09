@@ -60,6 +60,9 @@ module.exports = class RegisterAdmin {
             company.name = company_name
             await company.save({ session })
 
+            user.company = company._id
+            await user.save({ session })
+
             const resp = {
                 ...user.toJSON(),
                 company: {...company.toJSON()}

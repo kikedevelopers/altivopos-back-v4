@@ -1,7 +1,9 @@
+const securityStrategy = require('../middlewares/SecurityStrategy');
 const ErrorHandler = require('../middlewares/ErrorHandler');
 
 const getEnv = require('../utils/getEnv');
 const public_routes = require('../routes/public');
+const private_routes = require('../routes/private');
 require('../database/config')
 
 const morgan = require('morgan');
@@ -14,6 +16,7 @@ const NODE_ENV = getEnv('NODE_ENV') || "production";
 app.use(express.json())
 app.use(morgan('tiny'))
 app.use('/api/v1', public_routes) // Rutas de acceso libre
+app.use('/api/v1', securityStrategy, private_routes) // Rutas protegidas
 app.use(ErrorHandler) // Middleware de manejo de errores
 
 app.listen(PORT, () => {
