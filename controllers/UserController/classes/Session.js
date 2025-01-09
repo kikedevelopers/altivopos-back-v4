@@ -4,7 +4,7 @@ module.exports = class Session {
         this.company_model = require('../../../database/models/Company');
     }
 
-    data({ user_id="67801bf2608f6f32c72ee59f" }){
+    data({ user_id }){
         const data = this.user_model.findOne({
             _id: user_id
         })

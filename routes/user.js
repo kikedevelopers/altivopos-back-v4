@@ -5,12 +5,14 @@ const router = require('express').Router()
 
 router.get('/SessionInfo', async (req, res) => {
     try {
-        const body = req.body
-        const resp = await UserController.SessionInfo(body)
+        const { user } = (req?.locals || {})
+
+        const resp = await UserController.SessionInfo({ user_id: user._id })
         res.status(200).json(SuccessResponse({
             message: 'Información de sesión obtenida exitosamente',
             payload: resp
         }))
+
     } catch (error) {
         throw error
     }

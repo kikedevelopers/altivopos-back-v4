@@ -1,0 +1,18 @@
+const routeLocals = (request) => {
+    try {
+        const HttpError = require('../classes/HttpError')
+        const { user, company } = (request?.locals || {})
+        if( !user?._id || !company?._id ) throw new HttpError('No se encontró el identificador del usuario o de la empresa.', 401, 'UNAUTHORIZED')
+    
+        return {
+            user_id: user._id,
+            company_id: company._id,
+            user,
+            company
+        }
+    } catch (error) {
+        throw error
+    }
+}
+
+module.exports = routeLocals
