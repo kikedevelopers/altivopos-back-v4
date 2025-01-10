@@ -32,10 +32,16 @@ const schema = new mongoose.Schema({
         type: mongoose.Schema.Types.ObjectId,
         ref: 'Company',
         required: true
+    },
+    isArchived: {
+        type: Boolean,
+        required: true,
+        default: false
     }
 }, { timestamps: true, collection: "customers", versionKey: false });
 
-schema.index({ company: 1 });
+schema.index({ company: 1, createdAt: -1 });
+schema.index({ company: 1, isArchived: 1, createdAt: -1 });
 schema.index({ company: 1, name: 1 }, { unique: true });
 
 module.exports = mongoose.model("Customer", schema);

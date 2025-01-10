@@ -16,8 +16,37 @@ router.post('/SaveCustomer{/:customer_id}', async (req, res) => {
             user,
             company_id
         })
+        res.status(201).json(SuccessResponse({
+            message: Boolean(customer_id) ? 'Datos del cliente actualizados exitosamente.' : 'Cliente registrado exitosamente.',
+            payload: resp
+        }))
+    } catch (error) {
+        throw error
+    }
+})
+
+router.get('/GetCustomers', async (req, res) => {
+    try {
+        const { company_id } = routeLocals(req)
+
+        const resp = await CustomerController.GetCustomers({ company_id })
         res.status(200).json(SuccessResponse({
-            message: 'Cliente registrado exitosamente',
+            message: 'Lista de clientes obtenida exitosamente',
+            payload: resp
+        }))
+    } catch (error) {
+        throw error
+    }
+})
+
+router.get('/GetCustomer/:customer_id', async (req, res) => {
+    try {
+        const { customer_id } = req.params
+        const { company_id } = routeLocals(req)
+
+        const resp = await CustomerController.GetCustomer({ company_id, customer_id })
+        res.status(200).json(SuccessResponse({
+            message: 'Cliente obtenido exitosamente',
             payload: resp
         }))
     } catch (error) {
