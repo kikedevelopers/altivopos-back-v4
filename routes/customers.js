@@ -54,4 +54,19 @@ router.get('/GetCustomer/:customer_id', async (req, res) => {
     }
 })
 
+router.post('/ChangeCustomerStatus/:customer_id', async (req, res) => {
+    try {
+        const { customer_id } = req.params
+        const { company_id } = routeLocals(req)
+
+        const resp = await CustomerController.ChangeCustomerStatus({ company_id, customer_id })
+        res.status(200).json(SuccessResponse({
+            message: (resp?.isArchived === true) ? 'Cliente archivado exitosamente' : 'Cliente recuperado exitosamente',
+            payload: resp
+        }))
+    } catch (error) {
+        throw error
+    }
+})
+
 module.exports = router
