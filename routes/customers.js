@@ -28,8 +28,8 @@ router.post('/SaveCustomer{/:customer_id}', async (req, res) => {
 router.get('/GetCustomers', async (req, res) => {
     try {
         const { company_id } = routeLocals(req)
-
-        const resp = await CustomerController.GetCustomers({ company_id })
+        const queries = req.query
+        const resp = await CustomerController.GetCustomers({ company_id, ...queries })
         res.status(200).json(SuccessResponse({
             message: 'Lista de clientes obtenida exitosamente',
             payload: resp

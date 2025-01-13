@@ -4,13 +4,13 @@ module.exports = class GetCustomer {
         this.mongoose_types = require('mongoose').Types;
     }
 
-    async all({ company_id }){
+    async all({ company_id, archived=0 }){
         try {
             if( this.mongoose_types.ObjectId.isValid(company_id) === false ) throw new HttpError('El identificador del cliente no es valido.', 400, 'INVALID_ID')
     
             const customers = await this.customer_model.find({
                 company: company_id,
-                isArchived: false
+                ...this.isArchived(archived)
             })
             .select({ updatedAt: 0, company: 0 })
             .sort({ createdAt: -1 })

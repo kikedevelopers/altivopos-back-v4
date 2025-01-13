@@ -1,5 +1,6 @@
 const securityStrategy = require('../middlewares/SecurityStrategy');
 const ErrorHandler = require('../middlewares/ErrorHandler');
+const SuccessResponseHandler = require('../middlewares/SuccessResponseHandler');
 
 const getEnv = require('../utils/getEnv');
 const public_routes = require('../routes/public');
@@ -8,6 +9,7 @@ require('../database/config')
 
 const morgan = require('morgan');
 const express = require('express');
+const cors = require('cors');
 const app = express();
 
 const PORT = getEnv('PORT');
@@ -15,6 +17,12 @@ const NODE_ENV = getEnv('NODE_ENV') || "production";
 
 app.use(express.json())
 app.use(morgan('tiny'))
+
+app.use(cors({
+    origin: getEnv('NODE_ENV') === "development" ? '*' : "www.altivopos.com",
+}))
+
+app.use(SuccessResponseHandler)
 app.use('/api/v1', public_routes) // Rutas de acceso libre
 app.use('/api/v1', securityStrategy, private_routes) // Rutas protegidas
 app.use(ErrorHandler) // Middleware de manejo de errores

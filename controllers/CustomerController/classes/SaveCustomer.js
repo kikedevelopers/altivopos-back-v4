@@ -30,6 +30,11 @@ module.exports = class SaveCustomer {
     }
 
     schema(){
+        const meta_data = {
+            _id: z.string().trim(),
+            id: z.number().min(1),
+            name: z.string().trim(),
+        }
         return z.object({
             name: z
                 .string({ message: "El nombre del cliente es requerido." })
@@ -53,7 +58,33 @@ module.exports = class SaveCustomer {
                 .string({ message: "El numero de teléfono no tiene un formato valido." })
                 .trim()
                 .optional(),
-        })
+            business_name: z
+                .string()
+                .trim()
+                .optional(),
+            type_organization: z.object(meta_data)
+                .nullable()
+                .optional(),
+            type_liability: z.object(meta_data)
+                .nullable()
+                .optional(),
+            type_regime: z.object(meta_data)
+                .nullable()
+                .optional(),
+            type_document_identification: z.object(meta_data)
+                .nullable()
+                .optional(),
+            email: z
+                .string()
+                .trim()
+                .optional(),
+            department: z.object(meta_data)
+                .nullable()
+                .optional(),
+            municipality: z.object(meta_data)
+                .nullable()
+                .optional(),
+            })
     }
 
     validateSchema(payload){
@@ -95,14 +126,22 @@ module.exports = class SaveCustomer {
         }
     }
 
-    async save({ name, document_number, dv, address, phone_number, user, company_id }){
+    async save({ name, business_name, type_organization, type_liability, type_regime, type_document_identification, document_number, dv, email, address, phone_number, department, municipality, user, company_id }){
         try {
             const customer = await this.customer_model.create({
                 name,
+                business_name,
+                type_organization,
+                type_liability,
+                type_regime,
+                type_document_identification,
                 document_number,
                 dv,
+                email,
                 address,
                 phone_number,
+                department,
+                municipality,
                 company: company_id,
             })
             return customer
@@ -111,19 +150,27 @@ module.exports = class SaveCustomer {
         }
     }
 
-    async update({ name, document_number, dv, address, phone_number, user, customer_id }){
+    async update({ name, business_name, type_organization, type_liability, type_regime, type_document_identification, document_number, dv, email, address, phone_number, department, municipality, user, customer_id }){
         try {
 
             const customer = await this.customer_model.findOneAndUpdate({ _id: customer_id }, {
                 $set: {
                     name,
+                    business_name,
+                    type_organization,
+                    type_liability,
+                    type_regime,
+                    type_document_identification,
                     document_number,
                     dv,
+                    email,
                     address,
-                    phone_number
+                    phone_number,
+                    department,
+                    municipality,
                 }
             }, { new: true })
-            .select({ updatedAt: 0 })
+            .select({ updatedAt: 0, company: 0 })
             .lean()
 
             return customer

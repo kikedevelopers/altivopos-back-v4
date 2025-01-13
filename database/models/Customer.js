@@ -1,10 +1,32 @@
 const mongoose = require("mongoose");
 
+const types_schema = new mongoose.Schema({
+    _id: { type: mongoose.Schema.Types.ObjectId },
+    id: { type: Number, min: 1 },
+    name: { type: String, trim: true, }
+}, { _id: false, versionKey: false })
+
 const schema = new mongoose.Schema({
     name: {
         type: String,
         trim: true,
         required: true,
+    },
+    business_name: {
+        type: String,
+        trim: true,
+    },
+    type_organization: {
+        type: types_schema,
+    },
+    type_liability: {
+        type: types_schema,
+    },
+    type_regime: {
+        type: types_schema,
+    },
+    type_document_identification: {
+        type: types_schema,
     },
     document_number: {
         type: String,
@@ -18,9 +40,19 @@ const schema = new mongoose.Schema({
         type: String,
         trim: true,
     },
+    email: {
+        type: String,
+        trim: true,
+    },
     phone_number: {
         type: String,
         trim: true,
+    },
+    department: {
+        type: types_schema,
+    },
+    municipality: {
+        type: types_schema,
     },
     balance: {
         type: Number,
@@ -38,7 +70,7 @@ const schema = new mongoose.Schema({
         required: true,
         default: false
     }
-}, { timestamps: true, collection: "customers", versionKey: false });
+}, { timestamps: true, collection: "customers", versionKey: false, autoIndex: true });
 
 schema.index({ company: 1, createdAt: -1 });
 schema.index({ company: 1, isArchived: 1, createdAt: -1 });

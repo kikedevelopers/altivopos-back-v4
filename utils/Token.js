@@ -7,6 +7,7 @@ module.exports = {
             const getEnv = require('../utils/getEnv')
             const SECRET_KEY = getEnv("SECRET_KEY")
             const expiresIn = {
+                development: dayjs().add(1, 'year').diff(dayjs(), 'seconds'), // Usuario especial de desarrollo
                 admin: dayjs().add(1, 'week').diff(dayjs(), 'seconds'),
                 user: dayjs().endOf('day').diff(dayjs(), 'seconds')
             }
