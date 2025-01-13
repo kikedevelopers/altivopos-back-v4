@@ -14,7 +14,7 @@ pipelines:
             - echo "Subiendo los archivos al servidor..."
             - scp -r ./* $HOST_USERNAME@$HOST:/var/www/backend_public/
             - echo "Instalando dependencias..."
-            - ssh $HOST_USERNAME@$HOST "cd /var/www/backend_public && npm install"
+            - ssh $HOST_USERNAME@$HOST "source ~/.bashrc && cd /var/www/backend_public && sudo npm install"
           services:
             - ssh-agent
 definitions:
