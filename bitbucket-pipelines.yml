@@ -14,7 +14,9 @@ pipelines:
             - echo "Subiendo los archivos al servidor..."
             - scp -r ./* $HOST_USERNAME@$HOST:/var/www/backend_public/
             - echo "Instalando dependencias..."
-            - ssh $HOST_USERNAME@$HOST "export NVM_DIR=\"$HOME/.nvm\" && [ -s \"$NVM_DIR/nvm.sh\" ] && \. \"$NVM_DIR/nvm.sh\" && cd /var/www/backend_public && sudo npm install"
+            - ssh $HOST_USERNAME@$HOST "sudo node --version"
+            - ssh $HOST_USERNAME@$HOST "sudo npm --version"
+            - ssh $HOST_USERNAME@$HOST "source ~/.bashrc && cd /var/www/backend_public && sudo npm i"
           services:
             - ssh-agent
 definitions:
