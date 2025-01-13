@@ -4,8 +4,8 @@ pipelines:
       - step:
           name: Compilado y despliegue
           image: node:20
-          caches:
-            - node
+          # caches:
+          #   - node
           script:
             - ssh-keyscan -H $HOST >> ~/.ssh/known_hosts
             - echo "Verificando si el directorio existe y creando si es necesario..."
@@ -14,12 +14,12 @@ pipelines:
             - echo "Subiendo los archivos al servidor..."
             - scp -r ./* $HOST_USERNAME@$HOST:/var/www/backend_public/
             - echo "Instalando dependencias..."
-            - ssh $HOST_USERNAME@$HOST "sudo su && bash --login && cd /var/www/backend_public && sudo npm i"
+            - ssh $HOST_USERNAME@$HOST "sudo su && cd /var/www/backend_public && sudo npm i"
           services:
             - ssh-agent
 definitions:
-  caches:
-    node: ~/.npm
+  # caches:
+  #   node: ~/.npm
   services:
     ssh-agent:
       image: atlassian/default-image:2
