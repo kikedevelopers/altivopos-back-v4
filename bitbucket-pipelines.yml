@@ -7,14 +7,16 @@ pipelines:
           # caches:
           #   - node
           script:
+            - echo "Instalando dependencias..."
+            - npm install
             - ssh-keyscan -H $HOST >> ~/.ssh/known_hosts
             - echo "Verificando si el directorio existe y creando si es necesario..."
             - ssh $HOST_USERNAME@$HOST "if [ ! -d /var/www/backend_public ]; then sudo mkdir -p /var/www/backend_public && sudo chown -R kike:kike /var/www/backend_public; fi"
             - ssh $HOST_USERNAME@$HOST "sudo chown -R $HOST_USERNAME:$HOST_USERNAME /var/www/backend_public && sudo chmod -R 777 /var/www/backend_public"
             - echo "Subiendo los archivos al servidor..."
             - scp -r ./* $HOST_USERNAME@$HOST:/var/www/backend_public/
-            - echo "Instalando dependencias..."
-            - ssh $HOST_USERNAME@$HOST "sudo su && cd /var/www/backend_public && sudo npm i"
+            # - echo "Instalando dependencias..."
+            # - ssh $HOST_USERNAME@$HOST "sudo su && cd /var/www/backend_public && sudo npm i"
           services:
             - ssh-agent
 definitions:
