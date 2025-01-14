@@ -19,7 +19,7 @@ app.use(express.json())
 app.use(morgan('tiny'))
 
 app.use(cors({
-    origin: getEnv('NODE_ENV') === "development" ? '*' : ["altivopos.com"],
+    origin: getEnv('NODE_ENV') === "development" ? '*' : ["http://altivopos.com", "https://altivopos.com"],
 }))
 
 app.use(SuccessResponseHandler)
