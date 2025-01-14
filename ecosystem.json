@@ -1,0 +1,15 @@
+{
+  "apps": [
+    {
+      "name": "api.altivopos.com",
+      "script": "bin/www",
+      "env": {
+        "NODE_ENV": "production",
+        "PORT": "4001",
+        "DB_HOST": "mongodb://34.134.2.46:27027,34.134.2.46:27028,34.134.2.46:27029",
+        "DB_NAME": "altivopos",
+        "SECRET_KEY": "4lt1v0sS3cuR"
+      }
+    }
+  ]
+}
