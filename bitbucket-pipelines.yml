@@ -17,10 +17,12 @@ pipelines:
             - scp -r ./* $HOST_USERNAME@$HOST:/var/www/backend_public/
             - echo "Ejecutando npm install dentro del servidor..."
             - ssh $HOST_USERNAME@$HOST "
-                export NVM_DIR=\$HOME/.nvm;
-                source \$NVM_DIR/nvm.sh;
-                nvm use 22.13.0 || nvm install 22.13.0;
+                sudo su -c '
+                export NVM_DIR=/root/.nvm;
+                [ -s \$NVM_DIR/nvm.sh ] && . \$NVM_DIR/nvm.sh;
+                nvm install 22.13.0 || nvm use 22.13.0;
                 cd /var/www/backend_public && npm install
+                '
               "
           services:
             - ssh-agent
