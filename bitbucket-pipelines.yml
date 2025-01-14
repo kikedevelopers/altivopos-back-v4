@@ -17,10 +17,9 @@ pipelines:
             - scp -r ./* $HOST_USERNAME@$HOST:/var/www/backend_public/
             - echo "Ejecutando npm install dentro del servidor..."
             - ssh $HOST_USERNAME@$HOST "
-                sudo su;
                 export NVM_DIR=\$HOME/.nvm;
                 source \$NVM_DIR/nvm.sh;
-                nvm use;
+                nvm use 22.13.0 || nvm install 22.13.0;
                 cd /var/www/backend_public && npm install
               "
           services:
