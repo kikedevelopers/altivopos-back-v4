@@ -3,6 +3,7 @@ const router = require('express').Router()
 const privates = [
     require('./user'),
     require('./customers'),
+    require('./products_and_services'),
     require('./utils'),
 ]
 

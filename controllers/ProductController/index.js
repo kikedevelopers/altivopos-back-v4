@@ -1,0 +1,12 @@
+const Product = require("./classes/Product")
+
+module.exports = {
+    SaveProduct: async (payload) => { // Registrar o Actualizar producto
+        try {
+            const product = new Product()
+            return await product.save(payload)
+        } catch (error) {
+            throw error
+        }
+    },
+}

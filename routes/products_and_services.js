@@ -1,0 +1,29 @@
+const { SuccessResponse } = require('../utils/AppResponse')
+const ProductController = require('../controllers/ProductController')
+const routeLocals = require('../utils/RouteLocals')
+const upload = require('../utils/multer')
+
+const router = require('express').Router()
+
+router.post('/SaveProduct{/:product_id}', upload.none(), async (req, res) => {
+    try {
+        const body = req.body
+        const { product_id } = req.params
+        const { user, company_id } = routeLocals(req)
+
+        const resp = await ProductController.SaveProduct({
+            ...body,
+            product_id,
+            user,
+            company_id
+        })
+        res.status(201).json(SuccessResponse({
+            message: Boolean(product_id) ? 'Datos del producto actualizados exitosamente.' : 'Producto registrado exitosamente.',
+            payload: resp
+        }))
+    } catch (error) {
+        throw error
+    }
+})
+
+module.exports = router
