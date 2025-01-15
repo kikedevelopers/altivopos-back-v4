@@ -18,4 +18,15 @@ module.exports = class Product {
             throw error
         }
     }
+    
+    async getOne(payload){
+        try {
+            const FindProducts = require("./FindProducts")
+            const findProducts = new FindProducts()
+            const resp = await findProducts.one(payload)
+            return resp
+        } catch (error) {
+            throw error
+        }
+    }
 }

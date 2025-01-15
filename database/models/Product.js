@@ -39,9 +39,15 @@ const schema = new mongoose.Schema({
         required: true,
     },
     prices: [{
+        _id: false,
         sale_price: { type: Number, min: 0, required: true },
         profit: { type: Number, min: 0, required: true },
         percentage: { type: Number, min: 0, required: true },
+    }],
+    recipe: [{
+        _id: false,
+        item_id: { type: mongoose.Schema.Types.ObjectId },
+
     }],
     isCompound: {
         type: Boolean,
@@ -63,5 +69,6 @@ const schema = new mongoose.Schema({
 schema.index({ company: 1, createdAt: -1 });
 schema.index({ company: 1, isArchived: 1, createdAt: -1 });
 schema.index({ company: 1, name: 1 }, { unique: true });
+schema.index({ company: 1, barcode: 1 }, { unique: true });
 
 module.exports = mongoose.model("Product", schema);

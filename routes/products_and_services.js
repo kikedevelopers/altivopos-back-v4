@@ -26,4 +26,23 @@ router.post('/SaveProduct{/:product_id}', upload.none(), async (req, res) => {
     }
 })
 
+router.get('/GetProduct/:product_id', upload.none(), async (req, res) => {
+    try {
+        const { product_id } = req.params
+        const { user, company_id } = routeLocals(req)
+
+        const resp = await ProductController.GetProduct({
+            product_id,
+            company_id,
+            user,
+        })
+        res.status(201).json(SuccessResponse({
+            message: Boolean(resp?._id) ? 'Producto encontrado.' : 'El producto no existe.',
+            payload: resp
+        }))
+    } catch (error) {
+        throw error
+    }
+})
+
 module.exports = router

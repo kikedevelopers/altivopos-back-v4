@@ -9,4 +9,12 @@ module.exports = {
             throw error
         }
     },
+    GetProduct: async (payload) => { // Obtener un producto
+        try {
+            const product = new Product()
+            return await product.getOne(payload)
+        } catch (error) {
+            throw error
+        }
+    },
 }
