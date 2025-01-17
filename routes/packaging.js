@@ -1,0 +1,28 @@
+const { SuccessResponse } = require('../utils/AppResponse')
+const PackagingController = require('../controllers/PackagingController')
+const routeLocals = require('../utils/RouteLocals')
+
+const router = require('express').Router()
+
+router.post('/SavePackaging{/:packaging_id}', async (req, res) => {
+    try {
+        const body = req.body
+        const { packaging_id } = req.params
+        const { user, company_id } = routeLocals(req)
+
+        const resp = await PackagingController.SavePackaging({
+            ...body,
+            packaging_id,
+            user,
+            company_id
+        })
+        res.status(201).json(SuccessResponse({
+            message: Boolean(packaging_id) ? 'Datos del embalaje actualizados exitosamente.' : 'Embalaje registrado exitosamente.',
+            payload: resp
+        }))
+    } catch (error) {
+        throw error
+    }
+})
+
+module.exports = router

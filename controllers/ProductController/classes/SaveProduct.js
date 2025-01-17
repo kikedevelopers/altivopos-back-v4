@@ -5,9 +5,9 @@ module.exports = class SaveProduct {
 
     async exec(payload={}){
         try {
-            const { name, description, stock, min_stock, skucode, barcode, cost, prices, isCompound, company_id } = (payload || {})
+            const { name, description, stock, min_stock, skucode, barcode, cost, prices, consecutive, recipes, isCompound, company_id } = (payload || {})
             const result = await this.model_product.create({
-                name, description, stock, min_stock, skucode, barcode, cost, prices, isCompound, company: company_id
+                name, consecutive, description, stock, min_stock, skucode, barcode, cost, prices, recipes, isCompound, company: company_id
             })
             return result
         } catch (error) {

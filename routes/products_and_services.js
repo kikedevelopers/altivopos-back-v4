@@ -5,7 +5,7 @@ const upload = require('../utils/multer')
 
 const router = require('express').Router()
 
-router.post('/SaveProduct{/:product_id}', upload.none(), async (req, res) => {
+router.post('/SaveProduct{/:product_id}', upload.none(), async (req, res) => { // Crea / Actualiza un producto
     try {
         const body = req.body
         const { product_id } = req.params
@@ -19,6 +19,25 @@ router.post('/SaveProduct{/:product_id}', upload.none(), async (req, res) => {
         })
         res.status(201).json(SuccessResponse({
             message: Boolean(product_id) ? 'Datos del producto actualizados exitosamente.' : 'Producto registrado exitosamente.',
+            payload: resp
+        }))
+    } catch (error) {
+        throw error
+    }
+})
+
+router.post('/BulkProductUpload', upload.none(), async (req, res) => { // Procesa un archivo con productos
+    try {
+        const body = req.body
+        const { user, company_id } = routeLocals(req)
+
+        const resp = await ProductController.BulkProductUpload({
+            ...body,
+            user,
+            company_id
+        })
+        res.status(201).json(SuccessResponse({
+            message: 'Productos cargados exitosamente.',
             payload: resp
         }))
     } catch (error) {

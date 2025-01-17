@@ -9,6 +9,14 @@ module.exports = {
             throw error
         }
     },
+    BulkProductUpload: async (payload) => { // Procesa un archivo con productos
+        try {
+            const product = new Product()
+            return await product.bulkUpload(payload)
+        } catch (error) {
+            throw error
+        }
+    },
     GetProduct: async (payload) => { // Obtener un producto
         try {
             const product = new Product()

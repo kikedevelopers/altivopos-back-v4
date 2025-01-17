@@ -24,7 +24,8 @@ mongoose.connect(`${DB_HOST}/${DB_NAME}?replicaSet=rs0`)
             console.log(`Sincronizando índices para el modelo: ${model_name}`);
             model.syncIndexes()
             .then(() => console.log(`Índices sincronizados para el modelo: ${model_name}`))
-            .catch(err => console.log(`Error al sincronizar índices para el modelo: ${model_name}`, err));}
+            .catch(err => console.log(`Error al sincronizar índices para el modelo: ${model_name}`, err));
+        }
     })
     .catch(err => console.log("Error de conexión con MongoDB", err))
 

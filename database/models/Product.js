@@ -1,11 +1,5 @@
 const mongoose = require("mongoose");
 
-const types_schema = new mongoose.Schema({
-    _id: { type: mongoose.Schema.Types.ObjectId },
-    id: { type: Number, min: 1 },
-    name: { type: String, trim: true, }
-}, { _id: false, versionKey: false })
-
 const schema = new mongoose.Schema({
     name: {
         type: String,
@@ -44,20 +38,35 @@ const schema = new mongoose.Schema({
         profit: { type: Number, min: 0, required: true },
         percentage: { type: Number, min: 0, required: true },
     }],
-    recipe: [{
+    recipes: [{
         _id: false,
-        item_id: { type: mongoose.Schema.Types.ObjectId },
-
+        item_id: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: "Product"
+        },
+        units: {
+            type: Number,
+        }
     }],
     isCompound: {
         type: Boolean,
         required: true,
         default: false
     },
+    sell_out_of_stock: {
+        type: Boolean,
+        required: true,
+        default: true
+    },
     company: {
         type: mongoose.Schema.Types.ObjectId,
         ref: 'Company',
         required: true
+    },
+    consecutive: {
+        type: Number,
+        required: true,
+        min: 1
     },
     isArchived: {
         type: Boolean,
@@ -70,5 +79,6 @@ schema.index({ company: 1, createdAt: -1 });
 schema.index({ company: 1, isArchived: 1, createdAt: -1 });
 schema.index({ company: 1, name: 1 }, { unique: true });
 schema.index({ company: 1, barcode: 1 }, { unique: true });
+schema.index({ company: 1, consecutive: 1 }, { unique: true });
 
 module.exports = mongoose.model("Product", schema);
