@@ -72,11 +72,14 @@ const schema = new mongoose.Schema({
         type: Boolean,
         required: true,
         default: false
-    }
+    },
+    images: [{
+        type: String,
+    }],
 }, { timestamps: true, collection: "products", versionKey: false, autoIndex: true });
 
 schema.index({ company: 1, createdAt: -1 });
-schema.index({ company: 1, isArchived: 1, createdAt: -1 });
+schema.index({ company: 1, isCompound: 1, isArchived: 1, createdAt: -1 });
 schema.index({ company: 1, name: 1 }, { unique: true });
 schema.index({ company: 1, barcode: 1 }, { unique: true });
 schema.index({ company: 1, consecutive: 1 }, { unique: true });

@@ -40,13 +40,14 @@ module.exports = {
         const name = `${dayjs().format('DDMMYYYYHHmmss')}-${dayjs().unix()}`
         return name
     },
-    UploadFileToGridFS: (file_data) => {
+    UploadFileToGridFS: (file_data, config={}) => {
         try {
+            const { session } = (config || {})
             const { FSBucket } = require('../database/FSBucket');
             const bucket = FSBucket()
             if(Boolean(bucket) === false) throw new HttpError({ message: "No se pudo identificar el bucket de GridFS." }, 400, 'INVALID_BUCKET')
             
-            const { contentType=null, filename=null, data=null, company_id, user } = (file_data || {})
+            const { contentType=null, filename=null, data=null, company_id, user, metadata={} } = (file_data || {})
 
             if( Boolean(contentType) === false ) throw new HttpError({ message: "El tipo de archivo no es valido." }, 400, 'INVALID_CONTENT_TYPE')
             if( Boolean(filename) === false ) throw new HttpError({ message: "El nombre del archivo no es valido." }, 400, 'INVALID_FILENAME')
@@ -57,11 +58,15 @@ module.exports = {
                 contentType,
                 metadata: {
                     company: company_id,
-                    registeredBy: {
-                        _id: user?._id,
-                        name: user?.full_name,
-                    }
-                }
+                    ...( (Boolean(user?._id) === true) ? {
+                        registeredBy: {
+                            _id: user?._id,
+                            name: user?.full_name,
+                        },
+                    } : {} ),
+                    ...metadata,
+                },
+                ...((Boolean(session) === true) ? { session } : {})
             })
             uploadStream.end(data)
 
@@ -71,8 +76,12 @@ module.exports = {
                     resolve(uploadStream?.gridFSFile)
                 })
 
-                uploadStream.on('error', (err) => {
+                uploadStream.on('error', async (err) => {
                     console.log("Error al subir el archivo.")
+                    if( session ) {
+                        await session.abortTransaction();
+                        await session.endSession();
+                    }
                     reject(err)
                 })
             })

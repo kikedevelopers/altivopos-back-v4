@@ -25,4 +25,12 @@ module.exports = {
             throw error
         }
     },
+    GetProducts: async (payload) => { // Obtener todos los productos
+        try {
+            const product = new Product()
+            return await product.getAll(payload)
+        } catch (error) {
+            throw error
+        }
+    },
 }

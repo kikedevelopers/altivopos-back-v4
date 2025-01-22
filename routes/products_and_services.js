@@ -5,7 +5,7 @@ const upload = require('../utils/multer')
 
 const router = require('express').Router()
 
-router.post('/SaveProduct{/:product_id}', upload.none(), async (req, res) => { // Crea / Actualiza un producto
+router.post('/SaveProduct{/:product_id}', async (req, res) => { // Crea / Actualiza un producto
     try {
         const body = req.body
         const { product_id } = req.params
@@ -57,6 +57,24 @@ router.get('/GetProduct/:product_id', upload.none(), async (req, res) => {
         })
         res.status(201).json(SuccessResponse({
             message: Boolean(resp?._id) ? 'Producto encontrado.' : 'El producto no existe.',
+            payload: resp
+        }))
+    } catch (error) {
+        throw error
+    }
+})
+
+router.get('/GetProducts', upload.none(), async (req, res) => {
+    try {
+        const queries = (req.query || {})
+        const { company_id } = routeLocals(req)
+
+        const resp = await ProductController.GetProducts({
+            company_id,
+            ...queries,
+        })
+        res.status(201).json(SuccessResponse({
+            message: "Lista de productos obtenida exitosamente.",
             payload: resp
         }))
     } catch (error) {

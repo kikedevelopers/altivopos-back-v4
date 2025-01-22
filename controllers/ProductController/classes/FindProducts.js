@@ -3,6 +3,24 @@ module.exports = class FindProducts {
         this.isValidObjectId = require('mongoose').isValidObjectId
         this.HttpError = require('../../../classes/HttpError')
         this.model_product = require('../../../database/models/Product')
+        this.QueryConstructor = require('./QueryConstructor')
+    }
+
+    async all({ company_id, archived="0", compound }){
+        if( !this.isValidObjectId(company_id) ) throw new this.HttpError('El identificador del negocio no es valido.', 400, 'INVALID_ID')
+        
+        const QConstructor = new this.QueryConstructor({ company_id, isArchived: archived, compound })
+
+        const product = await this.model_product.find( QConstructor.query() )
+            .select({ updatedAt: 0, company: 0, recipes: 0, sell_out_of_stock: 0 })
+            .lean()
+
+        if( (product?.isCompound === true) && ((product?.recipes??[]).length > 0) ) {
+            product.recipes = this.formatRecipe(product.recipes)
+            product.stock = this.calculateStockByRecipe(product.recipes)
+        }
+
+        return product
     }
 
     async one({ company_id, product_id }){
