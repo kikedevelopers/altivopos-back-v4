@@ -1,10 +1,11 @@
 module.exports = class Consecutive {
-    constructor({ mongoose_model }){
+    constructor({ mongoose_model, consecutive_field="consecutive" }){
         this.isValidObjectId = require('mongoose').isValidObjectId;
         this.model = mongoose_model;
         this.HttpError = require('./HttpError');
         this.company_id = "";
         this.skip = 1
+        this.consecutive_field = consecutive_field
     }
 
     async assign(company_id){
@@ -33,8 +34,9 @@ module.exports = class Consecutive {
             const company_id = this.company_id
             const skip = this.skip
 
-            const last_record = await this.model.findOne({ company: company_id }).sort({ createdAt: -1 }).select({ consecutive: 1 }).lean()
-            const { consecutive } = (last_record || {})
+            const last_record = await this.model.findOne({ company: company_id }).sort({ createdAt: -1 }).select({ [this.consecutive_field]: 1 }).lean()
+            const data = (last_record || {})
+            const consecutive = data[this.consecutive_field]
             if( Boolean(consecutive) ){
                 return (consecutive + skip)
             }else{
@@ -48,7 +50,7 @@ module.exports = class Consecutive {
     async validateConsecutive(consecutive){
         try {
             const company_id = this.company_id
-            const itExist = await this.model.findOne({ company: company_id, consecutive }).lean()
+            const itExist = await this.model.findOne({ company: company_id, [this.consecutive_field]: consecutive }).lean()
             return !Boolean(itExist?._id)
         } catch (error) {
             throw error

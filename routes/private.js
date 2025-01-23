@@ -5,6 +5,7 @@ const privates = [
     require('./customers'),
     require('./packaging'),
     require('./products_and_services'),
+    require('./invoicing'),
     require('./utils'),
 ]
 
