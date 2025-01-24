@@ -115,7 +115,9 @@ const schema = new mongoose.Schema({
     },
 }, { timestamps: true, collection: "invoice_lines", versionKey: false });
 
+schema.index({ invoice_id: 1 });
 schema.index({ item_id: 1 });
 schema.index({ company: 1, item_id: 1 });
+schema.index({ company: 1, invoice_id: 1 });
 
 module.exports = mongoose.model("InvoiceLine", schema);

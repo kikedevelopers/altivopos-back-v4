@@ -1,6 +1,11 @@
 const mongoose = require("mongoose");
 
 const schema = new mongoose.Schema({
+    method_payment: {
+        type: String,
+        enum: ["cash", "credit"],
+        default: undefined
+    },
     invoice_type: {
         type: String,
         enum: ["order", "remission"],
@@ -10,6 +15,10 @@ const schema = new mongoose.Schema({
     order_number: {
         type: Number,
         required: true,
+        min: 1,
+    },
+    remission_number: {
+        type: Number,
         min: 1,
     },
     invoice_totals: {
@@ -26,6 +35,12 @@ const schema = new mongoose.Schema({
             required: true,
         },
     },
+    balance: {
+        type: Number,
+        min: 0,
+        required: true,
+        default: 0
+    },
     company: {
         type: mongoose.Schema.Types.ObjectId,
         ref: 'Company',
@@ -34,6 +49,10 @@ const schema = new mongoose.Schema({
     invoice_lines: [{
         type: mongoose.Schema.Types.ObjectId,
         ref: 'InvoiceLine',
+    }],
+    invoice_payments: [{
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'InvoicePayment',
     }],
     created_by: {
         _id: {
@@ -54,6 +73,15 @@ const schema = new mongoose.Schema({
     }
 }, { timestamps: true, collection: "invoices", versionKey: false });
 
-schema.index({ company: 1, order_number: 1 }, { unique: true });
+schema.index({ company: 1, order_number: 1 }, { unique: true, sparse: true });
+schema.index(
+    { company: 1, remission_number: 1 },
+    {
+        unique: true,
+        partialFilterExpression: {
+            remission_number: { $exists: true }
+        }
+    }
+);
 
 module.exports = mongoose.model("Invoice", schema);

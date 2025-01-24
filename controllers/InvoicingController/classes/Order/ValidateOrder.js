@@ -10,12 +10,18 @@ module.exports = class ValidateOrder extends ValidateInvoice {
     schema(){
         const { z } = require('zod')
 
-        const schema = this.baseSchema({
+        let schema = this.baseSchema({
             extend: {
                 order_number: z.number({ message: "El numero de pedido es requerido." }).gt(0, { message: "El numero de pedido es requerido." }),
                 invoice_type: z.string({ message: "El tipo de factura es requerido." }).trim().refine((val) => val === "order", { message: "La factura debe ser de tipo 'pedido'." })
             }
         })
+
+        schema = schema
+            .transform((data) => {
+                data.balance = data.invoice_totals.payable_amount
+                return data
+            })
 
         return schema
     }

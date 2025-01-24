@@ -22,7 +22,13 @@ module.exports = class SaveOrder {
         try {
             // Generar nuevo consecutivo
             const Consecutive = require('../../../../classes/Consecutive')
-            const consecutive = new Consecutive({ mongoose_model: this.model_invoice, consecutive_field: "order_number" })
+            const consecutive = new Consecutive({
+                mongoose_model: this.model_invoice,
+                consecutive_field: "order_number",
+                extend_filter: {
+                    invoice_type: "order"
+                }
+            })
             const new_consecutive = await consecutive.assign((payload?.company_id))
             payload.order_number = new_consecutive
 
