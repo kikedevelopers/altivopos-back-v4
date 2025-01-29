@@ -30,6 +30,7 @@ module.exports = {
 
             return isValid
         } catch (error) {
+            if( (error.message === "jwt malformed") ) throw { message: "El token no tiene un formato valido." }
             throw error
         }
     }

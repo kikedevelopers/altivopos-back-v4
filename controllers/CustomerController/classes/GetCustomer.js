@@ -46,6 +46,24 @@ module.exports = class GetCustomer {
         }
     }
 
+    async pos({ company_id }){
+        try {
+            if( this.mongoose_types.ObjectId.isValid(company_id) === false ) throw new HttpError('El identificador del cliente no es valido.', 400, 'INVALID_ID')
+
+            const customers = await this.customer_model.find({
+                company: company_id,
+                isArchived: false,
+            })
+            .select({ name: 1, balance: 1 })
+            .sort({ createdAt: -1 })
+            .lean()
+
+            return customers
+        } catch (error) {
+            throw error
+        }
+    }
+
     isArchived(value){
         if( (value === "0") || (value === 0) ) return {isArchived: false}
         if( (value === "1") || (value === 1) ) return {isArchived: true}

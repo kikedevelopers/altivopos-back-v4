@@ -18,7 +18,7 @@ module.exports = {
         try {
             await mongo_session.startTransaction()
 
-            const { company_id, order_id, payments, user } = (payload || {})
+            const { company_id, order_id, payments, user, generate_electronic_document, apidian_token } = (payload || {})
 
             const order = await Invoicing.closeOrder({ company_id, order_id }, { session: mongo_session.session })
 
@@ -35,8 +35,13 @@ module.exports = {
                 payment.defInvoicePaymentMethod({ balance: order.balance, createdAt: order.createdAt }, { autoAssign: true })
             }
 
-            const resp = await Invoicing.getRemission({ company_id, remission_id: order_id }, { session: mongo_session.session })
+            let resp = await Invoicing.getRemission({ company_id, remission_id: order_id }, { session: mongo_session.session })
 
+            if( generate_electronic_document === true ){ // Si se desea generar el documento electrónico
+                await Invoicing.generateElectronicSalesInvoice({...resp, apidian_token, user, company_id })
+            }
+            // console.log(resp)
+            throw ":D"
             await mongo_session.commitTransaction()
             return resp
         } catch (error) {

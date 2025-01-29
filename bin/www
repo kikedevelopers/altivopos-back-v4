@@ -6,12 +6,16 @@ const getEnv = require('../utils/getEnv');
 const public_routes = require('../routes/public');
 const private_routes = require('../routes/private');
 require('../database/config')
+require('../database/mysql/config')
 const { initializeGridFS } = require('../database/FSBucket');
+const socketConnection = require('../socket')
 
 initializeGridFS()
 
+const http = require('http')
 const morgan = require('morgan');
 const express = require('express');
+const { Server } = require('socket.io')
 const cors = require('cors');
 const app = express();
 
@@ -21,8 +25,10 @@ const NODE_ENV = getEnv('NODE_ENV') || "production";
 app.use(express.json({ limit: "5mb" }))
 app.use(morgan('tiny'))
 
+const CORS_ORIGIN = getEnv('NODE_ENV') === "development" ? '*' : ["http://altivopos.com", "https://altivopos.com"]
+
 app.use(cors({
-    origin: getEnv('NODE_ENV') === "development" ? '*' : ["http://altivopos.com", "https://altivopos.com"],
+    origin: CORS_ORIGIN
 }))
 
 app.use(SuccessResponseHandler)
@@ -30,6 +36,15 @@ app.use('/api/v1', public_routes) // Rutas de acceso libre
 app.use('/api/v1', securityStrategy, private_routes) // Rutas protegidas
 app.use(ErrorHandler) // Middleware de manejo de errores
 
-app.listen(PORT, () => {
+const HttpServer = http.createServer(app)
+
+const io = new Server(HttpServer, {
+    cors: { origin: CORS_ORIGIN },
+    methods: ["GET", "POST"]
+})
+
+socketConnection(io)
+
+HttpServer.listen(PORT, () => {
     console.log(`Aplicación ejecutándose en el ambiente de ${NODE_ENV} en el puerto ${PORT}`);
 });

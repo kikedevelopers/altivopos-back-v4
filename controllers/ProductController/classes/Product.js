@@ -97,5 +97,15 @@ module.exports = class Product {
         }
     }
 
+    async pos(payload){
+        try {
+            const FindProducts = require("./FindProducts")
+            const findProducts = new FindProducts()
+            const resp = await findProducts.pos(payload)
+            return resp
+        } catch (error) {
+            throw error
+        }
+    }
 
 }

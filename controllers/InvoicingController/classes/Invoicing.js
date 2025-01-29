@@ -27,4 +27,11 @@ module.exports = class Invoicing {
         const invoice = new FindInvoice({ session })
         return await invoice.getRemission(payload, config)
     }
+    
+    static async generateElectronicSalesInvoice(payload, config){ // Crear factura electronica de venta
+        const { session=undefined } = (config || {})
+        const GenerateElectronicDocument = require('./Dian/GenerateElectronicDocument')
+        const invoice = new GenerateElectronicDocument({ session })
+        return await invoice.exec(payload)
+    }
 }

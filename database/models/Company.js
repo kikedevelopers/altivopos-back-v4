@@ -6,6 +6,10 @@ const schema = new mongoose.Schema({
         trim: true,
         required: true,
     },
+    apidian_token: {
+        type: String,
+        trim: true,
+    },
     balance: {
         type: Number,
         required: true,
@@ -13,5 +17,8 @@ const schema = new mongoose.Schema({
         min: 0
     },
 }, { timestamps: true, collection: "companies", versionKey: false });
+
+schema.index({ apidian_token: 1 });
+schema.index({ apidian_token: 1, createdAt: -1 });
 
 module.exports = mongoose.model("Company", schema);

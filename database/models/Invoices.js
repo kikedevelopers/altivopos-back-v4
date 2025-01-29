@@ -66,6 +66,34 @@ const schema = new mongoose.Schema({
             required: true
         }
     },
+    electronic_document: {
+        consecutive: {
+            type: String,
+            trim: true
+        },
+        invoice: {
+            type: String,
+            trim: true
+        },
+        cufe: {
+            type: String,
+            trim: true
+        },
+        qrurl: {
+            type: String,
+            trim: true
+        },
+        created_by: {
+            _id: {
+                type: mongoose.Schema.Types.ObjectId,
+                ref: 'User',
+            },
+            name: {
+                type: String,
+                trim: true
+            }
+        }
+    },
     isArchived: {
         type: Boolean,
         required: true,

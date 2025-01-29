@@ -7,6 +7,7 @@ const routeLocals = (request) => {
         return {
             user_id: user._id,
             company_id: company._id,
+            apidian_token: (company?.apidian_token),
             user,
             company
         }

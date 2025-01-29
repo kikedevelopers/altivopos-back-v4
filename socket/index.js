@@ -1,0 +1,51 @@
+const posEvents = require("./events/pos.events");
+
+module.exports = (io) => {
+    /** Init Middleware */
+    io.use( async (socket, next) => {
+        const Token = require("../utils/Token");
+        const Session = require("../controllers/UserController/classes/Session");
+        const HttpError = require("../classes/HttpError");
+        try {
+            const token = socket.handshake.auth.token || socket.handshake.headers?.token;
+
+            const payload = await Token.verify(token)
+            if( !payload ) next(new HttpError('El token no es valido.', 401, 'UNAUTHORIZED'))
+            const { user_id } = (payload || {})
+            if(  !user_id ) next(new HttpError('No se encontró el identificador del usuario.', 401, 'UNAUTHORIZED'))
+            const session = new Session()
+            const user = await session.data({ user_id })
+            if( !user ) next(new HttpError('No se encontró el usuario.', 401, 'UNAUTHORIZED'))
+    
+            const { name, last_name, _id, company } = (user || {})
+            socket.locals = {}
+            socket.locals.user = { name, last_name, full_name: `${name} ${last_name}`, _id }
+            socket.locals.company = { name: company.name, _id: company._id, apidian_token: (company?.apidian_token) }
+            next();
+
+        } catch (error) {
+            next(error)
+        }
+
+    });
+    /** End Middleware */
+
+
+    /** Init Connection */
+    io.on('connection', (socket) => {
+        const company_id = socket.locals.company._id
+
+        socket.join(`${company_id}`)
+        console.log(`Nuevo cliente conectado ${socket.id}, en la sala ${company_id}`);
+
+        posEvents({ io, socket }) // Eventos del punto de venta.
+
+        socket.on('disconnect', () => {
+            console.log(`Cliente desconectado: ${socket.id}`);
+        });
+    });
+    io.on('error', (err) => {
+        console.log(`--`, err);
+    });
+    /** End Connection */
+};

@@ -43,6 +43,29 @@ module.exports = class FindProducts {
         return product
     }
 
+    async pos({ company_id }){
+        if( !this.isValidObjectId(company_id) ) throw new this.HttpError('El identificador del negocio no es valido.', 400, 'INVALID_ID')
+
+
+        const products = await this.model_product.find({ company: company_id, isArchived: false })
+            .select({ name: 1, stock: 1, skucode: 1, barcode: 1, cost: 1, prices: 1, isCompound: 1, recipes: 1 })
+            .populate({
+                path: 'recipes.item_id',
+                select: { name: 1, stock: 1 }
+            })
+            .lean()
+
+        products.forEach((product) => {
+            if( (product?.isCompound === true) && ((product?.recipes??[]).length > 0) ) {
+                product.recipes = this.formatRecipe(product.recipes)
+                product.stock = this.calculateStockByRecipe(product.recipes)
+                delete product.recipes
+            }
+        })
+
+        return products
+    }
+
     formatRecipe(recipes=[]){
         if( Array.isArray(recipes) && recipes.length >= 1 ){
             recipes.forEach((recipe) => {

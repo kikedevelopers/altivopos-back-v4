@@ -4,7 +4,7 @@ module.exports = class ValidateInvoice {
     }
 
     baseSchema(props){
-        const { extend } = (props || {})
+        const { extend, pick } = (props || {})
         const { z } = require('zod')
 
         let schema = z.object({
@@ -40,6 +40,10 @@ module.exports = class ValidateInvoice {
             }, { message: "Los datos del usuario son requeridos." }),
         })
 
+        if( Boolean(pick) ){
+            schema = schema.pick(pick)
+        }
+
         if( Boolean(extend) ){
             schema = schema.extend(extend)
         }
@@ -60,9 +64,18 @@ module.exports = class ValidateInvoice {
 
             })
             .transform((data) => {
-                data.created_by = {
-                    _id: data.created_by['_id'],
-                    name: data.created_by['full_name']
+                if( Boolean(pick) ){
+                    if( pick['created_by'] === true ){
+                        data.created_by = {
+                            _id: data.created_by['_id'],
+                            name: data.created_by['full_name']
+                        }
+                    }
+                }else{
+                    data.created_by = {
+                        _id: data.created_by['_id'],
+                        name: data.created_by['full_name']
+                    }
                 }
                 return data
             })

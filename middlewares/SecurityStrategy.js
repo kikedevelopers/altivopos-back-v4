@@ -22,7 +22,7 @@ const securityStrategy = async (req, res, next) => {
 
         req.locals = {}
         req.locals.user = { name, last_name, full_name: `${name} ${last_name}`, _id }
-        req.locals.company = { name: company.name, _id: company._id }
+        req.locals.company = { name: company.name, _id: company._id, apidian_token: (company?.apidian_token) }
 
         logger.info({
             user_id: user?._id,
