@@ -1,0 +1,97 @@
+const { SuccessResponse } = require('../utils/AppResponse')
+const RestaurantController = require('../controllers/InvoicingController/Restaurant')
+const routeLocals = require('../utils/RouteLocals')
+
+const router = require('express').Router()
+
+router.post('/SaveTable{/:table_id}', async (req, res) => {
+    try {
+        const body = req.body
+        const { table_id } = req.params
+        const { user, company_id } = routeLocals(req)
+        const resp = await RestaurantController.saveTable({ ...body, table_id, user, company_id })
+
+        res.status(201).json(SuccessResponse({
+            message: Boolean(table_id) ? `Mesa actualizada exitosamente.` : `Mesa guardada exitosamente.`,
+            payload: resp
+        }))
+    } catch (error) {
+        throw error
+    }
+})
+
+router.post('/SaveTableCategory{/:table_category_id}', async (req, res) => {
+    try {
+        const body = req.body
+        const { table_category_id } = req.params
+        const { user, company_id } = routeLocals(req)
+        const resp = await RestaurantController.saveTableCategory({ ...body, table_category_id, user, company_id })
+
+        res.status(201).json(SuccessResponse({
+            message: Boolean(table_category_id) ? `Categoría de mesa actualizada exitosamente.` : `Categoría de mesa guardada exitosamente.`,
+            payload: resp
+        }))
+    } catch (error) {
+        throw error
+    }
+})
+
+router.get('/GetTables', async (req, res) => {
+    try {
+        const { company_id } = routeLocals(req)
+        const resp = await RestaurantController.findAllTables({ company_id })
+
+        res.status(201).json(SuccessResponse({
+            message: `Lista de mesas obtenida exitosamente.`,
+            payload: resp
+        }))
+    } catch (error) {
+        throw error
+    }
+})
+
+router.get('/GetTable/:table_id', async (req, res) => {
+    try {
+        const { company_id } = routeLocals(req)
+        const { table_id } = req.params
+        const resp = await RestaurantController.findTable({ table_id, company_id })
+
+        res.status(201).json(SuccessResponse({
+            message: `Mesa obtenido exitosamente.`,
+            payload: resp
+        }))
+    } catch (error) {
+        throw error
+    }
+})
+
+router.get('/GetTableCategories', async (req, res) => {
+    try {
+        const { company_id } = routeLocals(req)
+        const resp = await RestaurantController.findAllTableCategories({ company_id })
+
+        res.status(201).json(SuccessResponse({
+            message: `Lista de categorías de mesas obtenida exitosamente.`,
+            payload: resp
+        }))
+    } catch (error) {
+        throw error
+    }
+})
+
+router.get('/GetTableCategory/:table_category_id', async (req, res) => {
+    try {
+        const { company_id } = routeLocals(req)
+        const { table_category_id } = req.params
+        const resp = await RestaurantController.findTableCategory({ table_category_id, company_id })
+
+        res.status(201).json(SuccessResponse({
+            message: `Categoría de mesa obtenida exitosamente.`,
+            payload: resp
+        }))
+    } catch (error) {
+        throw error
+    }
+})
+
+module.exports = router

@@ -31,11 +31,6 @@ app.use(cors({
     origin: CORS_ORIGIN
 }))
 
-app.use(SuccessResponseHandler)
-app.use('/api/v1', public_routes) // Rutas de acceso libre
-app.use('/api/v1', securityStrategy, private_routes) // Rutas protegidas
-app.use(ErrorHandler) // Middleware de manejo de errores
-
 const HttpServer = http.createServer(app)
 
 const io = new Server(HttpServer, {
@@ -44,6 +39,17 @@ const io = new Server(HttpServer, {
 })
 
 socketConnection(io)
+
+app.use((req, res, next) => {
+    req.io = io
+    next()
+})
+
+app.use(SuccessResponseHandler)
+app.use('/api/v1', public_routes) // Rutas de acceso libre
+app.use('/api/v1', securityStrategy, private_routes) // Rutas protegidas
+app.use(ErrorHandler) // Middleware de manejo de errores
+
 
 HttpServer.listen(PORT, () => {
     console.log(`Aplicación ejecutándose en el ambiente de ${NODE_ENV} en el puerto ${PORT}`);

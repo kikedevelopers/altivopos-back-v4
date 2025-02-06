@@ -1,0 +1,46 @@
+const Restaurant = require('./classes/Restaurant')
+
+module.exports = {
+    saveTable: async (payload) => {
+        try {
+            return await Restaurant.saveTable(payload)
+        } catch (error) {
+            throw error
+        }
+    },
+    saveTableCategory: async (payload) => {
+        try {
+            return await Restaurant.saveTableCategory(payload)
+        } catch (error) {
+            throw error
+        }
+    },
+    findAllTables: async (payload) => {
+        try {
+            return await Restaurant.findAllTables(payload)
+        } catch (error) {
+            throw error
+        }
+    },
+    findTable: async (payload) => {
+        try {
+            return await Restaurant.findTable(payload)
+        } catch (error) {
+            throw error
+        }
+    },
+    findAllTableCategories: async (payload) => {
+        try {
+            return await Restaurant.findAllTableCategories(payload)
+        } catch (error) {
+            throw error
+        }
+    },
+    findTableCategory: async (payload) => {
+        try {
+            return await Restaurant.findTableCategory(payload)
+        } catch (error) {
+            throw error
+        }
+    },
+}

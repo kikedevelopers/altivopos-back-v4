@@ -1,3 +1,4 @@
+const sessionEvents = require("./events/session.events");
 const posEvents = require("./events/pos.events");
 
 module.exports = (io) => {
@@ -17,9 +18,9 @@ module.exports = (io) => {
             const user = await session.data({ user_id })
             if( !user ) next(new HttpError('No se encontró el usuario.', 401, 'UNAUTHORIZED'))
     
-            const { name, last_name, _id, company } = (user || {})
+            const { name, last_name, _id, company, user_type } = (user || {})
             socket.locals = {}
-            socket.locals.user = { name, last_name, full_name: `${name} ${last_name}`, _id }
+            socket.locals.user = { name, last_name, full_name: `${name} ${last_name}`, _id, user_type }
             socket.locals.company = { name: company.name, _id: company._id, apidian_token: (company?.apidian_token) }
             next();
 
@@ -34,11 +35,13 @@ module.exports = (io) => {
     /** Init Connection */
     io.on('connection', (socket) => {
         const company_id = socket.locals.company._id
+        const { user_type } = (socket?.locals?.user || {})
 
         socket.join(`${company_id}`)
-        console.log(`Nuevo cliente conectado ${socket.id}, en la sala ${company_id}`);
+        console.log(`Nuevo cliente conectado ${socket.id}, en la sala ${company_id} tipo - ${user_type}`);
 
-        posEvents({ io, socket }) // Eventos del punto de venta.
+        sessionEvents({ io, socket, user_type }) // Eventos de la session del usuario.
+        posEvents({ io, socket, user_type }) // Eventos del punto de venta.
 
         socket.on('disconnect', () => {
             console.log(`Cliente desconectado: ${socket.id}`);

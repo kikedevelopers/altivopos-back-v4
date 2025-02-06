@@ -1,0 +1,33 @@
+const Super = require("./classes/Super")
+
+module.exports = {
+    GetBusinessOwners: async (payload) => {
+        try {
+            return await Super.getAllOwners(payload)
+        } catch (error) {
+            throw error
+        }
+    },
+    GetPointOfSaleTypes: async (payload) => {
+        try {
+            return await Super.getAllTypePointOfSales(payload)
+        } catch (error) {
+            throw error
+        }
+    },
+    GetConfigCompany: async (payload) => {
+        try {
+            return await Super.getConfigCompany(payload)
+        } catch (error) {
+            throw error
+        }
+    },
+    UpdateCompanyPointOfSaleType: async ({io, ...payload}) => {
+        try {
+            const resp = await Super.updateTypePointOfSaleCompany(payload)
+            return resp
+        } catch (error) {
+            throw error
+        }
+    },
+}

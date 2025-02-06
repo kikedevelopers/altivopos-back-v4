@@ -1,5 +1,6 @@
+const emit = require("../emit");
 
-module.exports = ({ socket, io }) => {
+module.exports = ({ socket, io, user_type }) => {
 
     socket.on('pos_initial_data', async () => {
         try {
@@ -19,12 +20,60 @@ module.exports = ({ socket, io }) => {
             const customers = await customer.pos({  company_id: (company?._id) })
             /** end get customer */
 
-            io.to(room_name).emit('emit:pos_initial_data', {
-                products: (products || []),
-                customers: (customers || []),
-            });
+            emit({
+                io,
+                room_name,
+                user_type,
+                event_name: 'emit:pos_initial_data',
+                payload: {
+                    products: (products || []),
+                    customers: (customers || []),
+                },
+            })
+
         } catch (error) {
             throw error
+        }
+    })
+
+    socket.on('get_company_config', async () => {
+        try {
+            const { company } = (socket?.locals || {})
+            const company_id = (company?._id || "")
+            const room_name = `${company_id}`
+            const Company = require("../../controllers/CompanyController/classes/Company");
+            const company_config = await Company.getConfig({ company_id })
+
+            emit({
+                io,
+                room_name,
+                user_type,
+                event_name: 'company_config',
+                payload: company_config,
+            })
+        }catch(err){
+            throw err
+        }
+    })
+
+    socket.on('get_pos_user', async () => {
+        try {
+            const { user, company } = (socket?.locals || {})
+            const company_id = (company?._id || "")
+            const room_name = `${company_id}`
+
+            const User = require("../../controllers/UserController/classes/User");
+            const pos_user = await User.getPosUser({ user_id: (user?._id), company_id: (company?._id) })
+
+            emit({
+                io,
+                room_name,
+                user_type,
+                event_name: 'pos_user',
+                payload: pos_user,
+            })
+        }catch(err){
+            throw err
         }
     })
 

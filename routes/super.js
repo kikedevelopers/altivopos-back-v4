@@ -1,0 +1,59 @@
+const SuperController = require('../controllers/SuperController')
+const { SuccessResponse } = require('../utils/AppResponse')
+
+const router = require('express').Router()
+
+router.get('/GetBusinessOwners', async (req, res) => {
+    try {
+        const resp = await SuperController.GetBusinessOwners()
+        res.status(200).json(SuccessResponse({
+            message: 'Lista de administradores obtenida exitosamente.',
+            payload: resp
+        }))
+    } catch (error) {
+        throw error
+    }
+})
+
+router.get('/GetPointOfSaleTypes', async (req, res) => {
+    try {
+        const resp = await SuperController.GetPointOfSaleTypes()
+        res.status(200).json(SuccessResponse({
+            message: 'Lista de tipos de punto de venta obtenida exitosamente.',
+            payload: resp
+        }))
+    } catch (error) {
+        throw error
+    }
+})
+
+router.get('/GetConfigCompany/:company_id', async (req, res) => {
+    try {
+        const { company_id } = req.params
+        const { include_data } = req.query
+        const resp = await SuperController.GetConfigCompany({ company_id, include_data })
+        res.status(200).json(SuccessResponse({
+            message: 'Configuración del negocio obtenida exitosamente.',
+            payload: resp
+        }))
+    } catch (error) {
+        throw error
+    }
+})
+
+router.post('/UpdateCompanyPointOfSaleType/:company_id', async (req, res) => {
+    try {
+        const { company_id } = req.params
+        const { type_point_of_sale } = req.body
+        const io = req.io
+        const resp = await SuperController.UpdateCompanyPointOfSaleType({ company_id, type_point_of_sale, io })
+        res.status(200).json(SuccessResponse({
+            message: 'Tipo de punto de venta del negocio actualizado.',
+            payload: resp
+        }))
+    } catch (error) {
+        throw error
+    }
+})
+
+module.exports = router
