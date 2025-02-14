@@ -11,11 +11,11 @@ module.exports = class UpdateProduct {
         await session.startTransaction();
 
         try {
-            const { product_id, name, description, stock, min_stock, skucode, barcode, cost, prices, recipes, isCompound, company_id } = (payload || {})
+            const { product_id, name, description, stock, min_stock, skucode, barcode, cost, prices, recipes, isCompound, category, company_id } = (payload || {})
 
             // Actualizar producto
             const result = await this.model_product.findOneAndUpdate({ _id: product_id, company: company_id },{
-                $set: { name, description, stock, min_stock, skucode, barcode, cost, prices, recipes, isCompound }
+                $set: { name, description, stock, min_stock, skucode, barcode, cost, prices, recipes, isCompound, category }
             }, { new: true, session })
             if( this.isValidObjectId(result?._id) === false ) throw new this.HttpError('Error al actualizar el producto.', 404, 'UNFINISHED_OPERATION')
 

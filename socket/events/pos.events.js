@@ -1,6 +1,9 @@
 const emit = require("../emit");
+const TablesModel = require('../../database/models/Tables');
 
 module.exports = ({ socket, io, user_type }) => {
+
+    const table_stream = TablesModel.watch([], { fullDocument: 'updateLookup' });
 
     socket.on('pos_initial_data', async () => {
         try {
@@ -74,6 +77,92 @@ module.exports = ({ socket, io, user_type }) => {
             })
         }catch(err){
             throw err
+        }
+    })
+
+    // Restaurantes
+
+    socket.on('get_pos_tables', async () => {
+        const Tables = require("../../controllers/InvoicingController/Restaurant/classes/Tables");
+        try {
+            const { company } = (socket?.locals || {})
+            const company_id = (company?._id || "")
+            const room_name = `${company_id}`
+
+            const tables = await Tables.getPos({ company_id })
+
+            emit({
+                io,
+                room_name,
+                user_type,
+                event_name: 'pos_tables',
+                payload: tables,
+            })
+        }catch(err){
+            throw err
+        }
+    })
+
+    socket.on('get_pos_categories', async () => {
+        const Category = require("../../controllers/CategoryController/classes/Category");
+        try {
+            const { company } = (socket?.locals || {})
+            const company_id = (company?._id || "")
+            const room_name = `${company_id}`
+            const categories = await new Category().getPos({ company_id })
+
+            emit({
+                io,
+                room_name,
+                user_type,
+                event_name: 'pos_categories',
+                payload: categories,
+            })
+
+        }catch(err){
+            throw err
+        }
+    })
+
+    socket.on('get_products_by_category', async (payload) => {
+        const Product = require("../../controllers/ProductController/classes/Product");
+        const isValidObjectId = require('mongoose').isValidObjectId
+        try {
+            const { category_id } = (payload || {})
+            if( isValidObjectId(category_id) === true ){
+                const { company } = (socket?.locals || {})
+                const company_id = (company?._id || "")
+                const products = await new Product().pos({ company_id, category_id })
+                socket.emit('products_by_category', products)
+            }else{
+                socket.emit('products_by_category', [])
+            }
+        }catch(err){
+            console.log(err)
+        }
+    })
+
+    // Streams Events
+    table_stream.on('change', async (change) => {
+        try {
+            const isValidObjectId = require('mongoose').isValidObjectId
+            const { fullDocument, operationType } = (change || {})
+            if( ["insert", "update"].includes(operationType) ){
+                const { company } = (fullDocument || {})
+                if( isValidObjectId(company) ){
+                    const Tables = require("../../controllers/InvoicingController/Restaurant/classes/Tables");
+                    const tables = await Tables.getPos({ company_id: company })
+                    emit({
+                        io,
+                        room_name: `${company}`,
+                        user_type,
+                        event_name: 'pos_tables',
+                        payload: tables,
+                    })
+                }
+            }
+        } catch (error) {
+            throw error
         }
     })
 

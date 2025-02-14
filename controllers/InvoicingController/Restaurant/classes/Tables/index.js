@@ -13,6 +13,12 @@ module.exports = class Tables {
         return await findTable.one(payload)
     }
 
+    static async getPos(payload){
+        const FindTable = require('./FindTable')
+        const findTable = new FindTable()
+        return await findTable.pos(payload)
+    }
+
     static async findAllCategories(payload){
         const FindTableCategories = require('./FindTableCategories')
         const findTableCategories = new FindTableCategories()

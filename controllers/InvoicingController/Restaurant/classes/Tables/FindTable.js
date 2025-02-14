@@ -35,4 +35,16 @@ module.exports = class FindTable {
 
         return table
     }
+
+    async pos({ company_id }){
+        if( (this.#isValidObjectId(company_id) === false) ) throw new this.#HttpError("El identificador del negocio es requerido.", 400, 'VALIDATION_ERROR')
+
+        const tables = await this.#model_table.find({ company: company_id, isArchived: false })
+            .populate({ path: "table_category", select: { _id: 0, name: 1 } })
+            .select({ updatedAt: 0, company: 0, created_by: 0, isArchived: 0, createdAt: 0 })
+            .sort({ createdAt: -1 })
+            .lean()
+
+        return tables
+    }
 }

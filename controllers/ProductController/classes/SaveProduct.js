@@ -41,11 +41,11 @@ module.exports = class SaveProduct {
         await session.startTransaction();
 
         try {
-            const { name, description, stock, min_stock, skucode, barcode, cost, prices, consecutive, recipes, isCompound, files, company_id } = (payload || {})
+            const { name, description, stock, min_stock, skucode, barcode, cost, prices, consecutive, recipes, isCompound, files, company_id, category } = (payload || {})
 
             // Registra producto
             const result = await this.model_product.create([{
-                name, consecutive, description, stock, min_stock, skucode, barcode, cost, prices, recipes, isCompound, company: company_id
+                name, consecutive, description, stock, min_stock, skucode, barcode, cost, prices, recipes, category, isCompound, company: company_id
             }], { session })
             let product = (result || [])[0]
 

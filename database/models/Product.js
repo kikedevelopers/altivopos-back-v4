@@ -63,6 +63,10 @@ const schema = new mongoose.Schema({
         ref: 'Company',
         required: true
     },
+    category: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'Category',
+    },
     consecutive: {
         type: Number,
         required: true,
@@ -79,9 +83,24 @@ const schema = new mongoose.Schema({
 }, { timestamps: true, collection: "products", versionKey: false, autoIndex: true });
 
 schema.index({ company: 1, createdAt: -1 });
+
+schema.index({ company: 1, category: 1 }, {
+    partialFilterExpression: {
+        category: { $exists: true, }
+    }
+});
+
 schema.index({ company: 1, isCompound: 1, isArchived: 1, createdAt: -1 });
+
 schema.index({ company: 1, name: 1 }, { unique: true });
-schema.index({ company: 1, barcode: 1 }, { unique: true });
+
+schema.index({ company: 1, barcode: 1 }, {
+    unique: true,
+    partialFilterExpression: {
+        barcode: { $exists: true, }
+    }
+});
+
 schema.index({ company: 1, consecutive: 1 }, { unique: true });
 
 module.exports = mongoose.model("Product", schema);

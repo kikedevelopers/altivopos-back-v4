@@ -26,6 +26,7 @@ module.exports = class ValidateProduct {
             skucode: z.string({ message: "El código SKU no tiene un formato valido." }).trim().optional(),
             barcode: z.string({ message: "El código de barra no tiene un formato valido." }).trim().optional(),
             consecutive: z.number({ message: "El consecutivo es requerido." }).min(1, { message: "El consecutivo debe ser mayor a 0." }),
+            category: z.any().refine((val) => this.isValidObjectId(val), { message: "El identificador de la categoría no tiene un formato valido." }).optional(),
             cost: z
                 .number({ message: "El costo no tiene un formato valido." })
                 .gt(0, { message: "El costo debe ser mayor a 0." })

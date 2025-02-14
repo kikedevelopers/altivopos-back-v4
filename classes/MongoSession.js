@@ -7,7 +7,7 @@ module.exports = class MongoSession {
         if( (Boolean((this?.session?.startTransaction)) === true) ){
             return await this.session.startTransaction()
         }else{
-            return null
+            throw new Error("No se pudo iniciar la transacción.")
         }
     }
 
