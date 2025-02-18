@@ -1,84 +1,64 @@
 module.exports = class ValidateInvoice {
-    constructor() {
-        this.isValidObjectId = require('mongoose').isValidObjectId
-    }
+    constructor() { }
 
-    baseSchema(props){
+    #isValidObjectId = require('mongoose').isValidObjectId
+
+    schema(props) {
         const { extend, pick } = (props || {})
         const { z } = require('zod')
 
         let schema = z.object({
+            customer: z.any().refine((value) => {
+                return (this.#isValidObjectId(value) === true) || (value === null) || (value === undefined)
+            }, { message: "El campo cliente no cuenta con el formato requerido." }).default(null),
 
             invoice_lines: z.array(z.object({
-                item_id: z.any().refine((val) => this.isValidObjectId(val), { message: 'El identificador del producto no es válido.' }),
-                name: z.string({ message: "El nombre del producto es requerido." }).trim().min(3, { message: "El nombre del producto es requerido." }),
-                cost: z.number({ message: "El costo del producto es requerido." }).gt(0, { message: "El costo del producto es requerido." }),
-                sale_price: z.number({ message: "El precio de venta del producto es requerido." }).gt(0, { message: "El precio de venta del producto es requerido." }),
-                profit: z.number({ message: "La ganancia del producto es requerido." }).gt(0, { message: "La ganancia del producto es requerido." }),
-                margin: z.number({ message: "El margen del producto es requerido." }).gt(0, { message: "El margen del producto es requerido." }),
-                invoiced_quantity: z.number({ message: "La cantidad facturada del producto es requerido." }).gt(0, { message: "La cantidad facturada del producto es requerido." }),
+                item_id: z.any().refine((value) => (this.#isValidObjectId(value) === true), { message: "El identificador del item no es valido." }),
+                name: z.string({ message: "El nombre del item no tiene un formato valido." }).trim().min(3, { message: "El nombre del item debe contener al menos 3 caracteres." }),
+                cost: z.number({ message: "El costo de uno de los items no tiene un formato valido." }).refine((value) => (value > 0), { message: "El costo del item debe ser superior a $ 0." }),
+                total: z.number({ message: "El total del item no tiene un formato valido." }).refine((value) => (value > 0), { message: "El total del item debe ser superior a $ 0." }),
+                subtotal: z.number({ message: "El subtotal del item no tiene un formato valido." }).refine((value) => (value > 0), { message: "El subtotal del item debe ser superior a $ 0." }),
+                profit: z.number({ message: "La ganancia del item no tiene un formato valido." }).refine((value) => (value > 0), { message: "La ganancia del item debe ser superior a $ 0." }),
+                margin: z.number({ message: "El margen del item no tiene un formato valido." }).refine((value) => (value > 0), { message: "El margen del item debe ser superior a 0%." }),
+                invoiced_quantity: z.number({ message: "La cantidad facturada no tiene un formato valido." }).refine((value) => (value > 0), { message: "La cantidad facturada debe ser superior a 0" }),
+                observation: z.string({ message: "El campo observación no tiene un formato valido." }).trim().optional().default(""),
+
                 item_totals: z.object({
-                    cost: z.number({ message: "El costo total del producto es requerido." }).gt(0, { message: "El costo total del producto es requerido." }),
-                    sale_price: z.number({ message: "El precio de venta total del producto es requerido." }).gt(0, { message: "El precio de venta total del producto es requerido." }),
-                    profit: z.number({ message: "La ganancia total del producto es requerido." }).gt(0, { message: "La ganancia total del producto es requerido." }),
-                    margin: z.number({ message: "El margen total del producto es requerido." }).gt(0, { message: "El margen total del producto es requerido." }),
-                }),
-            }, { message: "Un item de la factura no cuenta con el formato especificado." }), { message: "La factura debe contener al menos un producto." })
-            .min(1, { message: "La factura debe contener al menos un producto." }),
+                    cost: z.number({ message: "El costo total no tiene un formato valido." }).refine((value) => (value > 0), { message: "El costo total debe ser superior a $ 0." }),
+                    subtotal: z.number({ message: "El subtotal no tiene un formato valido." }).refine((value) => (value > 0), { message: "El subtotal debe ser superior a $ 0." }),
+                    total: z.number({ message: "El total no tiene un formato valido." }).refine((value) => (value > 0), { message: "El total debe ser superior a $ 0." }),
+                    profit: z.number({ message: "La ganancia total no tiene un formato valido." }).refine((value) => (value > 0), { message: "La ganancia total debe ser superior a $ 0." }),
+                    margin: z.number({ message: "El margen total no tiene un formato valido." }).refine((value) => (value > 0), { message: "El margen total debe ser superior a 0%." }),
+                    discount: z.number({ message: "El descuento total no tiene un formato valido." }).optional().default(0)
+                }, { message: "La información sobre los totales del item no tiene un formato valido." }),
 
-            invoice_totals: z.object({
-                payable_amount: z.number({ message: "El monto total de la factura es requerido." }).gt({ message: "El monto total de la factura es requerido." }),
-                profit_invoice: z.number({ message: "La ganancia total de la factura es requerida." }).gt({ message: "La ganancia total de la factura es requerida." }),
-                profit_margin_invoice: z.number({ message: "El margen total de la factura es requerida." }).gt({ message: "El margen total de la factura es requerida." }),
-            }, { message: "Los totales de la factura son requeridos." }),
+                discount_totals: z.object({
+                    base: z.number({ message: "El monto base sobre el que se realizo el descuento no tiene un formato valido." }).optional().default(0),
+                    amount: z.number({ message: "El monto del descuento no tiene un formato valido." }).optional().default(0),
+                    percentage: z.number({ message: "El porcentaje del descuento no tiene un formato valido." }).optional().default(0),
+                    total_discount: z.number({ message: "El total con descuento no tiene un formato valido." }).optional().default(0),
+                },{ message: "La información sobre los descuentos del item no tiene un formato valido." }).optional().default({}),
 
-            company: z.any().refine((val) => this.isValidObjectId(val), { message: 'El identificador de la empresa no es válido.' }),
+                pos_config: z.object({
+                    price_mode: z.enum(["list", "custom"], { message: "El modo de precio seleccionado sobre el item es requerido." }),
+                    price_position: z.number({ message: "La posición de la lista sobre la que se selecciona un precio es requerida." }).refine((value) => (value >= 0 && value <= 2), { message: "La posición del precio no puede ser menor que 0 y mayor que 2" })
+                }, { message: "Los metadatos de configuración del item no tienen un formato valido." })
+            }), { message: "El campo lineas de factura no cuenta con el formato requerido." }).min(1, { message: "Debe añadir al menos un item a la factura." }),
 
-            created_by: z.object({
-                _id: z.any().refine((val) => this.isValidObjectId(val), { message: 'El identificador del usuario no es válido.' }),
-                full_name: z.string({ message: "El nombre del usuario es requerido." }).trim().min(3, { message: "El nombre del usuario es requerido." }),
-            }, { message: "Los datos del usuario son requeridos." }),
+            subtotal: z.number({ message: "El subtotal de la venta no tiene un formato valido." }).refine((value) => (value > 0), { message: "El subtotal de la venta debe ser superior a 0." }),
+            discount: z.number({ message: "El descuento de la venta no tiene un formato valido." }).optional().default(0),
+            total: z.number({ message: "El total de la venta no tiene un formato valido." }).refine((value) => (value > 0), { message: "El total de la venta debe ser superior a 0." }),
         })
 
-        if( Boolean(pick) ){
+        if (Boolean(pick)) {
             schema = schema.pick(pick)
         }
 
-        if( Boolean(extend) ){
+        if (Boolean(extend)) {
             schema = schema.extend(extend)
         }
 
         return schema
-            .superRefine(({ invoice_lines }, ctx) => {
-
-                invoice_lines.forEach((line, index) => {
-                    const { cost, sale_price } = (line || {})
-                    if (sale_price < cost) {
-                        ctx.addIssue({
-                            code: z.ZodIssueCode.custom,
-                            message: `El precio de venta no puede ser inferior al precio de costo en el item ${(index+1)} de la lista.`,
-                            path: ['cost', index, 'sale_price'],
-                        });
-                    }
-                });
-
-            })
-            .transform((data) => {
-                if( Boolean(pick) ){
-                    if( pick['created_by'] === true ){
-                        data.created_by = {
-                            _id: data.created_by['_id'],
-                            name: data.created_by['full_name']
-                        }
-                    }
-                }else{
-                    data.created_by = {
-                        _id: data.created_by['_id'],
-                        name: data.created_by['full_name']
-                    }
-                }
-                return data
-            })
 
     }
 }

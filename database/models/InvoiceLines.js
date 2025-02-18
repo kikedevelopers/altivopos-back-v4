@@ -23,17 +23,27 @@ const schema = new mongoose.Schema({
             validator: function (value) {
                 return value > 0;
             },
-            message: 'El costo debe ser mayor a 0.',
+            message: 'El costo debe ser mayor a $ 0.',
         },
     },
-    sale_price: {
+    total: {
         type: Number,
         required: true,
         validate: {
             validator: function (value) {
                 return value > 0;
             },
-            message: 'El precio de venta debe ser mayor a 0.',
+            message: 'El total debe ser mayor a $ 0.',
+        },
+    },
+    subtotal: {
+        type: Number,
+        required: true,
+        validate: {
+            validator: function (value) {
+                return value > 0;
+            },
+            message: 'El subtotal debe ser mayor a $ 0.',
         },
     },
     profit: {
@@ -43,7 +53,7 @@ const schema = new mongoose.Schema({
             validator: function (value) {
                 return value > 0;
             },
-            message: 'La ganancia debe ser mayor a 0.',
+            message: 'La ganancia debe ser mayor a $ 0.',
         },
     },
     margin: {
@@ -53,7 +63,7 @@ const schema = new mongoose.Schema({
             validator: function (value) {
                 return value > 0;
             },
-            message: 'El margen debe ser mayor a 0.',
+            message: 'El margen de ganancia debe ser mayor a 0%.',
         },
     },
     invoiced_quantity: {
@@ -66,6 +76,11 @@ const schema = new mongoose.Schema({
             message: 'La cantidad facturada debe ser mayor a 0.',
         },
     },
+    observation: {
+        type: String,
+        trim: true,
+        default: "",
+    },
     item_totals: {
         cost: {
             type: Number,
@@ -77,7 +92,17 @@ const schema = new mongoose.Schema({
                 message: 'El costo total debe ser mayor a 0.',
             },
         },
-        sale_price: {
+        subtotal: {
+            type: Number,
+            required: true,
+            validate: {
+                validator: function (value) {
+                    return value > 0;
+                },
+                message: 'El subtotal de la venta debe ser mayor a 0.',
+            },
+        },
+        total: {
             type: Number,
             required: true,
             validate: {
@@ -85,6 +110,16 @@ const schema = new mongoose.Schema({
                     return value > 0;
                 },
                 message: 'El precio de venta total debe ser mayor a 0.',
+            },
+        },
+        discount: {
+            type: Number,
+            required: true,
+            validate: {
+                validator: function (value) {
+                    return value > 0;
+                },
+                message: 'El monto del descuento de venta debe ser mayor a 0.',
             },
         },
         profit: {
@@ -106,6 +141,59 @@ const schema = new mongoose.Schema({
                 },
                 message: 'El margen total debe ser mayor a 0.',
             },
+        },
+    },
+    discount_totals: {
+        base: {
+            type: Number,
+            default: 0,
+            validate: {
+                validator: function (value) {
+                    return value >= 0;
+                },
+                message: 'El monto base del descuento debe ser mayor a $ 0.',
+            },
+        },
+        amount: {
+            type: Number,
+            default: 0,
+            validate: {
+                validator: function (value) {
+                    return value >= 0;
+                },
+                message: 'El monto del descuento debe ser mayor a $ 0.',
+            },
+        },
+        percentage: {
+            type: Number,
+            default: 0,
+            validate: {
+                validator: function (value) {
+                    return value >= 0;
+                },
+                message: 'El porcentaje del descuento debe ser mayor a $ 0.',
+            },
+        },
+        total_discount: {
+            type: Number,
+            default: 0,
+            validate: {
+                validator: function (value) {
+                    return value >= 0;
+                },
+                message: 'El total con descuento debe ser mayor a $ 0.',
+            },
+        },
+    },
+    pos_config: {
+        price_mode: {
+            type: String,
+            enum: ["list", "manual"],
+            required: true
+        },
+        price_position: {
+            type: Number,
+            required: true
         },
     },
     company: {

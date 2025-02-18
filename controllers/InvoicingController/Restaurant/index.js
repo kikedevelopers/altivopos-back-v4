@@ -1,6 +1,15 @@
 const Restaurant = require('./classes/Restaurant')
 
 module.exports = {
+    saveOrder: async (payload) => {
+        try {
+            return await Restaurant.saveOrder(payload)
+        } catch (error) {
+            throw error
+        }
+    },
+
+    // Mesas
     saveTable: async (payload) => {
         try {
             return await Restaurant.saveTable(payload)

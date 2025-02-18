@@ -1,6 +1,16 @@
 module.exports = class Restaurant {
     constructor(){}
 
+    static async saveOrder(payload){
+        try {
+            const Order = require('./Order')
+            const order = new Order()
+            return await order.save(payload)
+        } catch (error) {
+            throw error
+        }
+    }
+
     static async findAllTables(payload){
         try {
             const Table = require('./Tables')

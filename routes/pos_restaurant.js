@@ -4,6 +4,22 @@ const routeLocals = require('../utils/RouteLocals')
 
 const router = require('express').Router()
 
+router.post('/Restaurant/SaveOrder{/:order_id}', async (req, res) => {
+    try {
+        const body = req.body
+        const { order_id } = req.params
+        const { user, company_id } = routeLocals(req)
+        const resp = await RestaurantController.saveOrder({ ...body, order_id, user, company_id })
+
+        res.status(201).json(SuccessResponse({
+            message: Boolean(order_id) ? `Mesa actualizada exitosamente.` : `Mesa guardada exitosamente.`,
+            payload: resp
+        }))
+    } catch (error) {
+        throw error
+    }
+})
+
 router.post('/SaveTable{/:table_id}', async (req, res) => {
     try {
         const body = req.body

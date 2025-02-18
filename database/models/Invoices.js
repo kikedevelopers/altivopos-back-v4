@@ -21,19 +21,20 @@ const schema = new mongoose.Schema({
         type: Number,
         min: 1,
     },
-    invoice_totals: {
-        payable_amount: {
-            type: Number,
-            required: true,
-        },
-        profit_invoice: {
-            type: Number,
-            required: true,
-        },
-        profit_margin_invoice: {
-            type: Number,
-            required: true,
-        },
+    subtotal: {
+        type: Number,
+        min: 0,
+        required: true,
+    },
+    discount: {
+        type: Number,
+        min: 0,
+        default: 0,
+    },
+    total: {
+        type: Number,
+        min: 0,
+        required: true,
     },
     balance: {
         type: Number,
