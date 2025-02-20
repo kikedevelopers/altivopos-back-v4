@@ -11,6 +11,15 @@ module.exports = class Restaurant {
         }
     }
 
+    static async getOrder(payload){
+        try {
+            const Order = require('./Order')
+            return await Order.getOne(payload)
+        } catch (error) {
+            throw error
+        }
+    }
+
     static async findAllTables(payload){
         try {
             const Table = require('./Tables')

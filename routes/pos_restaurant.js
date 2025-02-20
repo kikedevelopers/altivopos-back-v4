@@ -12,7 +12,23 @@ router.post('/Restaurant/SaveOrder{/:order_id}', async (req, res) => {
         const resp = await RestaurantController.saveOrder({ ...body, order_id, user, company_id })
 
         res.status(201).json(SuccessResponse({
-            message: Boolean(order_id) ? `Mesa actualizada exitosamente.` : `Mesa guardada exitosamente.`,
+            message: Boolean(order_id) ? `El pedido se actualizo exitosamente #P-${resp['order_number']}..` : `El pedido se registro exitosamente #P-${resp['order_number']}.`,
+            payload: resp
+        }))
+    } catch (error) {
+        throw error
+    }
+})
+
+router.get('/Restaurant/GetOrder/:order_id', async (req, res) => {
+    try {
+        const body = req.body
+        const { order_id } = req.params
+        const { user, company_id } = routeLocals(req)
+        const resp = await RestaurantController.getOrder({ ...body, order_id, user, company_id })
+
+        res.status(201).json(SuccessResponse({
+            message: "Pedido obtenido exitosamente.",
             payload: resp
         }))
     } catch (error) {

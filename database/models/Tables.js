@@ -15,6 +15,11 @@ const schema = new mongoose.Schema({
         type: mongoose.Schema.Types.ObjectId,
         ref: 'TableCategory',
     },
+    state: {
+        type: String,
+        enum: ["busy", "free"],
+        default: "free",
+    },
     created_by: {
         _id: {
             type: mongoose.Schema.Types.ObjectId,
@@ -35,5 +40,6 @@ const schema = new mongoose.Schema({
 }, { timestamps: true, collection: "tables", versionKey: false });
 
 schema.index({ company: 1, createdAt: -1 });
+schema.index({ company: 1, state: 1 });
 
 module.exports = mongoose.model("Tables", schema);

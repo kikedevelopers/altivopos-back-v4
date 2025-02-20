@@ -7,4 +7,16 @@ module.exports = class Order {
         const saveOrder = new SaveOrder({ session })
         return await saveOrder.exec(payload)
     }
+
+    static async getOne(payload){
+        const FindOrders = require('./FindOrders')
+        const findOrder = new FindOrders({})
+        return await findOrder.one(payload)
+    }
+
+    static async getRestaurantOrders(payload){
+        const FindOrders = require('./FindOrders')
+        const findOrder = new FindOrders({})
+        return await findOrder.getRestaurantOrders(payload)
+    }
 }

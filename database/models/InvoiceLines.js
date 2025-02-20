@@ -117,7 +117,7 @@ const schema = new mongoose.Schema({
             required: true,
             validate: {
                 validator: function (value) {
-                    return value > 0;
+                    return value >= 0;
                 },
                 message: 'El monto del descuento de venta debe ser mayor a 0.',
             },

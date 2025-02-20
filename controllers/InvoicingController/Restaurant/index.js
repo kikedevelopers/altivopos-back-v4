@@ -8,6 +8,13 @@ module.exports = {
             throw error
         }
     },
+    getOrder: async (payload) => {
+        try {
+            return await Restaurant.getOrder(payload)
+        } catch (error) {
+            throw error
+        }
+    },
 
     // Mesas
     saveTable: async (payload) => {

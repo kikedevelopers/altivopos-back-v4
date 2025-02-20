@@ -1,9 +1,11 @@
 const emit = require("../emit");
 const TablesModel = require('../../database/models/Tables');
+const InvoiceModel = require('../../database/models/Invoices');
 
 module.exports = ({ socket, io, user_type }) => {
 
     const table_stream = TablesModel.watch([], { fullDocument: 'updateLookup' });
+    const invoice_stream = InvoiceModel.watch([], { fullDocument: 'updateLookup' });
 
     socket.on('pos_initial_data', async () => {
         try {
@@ -142,6 +144,62 @@ module.exports = ({ socket, io, user_type }) => {
         }
     })
 
+    socket.on('pos:occupy_table', async (payload) => {
+        const isValidObjectId = require('mongoose').isValidObjectId
+        
+        try {
+            const { company } = (socket?.locals || {})
+            const company_id = (company?._id || "")
+            const { table_id } = (payload || {})
+
+            if( (isValidObjectId(table_id) === true) ){
+                await TablesModel.updateOne({ _id: table_id, company: company_id }, { $set: { state: "busy" } })
+            }
+
+        }catch(err){
+            console.log(err)
+        }
+    })
+
+    socket.on('pos:clear_table', async (payload) => {
+        const isValidObjectId = require('mongoose').isValidObjectId
+        
+        try {
+            const { company } = (socket?.locals || {})
+            const company_id = (company?._id || "")
+            const { table_id } = (payload || {})
+
+            if( (isValidObjectId(table_id) === true) ){
+                await TablesModel.updateOne({ _id: table_id, company: company_id }, { $set: { state: "free" } })
+            }
+
+        }catch(err){
+            console.log(err)
+        }
+    })
+
+    socket.on('pos:get_orders', async () => {
+        const Order = require("../../controllers/InvoicingController/Restaurant/classes/Order");
+        try {
+            const { company } = (socket?.locals || {})
+            const company_id = (company?._id || "")
+            const room_name = `${company_id}`
+
+            const orders = await Order.getRestaurantOrders({ company_id })
+
+            emit({
+                io,
+                room_name,
+                user_type,
+                event_name: 'pos:send_orders',
+                payload: orders,
+            })
+        }catch(err){
+            throw err
+        }
+    })
+
+
     // Streams Events
     table_stream.on('change', async (change) => {
         try {
@@ -160,6 +218,34 @@ module.exports = ({ socket, io, user_type }) => {
                         payload: tables,
                     })
                 }
+            }
+        } catch (error) {
+            throw error
+        }
+    })
+    
+    invoice_stream.on('change', async (change) => {
+        const Order = require("../../controllers/InvoicingController/Restaurant/classes/Order");
+        const dayjs = require("dayjs");
+
+        try {
+            const isValidObjectId = require('mongoose').isValidObjectId
+            const { fullDocument, operationType } = (change || {})
+            if( ["insert", "update"].includes(operationType) ){
+                const { company, invoice_type, createdAt } = (fullDocument || {})
+                const resend_orders = (invoice_type === "order") && isValidObjectId(company) && (dayjs(createdAt).format("DD-MM-YYYY") === dayjs().format("DD-MM-YYYY"))
+
+                if( (resend_orders === true) ){
+                    const orders = await Order.getRestaurantOrders({ company_id: company })
+                    emit({
+                        io,
+                        room_name: `${company}`,
+                        user_type,
+                        event_name: 'pos:send_orders',
+                        payload: orders,
+                    })
+                }
+
             }
         } catch (error) {
             throw error

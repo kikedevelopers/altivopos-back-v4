@@ -52,7 +52,7 @@ module.exports = class SaveOrder extends MongoSession {
         this.#company_id = order.company
         return order
     }
-    
+
     async #saveInvoiceLines(invoice_lines){
         if( this.#isValidObjectId(this.#company_id) === false ) throw new this.#HttpError("El identificador del negocio es requerido.", 400, 'VALIDATION_ERROR')
         if( this.#isValidObjectId(this.#order_id) === false ) throw new this.#HttpError("El identificador del pedido es requerido.", 400, 'VALIDATION_ERROR')
