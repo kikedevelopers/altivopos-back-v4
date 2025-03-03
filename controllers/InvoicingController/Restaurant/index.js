@@ -8,6 +8,13 @@ module.exports = {
             throw error
         }
     },
+    closeOrder: async (payload) => {
+        try {
+            return await Restaurant.closeOrder(payload)
+        } catch (error) {
+            throw error
+        }
+    },
     getOrder: async (payload) => {
         try {
             return await Restaurant.getOrder(payload)

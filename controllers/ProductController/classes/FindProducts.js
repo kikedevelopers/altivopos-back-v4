@@ -40,34 +40,54 @@ module.exports = class FindProducts {
             product.stock = this.calculateStockByRecipe(product.recipes)
         }
 
+        if( Array.isArray(product?.images) && product.images.length > 0 ){
+            const Files = require('../../../classes/Files')
+            const files = await new Files().find(product.images, { include_base64: true })
+            product.images = files.map((file) => file.value)
+        }
+
         return product
     }
 
-    async pos({ company_id, category_id }){
+    async pos({ company_id, category_id, name }){
         if( !this.isValidObjectId(company_id) ) throw new this.HttpError('El identificador del negocio no es valido.', 400, 'INVALID_ID')
         
         const filter_by_category = (this.isValidObjectId(category_id) === true) ? { category: category_id } : {}
+        const filter_by_name = (name) ? { name: { $regex: name, $options: 'i' } } : {}
 
         const products = await this.model_product.find({
                 company: company_id,
+                ...filter_by_name,
                 ...filter_by_category,
                 isArchived: false,
 
             })
-            .select({ name: 1, stock: 1, skucode: 1, barcode: 1, cost: 1, prices: 1, isCompound: 1, recipes: 1 })
+            .sort({ createdAt: -1 })
+            .select({ name: 1, stock: 1, skucode: 1, barcode: 1, cost: 1, prices: 1, isCompound: 1, images: 1, recipes: 1 })
             .populate({
                 path: 'recipes.item_id',
                 select: { name: 1, stock: 1 }
             })
             .lean()
 
-        products.forEach((product) => {
+        for( const index in products ){
+            const product = products[index]
             if( (product?.isCompound === true) && ((product?.recipes??[]).length > 0) ) {
                 product.recipes = this.formatRecipe(product.recipes)
                 product.stock = this.calculateStockByRecipe(product.recipes)
                 delete product.recipes
             }
-        })
+
+            if( Array.isArray(product?.images) && product.images.length > 0 ){
+                const Files = require('../../../classes/Files')
+                product.images = [product.images[0]]
+                const files = await new Files().find(product.images, { include_base64: true })
+                product.images = files.map((file) => file.value)?.[0]?.base64 || null
+            }
+
+            products[index] = product
+
+        }
 
         return products
     }

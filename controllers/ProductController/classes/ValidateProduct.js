@@ -68,7 +68,11 @@ module.exports = class ValidateProduct {
             isCompound: z
                 .boolean({ message: "El tipo de producto (simple, compuesto) es requerido para continuar con el registro del producto." }),
             files: z
-                .array(z.string({ message: "El archivo no tiene un formato valido." }).trim().base64({ message: "El archivo no tiene un formato valido." }))
+                .array(z.object({
+                    base64: z.string({ message: "El archivo no tiene un formato valido." }).trim().base64({ message: "El archivo no tiene un formato valido." }),
+                    filename: z.string({ message: "El nombre del archivo es requerido." }).trim(),
+                    file_mime: z.string({ message: "El tipo de archivo es requerido." }).trim().refine((value) => ["image/png", "image/jpeg", "image/jpg"].includes(value), { message: "El tipo de archivo no es valido." }),
+                }))
                 .min(0)
                 .max(5, { message: "No puedes añadir mas de 5 imágenes por producto." })
                 .default([])

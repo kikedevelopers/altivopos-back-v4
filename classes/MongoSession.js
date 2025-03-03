@@ -1,9 +1,12 @@
 module.exports = class MongoSession {
-    constructor(session) {
-        this.session = session
+    constructor(session, enable_session_usage=true) {
+        this.session = session;
+        this.enable_session_usage = enable_session_usage;
     }
 
     async startTransaction() {
+        if( this.enable_session_usage === false ) return null
+
         if( (Boolean((this?.session?.startTransaction)) === true) ){
             return await this.session.startTransaction()
         }else{
@@ -12,6 +15,8 @@ module.exports = class MongoSession {
     }
 
     async commitTransaction() {
+        if( this.enable_session_usage === false ) return null
+
         if( (Boolean((this?.session?.commitTransaction)) === true) ){
             return await this.session.commitTransaction()
         }else{
@@ -20,6 +25,8 @@ module.exports = class MongoSession {
     }
 
     async abortTransaction() {
+        if( this.enable_session_usage === false ) return null
+
         if( (Boolean((this?.session?.abortTransaction)) === true) ){
             return await this.session.abortTransaction()
         }else{
@@ -28,6 +35,8 @@ module.exports = class MongoSession {
     }
 
     async endSession() {
+        if( this.enable_session_usage === false ) return null
+
         if( (Boolean((this?.session?.endSession)) === true) ){
             return await this.session.endSession()
         }else{

@@ -7,7 +7,9 @@ module.exports = class Util {
         this.typeLiability_model = require('../../../database/models/TypeLiability');
         this.typeOrganization_model = require('../../../database/models/TypeOrganization');
         this.typeRegime_model = require('../../../database/models/TypeRegime');
+        this.typePaymentsMode_model = require('../../../database/models/TypePaymentsMode');
         this.mongoose_types = require('mongoose').Types;
+        this.isValidObjectId = require('mongoose').isValidObjectId;
         this._ = require('lodash');
     }
 
@@ -140,6 +142,23 @@ module.exports = class Util {
             }else{
                 resp = await this.typeRegime_model.find({})
                     .lean()
+            }
+            return resp
+        } catch (error) {
+            throw error
+        }
+    }
+
+    getTypePaymentsMode = async ({ type_payment_id }) => { // Obtener listado de tipos de pago
+        try {
+            let resp = null
+            if( (this.isValidObjectId(type_payment_id) === true) ){
+                resp = await this.typePaymentsMode_model.findOne({
+                    _id: type_payment_id
+                })
+                .lean()
+            }else{
+                resp = await this.typePaymentsMode_model.find({}).lean()
             }
             return resp
         } catch (error) {

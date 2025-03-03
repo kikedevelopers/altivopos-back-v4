@@ -20,4 +20,18 @@ module.exports = class Validation {
 
         return { ...((data || {})) }
     }
+
+    static oid (objectId, message="El identificador no es valido."){
+        const isValidObjectId = require('mongoose').isValidObjectId
+        if( (isValidObjectId(objectId) === true) ){
+            return objectId
+        }else{
+            throw message
+        }
+    }
+
+    static isNumber(value){
+        const _ = require('lodash')
+        return ((!_.isNumber(value) || _.isNaN(value) || !_.isFinite(value)) === true) ? false : true
+    }
 }

@@ -108,6 +108,7 @@ const schema = new mongoose.Schema({
 
 schema.index({ company: 1, invoice_type: 1, isArchived: 1, createdAt: -1 });
 schema.index({ company: 1, order_number: 1 }, { unique: true, sparse: true });
+
 schema.index(
     { company: 1, remission_number: 1 },
     {
@@ -117,5 +118,7 @@ schema.index(
         }
     }
 );
+
+schema.index({ company: 1, 'created_by._id': 1, isArchived: 1, invoice_type: 1, createdAt: -1 });
 
 module.exports = mongoose.model("Invoice", schema);

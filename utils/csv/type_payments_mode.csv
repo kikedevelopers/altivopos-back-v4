@@ -1,0 +1,4 @@
+name	value	code	status
+Efectivo	cash	1	true
+Consignación	consignment	2	true
+Anticipo	advance	3	true

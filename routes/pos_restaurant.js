@@ -36,6 +36,22 @@ router.get('/Restaurant/GetOrder/:order_id', async (req, res) => {
     }
 })
 
+router.post('/Restaurant/CloseOrder/:order_id', async (req, res) => {
+    try {
+        const body = req.body
+        const { order_id } = req.params
+        const { user, company_id } = routeLocals(req)
+        const resp = await RestaurantController.closeOrder({ ...body, order_id, user, company_id })
+
+        res.status(201).json(SuccessResponse({
+            message: "",
+            payload: resp
+        }))
+    } catch (error) {
+        throw error
+    }
+})
+
 router.post('/SaveTable{/:table_id}', async (req, res) => {
     try {
         const body = req.body

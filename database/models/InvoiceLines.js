@@ -188,7 +188,7 @@ const schema = new mongoose.Schema({
     pos_config: {
         price_mode: {
             type: String,
-            enum: ["list", "manual"],
+            enum: ["list", "custom"],
             required: true
         },
         price_position: {

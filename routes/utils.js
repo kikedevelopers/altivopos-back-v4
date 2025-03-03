@@ -96,5 +96,18 @@ router.get('/GetTypeRegimes{/:type_regime_id}', async (req, res) => {
     }
 })
 
+router.get('/GetTypesPayment{/:type_payment_id}', async (req, res) => {
+    try {
+        const { type_payment_id } = req.params
+        const resp = await UtilController.GetTypesPayment({ type_payment_id })
+        res.status(200).json(SuccessResponse({
+            message: 'Lista de tipos de pagos obtenida exitosamente.',
+            payload: resp
+        }))
+    } catch (error) {
+        throw error
+    }
+})
+
 
 module.exports = router

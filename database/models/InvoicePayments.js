@@ -12,10 +12,16 @@ const schema = new mongoose.Schema({
         required: true
     },
     means_of_payment: {
-        type: String,
-        trim: true,
-        enum: ["cash", "consignment", "advance"],
-        required: true
+        _id: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: 'TypePaymentsMode',
+            required: true
+        },
+        name: {
+            type: String,
+            trim: true,
+            required: true
+        },
     },
     ref_model: {
         type: String,
@@ -44,7 +50,7 @@ const schema = new mongoose.Schema({
             message: 'El monto del pago no puedo ser menor a 0.',
         },
     },
-    registeredBy: {
+    registered_by: {
         _id: {
             type: mongoose.Schema.Types.ObjectId,
             ref: require('./Users').modelName,

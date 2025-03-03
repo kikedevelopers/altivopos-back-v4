@@ -36,13 +36,13 @@ module.exports = class Product {
             const consecutive = await consecutiveInstance.assign(payload.company_id)
             payload.consecutive = consecutive
 
-
             // Validar
             const obj_product = this.validate(payload)
 
             // Guardar
             const SaveProduct = require("./SaveProduct")
             const saveProduct = new SaveProduct()
+
             const resp = await saveProduct.exec(obj_product)
 
             return resp

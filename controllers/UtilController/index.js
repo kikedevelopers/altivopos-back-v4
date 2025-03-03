@@ -64,4 +64,13 @@ module.exports = {
             throw error
         }
     },
+    GetTypesPayment: async (payload={}) => {
+        try {
+            const util = new Util()
+            const data = await util.getTypePaymentsMode(payload)
+            return data
+        } catch (error) {
+            throw error
+        }
+    },
 }

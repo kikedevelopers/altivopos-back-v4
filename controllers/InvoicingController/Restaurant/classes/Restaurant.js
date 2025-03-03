@@ -11,6 +11,38 @@ module.exports = class Restaurant {
         }
     }
 
+    static async closeOrder(payload){
+        const session = await require('mongoose').startSession()
+        await session.startTransaction()
+        try {
+
+            const { order_id, company_id, amount=0, ...data } = (payload || {})
+
+            // start close order
+            const Order = require('./Order')
+            const order = new Order({ session, enable_session_usage: false })
+            const remission = await order.closeOrder({ order_id, company_id })
+            // end close order
+
+            if( (remission.invoice_type === "remission") && (amount > 0) ){
+                const Movement = require('../../../MovementsController/classes')
+                const movement = new Movement({ session, enable_transaction: false })
+                await movement.registerPayment({...data, amount, invoice_id: order_id, company_id})
+            }
+
+            const Remission = require('./Remission')
+            const invoice = await Remission.getOne({ company_id, remission_id: order_id }, { session })
+
+            await session.commitTransaction()
+            return invoice
+        } catch (error) {
+            await session.abortTransaction()
+            throw error
+        }finally{
+            await session.endSession()
+        }
+    }
+
     static async getOrder(payload){
         try {
             const Order = require('./Order')

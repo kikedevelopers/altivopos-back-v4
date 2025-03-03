@@ -130,11 +130,15 @@ module.exports = ({ socket, io, user_type }) => {
         const Product = require("../../controllers/ProductController/classes/Product");
         const isValidObjectId = require('mongoose').isValidObjectId
         try {
-            const { category_id } = (payload || {})
-            if( isValidObjectId(category_id) === true ){
+            const { category_id, name } = (payload || {})
+            const run_query = [
+                (isValidObjectId(category_id) === true),
+                ((name || "").trim() !== "")
+            ].some((condition) => condition === true)
+            if( run_query ){
                 const { company } = (socket?.locals || {})
                 const company_id = (company?._id || "")
-                const products = await new Product().pos({ company_id, category_id })
+                const products = await new Product().pos({ company_id, category_id, name })
                 socket.emit('products_by_category', products)
             }else{
                 socket.emit('products_by_category', [])
@@ -199,6 +203,28 @@ module.exports = ({ socket, io, user_type }) => {
         }
     })
 
+    socket.on('pos:get_remissions', async () => {
+        const Remission = require("../../controllers/InvoicingController/Restaurant/classes/Remission");
+        try {
+            const { company, user } = (socket?.locals || {})
+            const company_id = (company?._id || "")
+            const user_id = (user?._id || "")
+            const room_name = `${company_id}`
+
+            const remissions = await Remission.restaurantUserSales({ company_id, user_id })
+
+            emit({
+                io,
+                room_name,
+                user_type,
+                event_name: 'pos:send_remissions',
+                payload: remissions,
+            })
+        }catch(err){
+            throw err
+        }
+    })
+
 
     // Streams Events
     table_stream.on('change', async (change) => {
@@ -225,7 +251,6 @@ module.exports = ({ socket, io, user_type }) => {
     })
     
     invoice_stream.on('change', async (change) => {
-        const Order = require("../../controllers/InvoicingController/Restaurant/classes/Order");
         const dayjs = require("dayjs");
 
         try {
@@ -233,17 +258,26 @@ module.exports = ({ socket, io, user_type }) => {
             const { fullDocument, operationType } = (change || {})
             if( ["insert", "update"].includes(operationType) ){
                 const { company, invoice_type, createdAt } = (fullDocument || {})
-                const resend_orders = (invoice_type === "order") && isValidObjectId(company) && (dayjs(createdAt).format("DD-MM-YYYY") === dayjs().format("DD-MM-YYYY"))
 
-                if( (resend_orders === true) ){
-                    const orders = await Order.getRestaurantOrders({ company_id: company })
+                const resend_invoice_data = [
+                    ((invoice_type === "order") || (invoice_type === "remission")),
+                    isValidObjectId(company),
+                    (dayjs(createdAt).format("DD-MM-YYYY") === dayjs().format("DD-MM-YYYY"))
+                ].every((condition) => (condition === true))
+
+                if( (resend_invoice_data === true) ){
+
                     emit({
                         io,
                         room_name: `${company}`,
                         user_type,
-                        event_name: 'pos:send_orders',
-                        payload: orders,
+                        event_name: 'pos:update_invoice_data',
+                        payload: {
+                            code: "INVOICE_DATA_UPDATED",
+                            message: "Actualizar listas."
+                        },
                     })
+
                 }
 
             }
