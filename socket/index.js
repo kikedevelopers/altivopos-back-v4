@@ -1,5 +1,7 @@
 const sessionEvents = require("./events/session.events");
 const posEvents = require("./events/pos.events");
+const pocketEvents = require("./events/pocket.events");
+const financialManagementEvents = require("./events/financial_management");
 
 module.exports = (io) => {
     /** Init Middleware */
@@ -42,6 +44,9 @@ module.exports = (io) => {
 
         sessionEvents({ io, socket, user_type }) // Eventos de la session del usuario.
         posEvents({ io, socket, user_type }) // Eventos del punto de venta.
+        financialManagementEvents({ io, socket, user_type }) // Eventos de la gestión financiera.
+        pocketEvents({ io, socket, user_type }) // Eventos de los bolsillos.
+
 
         socket.on('disconnect', () => {
             console.log(`Cliente desconectado: ${socket.id}`);

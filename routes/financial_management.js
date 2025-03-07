@@ -1,0 +1,117 @@
+const { SuccessResponse } = require('../utils/AppResponse')
+const FinancialManagementController = require('../controllers/FinancialManagementController')
+const routeLocals = require('../utils/RouteLocals')
+
+const router = require('express').Router()
+
+/** BOLSILLOS **/
+
+router.post('/SavePocket{/:pocket_id}', async (req, res) => {
+    try {
+        const body = req.body
+        const { pocket_id } = req.params
+        const { user, company_id } = routeLocals(req)
+
+        const resp = await FinancialManagementController.SavePocket({
+            ...body,
+            pocket_id,
+            user,
+            company_id
+        })
+        res.status(201).json(SuccessResponse({
+            message: Boolean(pocket_id) ? 'Bolsillo actualizado exitosamente.' : 'Bolsillo registrado exitosamente.',
+            payload: resp
+        }))
+    } catch (error) {
+        throw error
+    }
+})
+
+router.get('/GetPocket/:pocket_id', async (req, res) => {
+    try {
+        const body = req.body
+        const { pocket_id } = req.params
+        const { company_id } = routeLocals(req)
+
+        const resp = await FinancialManagementController.FindOnePocket({
+            ...body,
+            pocket_id,
+            company_id
+        })
+        res.status(201).json(SuccessResponse({
+            message: 'Bolsillo obtenido exitosamente.',
+            payload: resp
+        }))
+    } catch (error) {
+        throw error
+    }
+})
+
+
+/** BANCOS **/
+
+router.post('/SaveBank{/:bank_id}', async (req, res) => {
+    try {
+        const body = req.body
+        const { bank_id } = req.params
+        const { user, company_id } = routeLocals(req)
+
+        const resp = await FinancialManagementController.SaveBank({
+            ...body,
+            bank_id,
+            user,
+            company_id
+        })
+        res.status(201).json(SuccessResponse({
+            message: Boolean(bank_id) ? 'Banco actualizado exitosamente.' : 'Banco registrado exitosamente.',
+            payload: resp
+        }))
+    } catch (error) {
+        throw error
+    }
+})
+
+router.get('/GetBank/:bank_id', async (req, res) => {
+    try {
+        const body = req.body
+        const { bank_id } = req.params
+        const { company_id } = routeLocals(req)
+
+        const resp = await FinancialManagementController.FindOneBank({
+            ...body,
+            bank_id,
+            company_id
+        })
+        res.status(201).json(SuccessResponse({
+            message: Boolean(resp) ? 'Banco obtenido exitosamente.' : 'Banco no encontrado.',
+            payload: resp
+        }))
+    } catch (error) {
+        throw error
+    }
+})
+
+
+/** MOVIMIENTOS FINANCIEROS **/
+
+router.post('/RegisterMovement', async (req, res) => {
+    try {
+        const body = req.body
+        const { user, company_id } = routeLocals(req)
+
+        const resp = await FinancialManagementController.RegisterMovement({
+            ...body,
+            user,
+            company_id
+        })
+        res.status(201).json(SuccessResponse({
+            message: Boolean(resp) ? 'Movimiento registrado exitosamente.' : 'Movimiento no registrado.',
+            payload: resp
+        }))
+    } catch (error) {
+        throw error
+    }
+})
+
+
+module.exports = router
