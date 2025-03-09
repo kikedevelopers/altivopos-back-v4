@@ -83,6 +83,16 @@ module.exports = class FinancialManagement {
         }
     }
     
+    static async findBanks(payload){
+        try {
+            const Banks = require('./Banks')
+            const banks = new Banks()
+            const resp = await banks.find(payload)
+            return resp
+        } catch (error) {
+            throw error
+        }
+    }
 
     /** MOVIMIENTOS **/
 

@@ -50,7 +50,7 @@ module.exports = class FindPockets {
                 .sort({ createdAt: -1 })
                 .lean()
                 movements.forEach(movement => {
-                    movement.is_income = pocket._id.equals(movement.target._id)
+                    movement.is_income = pocket._id.equals(movement?.target?._id)
                     delete movement.target_entity
                     delete movement.source_entity
                 })
