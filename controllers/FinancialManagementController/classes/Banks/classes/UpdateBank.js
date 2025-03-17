@@ -19,7 +19,9 @@ module.exports = class UpdateBank {
     async exec(payload){
         try {
             const bank_oid = this.#Validation.oid(payload.bank_id, "El identificador del banco es invalido.")
-            const data = this.#ValidateBank.validate(payload)
+            const data = this.#ValidateBank.validate(payload, {
+                omit: ['initial_balance']
+            })
             const { company, created_by, ...bank_data } = (data || {})
 
             await this.validateDuplicate({company, ...bank_data}) // Valida si el banco ya existe

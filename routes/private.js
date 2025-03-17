@@ -10,6 +10,7 @@ const privates = [
     require('./pos_restaurant'),
     require('./super'),
     require('./financial_management'),
+    require('./variable_expenses'),
     require('./utils'),
 ]
 

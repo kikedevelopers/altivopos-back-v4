@@ -9,7 +9,8 @@ module.exports = class Movements {
 
     async newMovement(payload){
         const session = this.session || await this.#mongoose.startSession()
-        const registerMovement = new this.#RegisterMovement({ session })
+        const isSessionExternal = this.session ? true : false
+        const registerMovement = new this.#RegisterMovement({ session, isSessionExternal })
         const resp = await registerMovement.exec(payload)
         return resp
     }

@@ -4,6 +4,7 @@ module.exports = class FindPockets {
     #model_bank = require('../../../../../database/models/Bank')
     #model_movement = require('../../../../../database/models/Movement')
     #Validation = require('../../../../../classes/Validation')
+    #QueryConstructor = require('../../../../../classes/QueryConstructor')
     #isValidObjectId = require('mongoose').isValidObjectId
     #company_oid = null
 
@@ -26,19 +27,28 @@ module.exports = class FindPockets {
 
     async getOne(payload){
         try {
-            const { bank_id, include_movements=false } = payload
+            const { bank_id, include_movements=false, min_date, max_date } = payload
+
             const bank_oid = this.#Validation.oid(bank_id, "El identificador del banco es invalido.")
 
-            const bank = await this.#model_bank.findOne({
+            const bank_query = new this.#QueryConstructor({
                 _id: bank_oid,
-                company: this.#company_oid
-            })
+                company_id: this.#company_oid,
+            }).exec()
+
+            const bank = await this.#model_bank.findOne(bank_query)
             .select({ company: 0 })
             .lean()
 
             if( include_movements === true && bank ){
+
+                const movement_query = new this.#QueryConstructor({
+                    company_id: this.#company_oid,
+                    date_range: { min_date, max_date }
+                }).exec()
+
                 const movements = await this.#model_movement.find({
-                    company: this.#company_oid,
+                    ...movement_query,
                     $or: [
                         {target: bank_oid},
                         {source: bank_oid},
@@ -50,6 +60,8 @@ module.exports = class FindPockets {
                 .sort({ createdAt: -1 })
                 .lean()
                 movements.forEach(movement => {
+                    if( (movement?.movement_type === "variable_expense") ) movement.target.name = "Gasto variable"
+
                     movement.is_income = bank._id.equals(movement?.target?._id)
                     delete movement.target_entity
                     delete movement.source_entity

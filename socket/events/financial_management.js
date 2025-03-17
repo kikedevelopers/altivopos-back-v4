@@ -25,63 +25,35 @@ module.exports = ({ socket, io, user_type }) => {
         }
     })
 
-    // socket.on('pocket:get_one_pocket', async (data) => {
-    //     try {
-    //         const Validation = require("../../classes/Validation");
-    //         const { pocket_id, include_movements=false } = (data || {})
-    //         const pocket_oid = Validation.oid(pocket_id, "Pocket identifier is invalid")
-
-    //         const FinancialManagement = require("../../controllers/FinancialManagementController/classes/FinancialManagement");
-    //         const pocket = await FinancialManagement.findOnePocket({
-    //             company_id: COMPANY_ID,
-    //             pocket_id: pocket_oid,
-    //             include_movements,
-    //         })
-
-    //         socket.emit('pocket:send_a_pocket', pocket)
-
-    //     } catch (error) {
-    //         console.log("pocket:get_one_pocket ->", error)
-    //     }
-    // })
+    socket.on('financial_management:get_main_cash', async (payload) => {
+        try {
+            const Company = require('../../controllers/CompanyController/classes/Company');
+            const data = await Company.getInfoAndCashFlow({ company_id: COMPANY_ID, ...(payload || {}) })
+            socket.emit('financial_management:send_main_cash', data)
+        } catch (error) {
+            console.log("financial_management:get_main_cash ->", error)
+        }
+    })
 
     // Streams Events
-    // pocket_stream.on('change', async (change) => {
-    //     try {
-    //         const isValidObjectId = require('mongoose').isValidObjectId
-    //         const { fullDocument, operationType } = (change || {})
-    //         if( ["insert", "update"].includes(operationType) ){
-    //             const { company } = (fullDocument || {})
-
-    //             if( (isValidObjectId(company) === true) ){
-    //                 io.to(ROOM_NAME).emit('pocket:update_pockets_data', {
-    //                     code: "POCKET_DATA_UPDATED",
-    //                     message: "Actualizar información."
-    //                 })
-    //             }
-    //         }
-    //     } catch (error) {
-    //         throw error
-    //     }
-    // })
     
-    // movement_stream.on('change', async (change) => {
-    //     try {
-    //         const isValidObjectId = require('mongoose').isValidObjectId
-    //         const { fullDocument, operationType } = (change || {})
-    //         if( ["insert", "update"].includes(operationType) ){
-    //             const { company } = (fullDocument || {})
+    movement_stream.on('change', async (change) => {
+        try {
+            const isValidObjectId = require('mongoose').isValidObjectId
+            const { fullDocument, operationType } = (change || {})
+            if( ["insert", "update"].includes(operationType) ){
+                const { company } = (fullDocument || {})
 
-    //             if( (isValidObjectId(company) === true) ){
-    //                 io.to(ROOM_NAME).emit('pocket:update_pockets_data', {
-    //                     code: "POCKET_DATA_UPDATED",
-    //                     message: "Actualizar información."
-    //                 })
-    //             }
-    //         }
-    //     } catch (error) {
-    //         throw error
-    //     }
-    // })
+                if( (isValidObjectId(company) === true) ){
+                    io.to(ROOM_NAME).emit('financial_management:update_company_movements_data', {
+                        code: "COMPANY_MOVEMENTS_UPDATED",
+                        message: "Actualizar información."
+                    })
+                }
+            }
+        } catch (error) {
+            throw error
+        }
+    })
 
 }

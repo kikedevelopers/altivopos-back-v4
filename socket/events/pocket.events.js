@@ -29,14 +29,16 @@ module.exports = ({ socket, io, user_type }) => {
     socket.on('pocket:get_one_pocket', async (data) => {
         try {
             const Validation = require("../../classes/Validation");
-            const { pocket_id, include_movements=false } = (data || {})
+            const { pocket_id, include_movements=false, ...rest } = (data || {})
             const pocket_oid = Validation.oid(pocket_id, "Pocket identifier is invalid")
+
 
             const FinancialManagement = require("../../controllers/FinancialManagementController/classes/FinancialManagement");
             const pocket = await FinancialManagement.findOnePocket({
                 company_id: COMPANY_ID,
                 pocket_id: pocket_oid,
                 include_movements,
+                ...rest,
             })
 
             socket.emit('pocket:send_a_pocket', pocket)

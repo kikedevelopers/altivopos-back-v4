@@ -4,6 +4,7 @@ module.exports = class FindPockets {
     #model_pocket = require('../../../../../database/models/Pocket')
     #model_movement = require('../../../../../database/models/Movement')
     #Validation = require('../../../../../classes/Validation')
+    #QueryConstructor = require('../../../../../classes/QueryConstructor')
     #isValidObjectId = require('mongoose').isValidObjectId
     #company_oid = null
 
@@ -26,19 +27,27 @@ module.exports = class FindPockets {
 
     async getOne(payload){
         try {
-            const { pocket_id, include_movements=false } = payload
+            const { pocket_id, include_movements=false, min_date, max_date } = payload
             const pocket_oid = this.#Validation.oid(pocket_id, "El identificador del bolsillo es invalido.")
 
-            const pocket = await this.#model_pocket.findOne({
+            const pocket_query = new this.#QueryConstructor({
                 _id: pocket_oid,
-                company: this.#company_oid
-            })
+                company_id: this.#company_oid,
+            }).exec()
+
+            const pocket = await this.#model_pocket.findOne(pocket_query)
             .select({ company: 0 })
             .lean()
 
             if( include_movements === true && pocket ){
+
+                const movement_query = new this.#QueryConstructor({
+                    company_id: this.#company_oid,
+                    date_range: { min_date, max_date }
+                }).exec()
+
                 const movements = await this.#model_movement.find({
-                    company: this.#company_oid,
+                    ...movement_query,
                     $or: [
                         {target: pocket_oid},
                         {source: pocket_oid},
@@ -49,7 +58,11 @@ module.exports = class FindPockets {
                 .select({ target: 1, target_entity: 1, movement_type: 1, amount: 1, source: 1, source_entity: 1, isArchived: 1, created_by: 1, createdAt: 1 })
                 .sort({ createdAt: -1 })
                 .lean()
+
                 movements.forEach(movement => {
+                    
+                    if( (movement?.movement_type === "variable_expense") ) movement.target.name = "Gasto variable"
+
                     movement.is_income = pocket._id.equals(movement?.target?._id)
                     delete movement.target_entity
                     delete movement.source_entity

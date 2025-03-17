@@ -3,15 +3,16 @@ const CommonMovements = require("../CommonMovements")
 module.exports = class RegisterMovement extends CommonMovements {
     constructor(props){
         super()
-        const { session } = (props || {})
-        this.session = session
+        const { session, isSessionExternal=false } = (props || {})
+        this.session = session;
+        this.isSessionExternal = isSessionExternal;
     }
 
     #HttpError = require('../../../../../classes/HttpError')
     #model_movement = require('../../../../../database/models/Movement')
 
     async exec(payload){
-        if( this.session ) await this.session.startTransaction()
+        if( this.session && (this.isSessionExternal === false) ) await this.session.startTransaction()
         try {
             let resp = null
             const data = this.ValidateMovement.validate(payload)
@@ -24,14 +25,13 @@ module.exports = class RegisterMovement extends CommonMovements {
             resp = new_movement
             await this.updateBalance(new_movement, { session: this.session })
 
-            // throw ":D"
-            if( this.session ) await this.session.commitTransaction()
+            if( this.session && (this.isSessionExternal === false) ) await this.session.commitTransaction()
             return resp
         } catch (error) {
-            if( this.session ) await this.session.abortTransaction()
+            if( this.session && (this.isSessionExternal === false) ) await this.session.abortTransaction()
             throw error
         } finally {
-            if( this.session ) await this.session.endSession()
+            if( this.session && (this.isSessionExternal === false) ) await this.session.endSession()
         }
     }
 
@@ -63,7 +63,7 @@ module.exports = class RegisterMovement extends CommonMovements {
             if( source_value ){
                 if( source_value.isArchived === true ) throw new this.#HttpError('La referencia de origen se encuentra archivada, por lo tanto no se puede realizar la operación.', 400, 'VALIDATION_ERROR')
 
-                if( amount > source_value.balance ) throw new this.#HttpError(`El monto a transferir es mayor al saldo disponible en la referencia de origen (${source_value.name}).`, 400, 'VALIDATION_ERROR')
+                if( amount > source_value.balance ) throw new this.#HttpError(`El monto a utilizar es mayor al saldo disponible en la referencia de origen (${source_value.name}).`, 400, 'VALIDATION_ERROR')
             }
 
             // if(target_value.isArchived === true) throw new this.#HttpError('El destino no puede ser archivado.', 400, 'VALIDATION_ERROR')

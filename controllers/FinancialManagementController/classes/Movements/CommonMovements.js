@@ -1,9 +1,14 @@
 module.exports = class CommonMovements {
-    constructor(){}
+    constructor(props){
+        const { session } = (props || {})
+        this.session = session
+    }
 
     #MovementEntities = [
+        { name: require('../../../../database/models/Company').modelName, model: require('../../../../database/models/Company') },
         { name: require('../../../../database/models/Pocket').modelName, model: require('../../../../database/models/Pocket') },
-        { name: require('../../../../database/models/Bank').modelName, model: require('../../../../database/models/Bank') }
+        { name: require('../../../../database/models/Bank').modelName, model: require('../../../../database/models/Bank') },
+        { name: require('../../../../database/models/VariableExpense').modelName, model: require('../../../../database/models/VariableExpense') },
     ]
 
     #HttpError = require('../../../../classes/HttpError')
@@ -21,8 +26,8 @@ module.exports = class CommonMovements {
             let source_entity = null
 
             for(const entity of this.#MovementEntities){
-                const target_value = await entity.model.findOne({ _id: target, company }).select({ balance: 1, name: 1, isArchived: 1 }).lean()
-                const source_value = await entity.model.findOne({ _id: source, company }).select({ balance: 1, name: 1, isArchived: 1 }).lean()
+                const target_value = await entity.model.findOne({ _id: target }).session(this.session).select({ balance: 1, name: 1, isArchived: 1 }).lean()
+                const source_value = await entity.model.findOne({ _id: source }).session(this.session).select({ balance: 1, name: 1, isArchived: 1 }).lean()
 
                 if(target_value !== null){
                     target_entity = entity.name
@@ -56,21 +61,46 @@ module.exports = class CommonMovements {
             if( source_model === null ) throw new this.#HttpError('La referencia de origen no es valida.', 400, 'VALIDATION_ERROR')
 
             switch(movement_type){
-
                 case 'transfer': // Traslados
-                    await target_model.updateOne({
+                    const update_target = await target_model.updateOne({
                         _id: target,
-                        company
+                        ...(target_model.modelName === 'Company' ? {} : { company }) // Si el modelo es de tipo Company no se le pasa la propiedad
                     }, {
                         $inc: { balance: amount }
                     }, { session }) // ingresa el monto a la referencia de destino
 
-                    await source_model.updateOne({
+                    if( update_target.modifiedCount === 0 ) throw new this.#HttpError('No se pudo realizar el movimiento, error al actualizar el balance del destino.', 400, 'VALIDATION_ERROR')
+
+                    const update_source = await source_model.updateOne({
                         _id: source,
-                        company
+                        ...(source_model.modelName === 'Company' ? {} : { company }) // Si el modelo es de tipo Company no se le pasa la propiedad
                     }, {
                         $inc: { balance: -amount }
                     }, { session }) // resta el monto a la referencia de origen
+                    
+                    if( update_source.modifiedCount === 0 ) throw new this.#HttpError('No se pudo realizar el movimiento, error al actualizar el balance del origen.', 400, 'VALIDATION_ERROR')
+
+                break
+
+                case 'variable_expense': // Gastos variables
+                    const expense_update_target = await target_model.updateOne({
+                        _id: target,
+                        ...(target_model.modelName === 'Company' ? {} : { company }) // Si el modelo es de tipo Company no se le pasa la propiedad
+                    }, {
+                        $inc: { balance: -amount }
+                    }, { session }) // resta el monto a la referencia de destino
+
+                    if( expense_update_target.modifiedCount === 0 ) throw new this.#HttpError('No se pudo realizar el gasto: error al actualizar el balance del destino.', 400, 'VALIDATION_ERROR')
+
+                    const expense_update_source = await source_model.updateOne({
+                        _id: source,
+                        ...(source_model.modelName === 'Company' ? {} : { company }) // Si el modelo es de tipo Company no se le pasa la propiedad
+                    }, {
+                        $inc: { balance: -amount }
+                    }, { session }) // resta el monto a la referencia de origen
+
+                    if( expense_update_source.modifiedCount === 0 ) throw new this.#HttpError('No se pudo realizar el gasto: error al actualizar el balance del destino.', 400, 'VALIDATION_ERROR')
+
                 break
 
                 default:
@@ -78,7 +108,7 @@ module.exports = class CommonMovements {
             }
 
         } catch (error) {
-            
+            throw error
         }
     }
 }

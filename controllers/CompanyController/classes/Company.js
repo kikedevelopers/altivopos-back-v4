@@ -11,4 +11,16 @@ module.exports = class Company {
 
         return await findCompany.getConfig();
     }
+
+    static async getInfoAndCashFlow(payload){
+        const FindCompany = require('./FindCompany')
+
+        try {
+            const findCompany = new FindCompany()
+            const data = await findCompany.getInfoAndCashFlow(payload)
+            return data
+        } catch (error) {
+            throw error
+        }
+    }
 }

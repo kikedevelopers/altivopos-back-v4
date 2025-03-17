@@ -11,7 +11,7 @@ module.exports = class Schema {
             user: z.object({
                 _id: z.any().refine((val) => isValidObjectId(val), { message: 'El identificador del usuario no es válido.' }),
                 full_name: z.string({ message: "El nombre del usuario es requerido." }).trim().min(3, { message: "El nombre del usuario es requerido." }),
-            }),
+            }, { message: "La session del usuario es requerida." }),
             ...extend
         })
 

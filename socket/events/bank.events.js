@@ -30,7 +30,7 @@ module.exports = ({ socket, io, user_type }) => {
     socket.on('bank:get_one_bank', async (data) => {
         try {
             const Validation = require("../../classes/Validation");
-            const { bank_id, include_movements=false } = (data || {})
+            const { bank_id, include_movements=false, ...rest } = (data || {})
             const bank_oid = Validation.oid(bank_id, "Bank identifier is invalid")
 
             const FinancialManagement = require("../../controllers/FinancialManagementController/classes/FinancialManagement");
@@ -39,6 +39,7 @@ module.exports = ({ socket, io, user_type }) => {
                 company_id: COMPANY_ID,
                 bank_id: bank_oid,
                 include_movements,
+                ...rest,
             })
 
             socket.emit('bank:send_a_bank', bank)
