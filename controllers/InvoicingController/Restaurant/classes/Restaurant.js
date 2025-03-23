@@ -121,4 +121,23 @@ module.exports = class Restaurant {
             throw error
         }
     }
+
+    static async saveFoodStation(payload){
+        try {
+            const FoodStations = require('./FoodStations')
+            const foodStations = new FoodStations()
+            return await foodStations.save(payload)
+        } catch (error) {
+            throw error
+        }
+    }
+
+    static async getAllFoodStations(payload){
+        try {
+            const FoodStations = require('./FoodStations')
+            return await FoodStations.get(payload)
+        } catch (error) {
+            throw error
+        }
+    }
 }

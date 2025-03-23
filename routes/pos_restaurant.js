@@ -142,4 +142,35 @@ router.get('/GetTableCategory/:table_category_id', async (req, res) => {
     }
 })
 
+router.post('/RegisterFoodStation{/:food_station_id}', async (req, res) => {
+    try {
+        const body = req.body
+        const { food_station_id } = req.params
+        const { user, company_id } = routeLocals(req)
+        const resp = await RestaurantController.saveFoodStation({ ...body, food_station_id, user, company_id })
+
+        res.status(201).json(SuccessResponse({
+            message: Boolean(food_station_id) ? `Estación de comida actualizada exitosamente.` : `Estación de comida registrada exitosamente.`,
+            payload: resp
+        }))
+    } catch (error) {
+        throw error
+    }
+})
+
+router.get('/GetFoodStations', async (req, res) => {
+    try {
+        const { company_id } = routeLocals(req)
+        const resp = await RestaurantController.getAllFoodStations({ company_id })
+
+        res.status(201).json(SuccessResponse({
+            message: `Estaciones de comida obtenidas exitosamente.`,
+            payload: resp
+        }))
+    } catch (error) {
+        throw error
+    }
+})
+
+
 module.exports = router

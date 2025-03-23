@@ -1,4 +1,4 @@
-const MOVEMENTS_TYPES = ["transfer", "variable_expense"]; // 0: transfer, 1: variable_expense
+const MOVEMENTS_TYPES = ["transfer", "variable_expense", "sale_payment"]; // 0: transfer, 1: variable_expense, 2: sale_payment
 
 module.exports = {
     ACCOUNT_TYPES: ['checking_account', 'current_account'], // Tipos de cuenta bancaria
@@ -9,12 +9,16 @@ module.exports = {
         const Pocket = require("../../database/models/Pocket");
         const Bank = require("../../database/models/Bank");
         const VariableExpense = require("../../database/models/VariableExpense");
+        const Users = require("../../database/models/Users");
+        const Invoices = require("../../database/models/Invoices");
 
         return [
             Company.modelName,
             Pocket.modelName,
             Bank.modelName,
             VariableExpense.modelName,
+            Users.modelName,
+            Invoices.modelName,
         ]
     },
     MOVEMENTS_TYPES,

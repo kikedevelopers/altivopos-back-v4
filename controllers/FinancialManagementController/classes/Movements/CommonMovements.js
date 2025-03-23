@@ -9,6 +9,8 @@ module.exports = class CommonMovements {
         { name: require('../../../../database/models/Pocket').modelName, model: require('../../../../database/models/Pocket') },
         { name: require('../../../../database/models/Bank').modelName, model: require('../../../../database/models/Bank') },
         { name: require('../../../../database/models/VariableExpense').modelName, model: require('../../../../database/models/VariableExpense') },
+        { name: require('../../../../database/models/Invoices').modelName, model: require('../../../../database/models/Invoices') },
+        { name: require('../../../../database/models/Users').modelName, model: require('../../../../database/models/Users') },
     ]
 
     #HttpError = require('../../../../classes/HttpError')
@@ -99,8 +101,26 @@ module.exports = class CommonMovements {
                         $inc: { balance: -amount }
                     }, { session }) // resta el monto a la referencia de origen
 
-                    if( expense_update_source.modifiedCount === 0 ) throw new this.#HttpError('No se pudo realizar el gasto: error al actualizar el balance del destino.', 400, 'VALIDATION_ERROR')
+                    if( expense_update_source.modifiedCount === 0 ) throw new this.#HttpError('No se pudo realizar el gasto: error al actualizar el balance del origen.', 400, 'VALIDATION_ERROR')
+                break
 
+                case 'sale_payment': // Pago venta
+
+                    const sale_payment_update_target = await target_model.updateOne({
+                        _id: target,
+                    }, {
+                        $inc: { balance: amount }
+                    }, { session }) // suma el monto a la referencia de destino
+
+                    if( sale_payment_update_target.modifiedCount === 0 ) throw new this.#HttpError('No se pudo realizar el pago a la venta: error al actualizar el balance del destino.', 400, 'VALIDATION_ERROR')
+
+                    const sale_payment_update_source = await source_model.updateOne({
+                        _id: source,
+                    }, {
+                        $inc: { balance: -amount }
+                    }, { session }) // resta el monto a la referencia de origen
+
+                    if( sale_payment_update_source.modifiedCount === 0 ) throw new this.#HttpError('No se pudo realizar el pago a la venta: error al actualizar el balance del origen.', 400, 'VALIDATION_ERROR')
                 break
 
                 default:

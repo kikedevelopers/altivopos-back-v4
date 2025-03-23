@@ -63,7 +63,7 @@ module.exports = class SaveOrder extends MongoSession {
             invoice_id: this.#order_id,
         }))
 
-        const lines = await this.#model_invoice_lines.create(invoice_lines, { session: this.session })
+        const lines = await this.#model_invoice_lines.create(invoice_lines, { session: this.session, ordered: true })
 
         if( lines.length !== invoice_lines.length ){
             throw new this.#HttpError("El pedido no pudo ser creado.", 400, 'VALIDATION_ERROR')

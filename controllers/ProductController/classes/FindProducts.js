@@ -3,16 +3,23 @@ module.exports = class FindProducts {
         this.isValidObjectId = require('mongoose').isValidObjectId
         this.HttpError = require('../../../classes/HttpError')
         this.model_product = require('../../../database/models/Product')
-        this.QueryConstructor = require('./QueryConstructor')
     }
 
-    async all({ company_id, archived="0", compound }){
-        if( !this.isValidObjectId(company_id) ) throw new this.HttpError('El identificador del negocio no es valido.', 400, 'INVALID_ID')
-        
-        const QConstructor = new this.QueryConstructor({ company_id, isArchived: archived, compound })
+    #QueryConstructor = require('../../../classes/QueryConstructor')
 
-        const product = await this.model_product.find( QConstructor.query() )
-            .select({ updatedAt: 0, company: 0, recipes: 0, sell_out_of_stock: 0 })
+    async all({ company_id, archived="0", compound, select_fields="" }){
+        if( !this.isValidObjectId(company_id) ) throw new this.HttpError('El identificador del negocio no es valido.', 400, 'INVALID_ID')
+
+        const QUERY = {
+            company: company_id,
+            isArchived: this.#validateBoleanParam(archived),
+            ...this.#isCompound(compound)
+        }
+        const select_default = { updatedAt: 0, company: 0, recipes: 0, sell_out_of_stock: 0 }
+        const select = this.#QueryConstructor.selectField(select_fields, select_default)
+
+        const product = await this.model_product.find(QUERY)
+            .select(select)
             .lean()
 
         if( (product?.isCompound === true) && ((product?.recipes??[]).length > 0) ) {
@@ -112,5 +119,26 @@ module.exports = class FindProducts {
             stock = Math.min(...quantity);
         }
         return stock
+    }
+
+    #validateBoleanParam(value){
+        return ["1", 1, "true", true].some((option) => (option === value))
+    }
+
+    #isCompound(compound){
+        let query = {}
+        if( compound !== undefined && compound !== null ){
+            query.isCompound = this.#validateBoleanParam(compound)
+            if( query.isCompound === true ) {
+                query.$and = query.$and || [];
+                query.$and.push({
+                    $or: [
+                        { recipes: { $exists: false } },
+                        { $expr: { $gte: [{ $size: "$recipes" }, 1] } }
+                    ]
+                });
+            }
+        }
+        return query
     }
 }

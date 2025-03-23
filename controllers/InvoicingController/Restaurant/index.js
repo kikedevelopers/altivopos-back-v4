@@ -66,4 +66,20 @@ module.exports = {
             throw error
         }
     },
+
+    // Estaciones de comida
+    saveFoodStation: async (payload) => {
+        try {
+            return await Restaurant.saveFoodStation(payload)
+        } catch (error) {
+            throw error
+        }
+    },
+    getAllFoodStations: async (payload) => {
+        try {
+            return await Restaurant.getAllFoodStations(payload)
+        } catch (error) {
+            throw error
+        }
+    },
 }

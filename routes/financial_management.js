@@ -91,6 +91,24 @@ router.get('/GetBank/:bank_id', async (req, res) => {
     }
 })
 
+router.get('/GetBanks', async (req, res) => {
+    try {
+        const queries = req.query
+        const { company_id } = routeLocals(req)
+
+        const resp = await FinancialManagementController.FindAllBanks({
+            ...queries,
+            company_id
+        })
+        res.status(201).json(SuccessResponse({
+            message: ((resp??[]).length >= 1) ? 'Bancos obtenidos exitosamente.' : 'No hay bancos registrados.',
+            payload: resp
+        }))
+    } catch (error) {
+        throw error
+    }
+})
+
 
 /** MOVIMIENTOS FINANCIEROS **/
 

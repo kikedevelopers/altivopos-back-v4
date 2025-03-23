@@ -34,6 +34,17 @@ module.exports = class QueryConstructor {
         return query
     }
 
+    static selectField(field, default_select){
+        const isValidDataFields = ((typeof field === "string") && (field.trim() !== ""))
+        if( isValidDataFields === false ) return default_select
+
+        const fields = field.split("&")
+
+        if( (fields.length <= 0) ) return default_select
+
+        return fields.reduce((acc, key) => ({...acc, [key]: 1 }), {})
+    }
+
     #oid(){
         if( this.#isValidObjectId(this._id) === true ){
             const q_oid = this.#Validation.oid(this._id, "El identificador principal de la consulta no es valido.")

@@ -3,6 +3,10 @@ const TablesModel = require('../../database/models/Tables');
 const InvoiceModel = require('../../database/models/Invoices');
 
 module.exports = ({ socket, io, user_type }) => {
+    const socket_context = (socket?.locals || {})
+
+    const COMPANY_ID = socket_context?.company?._id
+
 
     const table_stream = TablesModel.watch([], { fullDocument: 'updateLookup' });
     const invoice_stream = InvoiceModel.watch([], { fullDocument: 'updateLookup' });
@@ -143,6 +147,20 @@ module.exports = ({ socket, io, user_type }) => {
             }else{
                 socket.emit('products_by_category', [])
             }
+        }catch(err){
+            console.log(err)
+        }
+    })
+    
+    socket.on('get_additional_products', async (payload) => {
+        const Product = require("../../controllers/ProductController/classes/Product");
+        try {
+            const product = new Product()
+            const all = await product.getAll({
+                company_id: COMPANY_ID,
+                ...payload,
+            })
+            socket.emit('additional_products', all)
         }catch(err){
             console.log(err)
         }

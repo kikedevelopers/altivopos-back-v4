@@ -33,6 +33,14 @@ module.exports = {
             throw error
         }
     },
+    FindAllBanks: async (payload) => {
+        try {
+            const resp = await FinancialManagement.findBanks(payload)
+            return resp
+        } catch (error) {
+            throw error
+        }
+    },
     RegisterMovement: async (payload) => {
         try {
             const resp = await FinancialManagement.newMovement(payload)
