@@ -25,6 +25,21 @@ router.post('/SaveProvider{/:provider_id}', async (req, res) => {
     }
 })
 
+router.post('/ChangeProviderStatus/:provider_id', async (req, res) => {
+    try {
+        const { provider_id } = req.params
+        const { company_id } = routeLocals(req)
+
+        const resp = await ProviderController.ChangeProviderStatus({ company_id, provider_id })
+        res.status(200).json(SuccessResponse({
+            message: (resp?.isArchived === true) ? 'Proveedor archivado exitosamente' : 'Proveedor recuperado exitosamente',
+            payload: resp
+        }))
+    } catch (error) {
+        throw error
+    }
+})
+
 router.get('/GetProviders', async (req, res) => {
     try {
         const { company_id } = routeLocals(req)
@@ -46,7 +61,7 @@ router.get('/GetProvider/:provider_id', async (req, res) => {
 
         const resp = await ProviderController.GetProvider({ company_id, provider_id })
         res.status(200).json(SuccessResponse({
-            message: 'Cliente obtenido exitosamente',
+            message: 'Proveedor obtenido exitosamente',
             payload: resp
         }))
     } catch (error) {

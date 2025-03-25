@@ -150,12 +150,12 @@ module.exports = class SaveProvider {
         }
     }
 
-    async save({ name, agent, dni, phone_number, type_document_identification, code, address, retefuente, payment_information, isArchived, company_id, user }) {
+    async save({ name, agent, document_number, phone_number, type_document_identification, code, address, retefuente, payment_information, isArchived, company_id, user }) {
         try {
             const provider = await this.provider_model.create({
                 name,
                 agent,
-                dni,
+                document_number,
                 phone_number,
                 type_document_identification,
                 code,
@@ -175,13 +175,13 @@ module.exports = class SaveProvider {
         }
     }
 
-    async update({ name, agent, dni, phone_number, type_document_identification, code, address, retefuente, payment_information, isArchived, company_id, user, provider_id }) {
+    async update({ name, agent, document_number, phone_number, type_document_identification, code, address, retefuente, payment_information, isArchived, company_id, user, provider_id }) {
         try {
             const provider = await this.provider_model.findOneAndUpdate({ _id: provider_id }, {
                 $set: {
                     name,
                     agent,
-                    dni,
+                    document_number,
                     phone_number,
                     type_document_identification,
                     code,
