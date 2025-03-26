@@ -86,6 +86,20 @@ module.exports = ({ socket, io, user_type }) => {
         }
     })
 
+    socket.on('get_point_of_sale_products', async () => {
+        const Product = require("../../controllers/ProductController/classes/Product");
+        try {
+            const product = new Product()
+            const products = await product.pos({
+                company_id: COMPANY_ID,
+            })
+            console.log(products)
+            socket.emit('point_of_sale_products', products)
+        }catch(err){
+            throw err
+        }
+    })
+
     // Restaurantes
 
     socket.on('get_pos_tables', async () => {
