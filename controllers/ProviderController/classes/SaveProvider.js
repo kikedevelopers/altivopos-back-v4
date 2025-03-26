@@ -47,14 +47,19 @@ module.exports = class SaveProvider {
             document_number: z
                 .string({ message: "El DNI no tiene un formato valido." })
                 .trim()
-                .min(10, { message: "El DNI no puede ser inferior a 10 dígitos." })
-                .max(10, { message: "El DNI no puede ser superior a 10 dígitos." }),
+                .min(3, { message: "El DNI no puede ser inferior a 3 dígitos." }),
             phone_number: z
                 .string({ message: "El numero de teléfono no tiene un formato valido." })
                 .trim()
                 .optional(),
             type_document_identification: z.object(meta_data)
                 .nullable()
+                .optional(),
+            dv: z
+                .string({ message: "El dígito de verificación no tiene un formato valido." })
+                .trim()
+                .min(0)
+                .max(2, { message: "El dígito de verificación no puede ser superior a 2 dígitos." })
                 .optional(),
             code: z
                 .string({ message: "El código no tiene un formato valido." })
@@ -150,12 +155,13 @@ module.exports = class SaveProvider {
         }
     }
 
-    async save({ name, agent, document_number, phone_number, type_document_identification, code, address, retefuente, payment_information, isArchived, company_id, user }) {
+    async save({ name, agent, document_number, dv, phone_number, type_document_identification, code, address, retefuente, payment_information, isArchived, company_id, user }) {
         try {
             const provider = await this.provider_model.create({
                 name,
                 agent,
                 document_number,
+                dv,
                 phone_number,
                 type_document_identification,
                 code,
@@ -175,13 +181,14 @@ module.exports = class SaveProvider {
         }
     }
 
-    async update({ name, agent, document_number, phone_number, type_document_identification, code, address, retefuente, payment_information, isArchived, company_id, user, provider_id }) {
+    async update({ name, agent, document_number, dv, phone_number, type_document_identification, code, address, retefuente, payment_information, isArchived, company_id, user, provider_id }) {
         try {
             const provider = await this.provider_model.findOneAndUpdate({ _id: provider_id }, {
                 $set: {
                     name,
                     agent,
                     document_number,
+                    dv,
                     phone_number,
                     type_document_identification,
                     code,

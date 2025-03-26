@@ -38,6 +38,10 @@ const schema = new mongoose.Schema({
         type: String,
         trim: true,
     },
+    dv: {
+        type: String,
+        trim: true,
+    },
     phone_number: {
         type: String,
         trim: true,
