@@ -1,0 +1,108 @@
+const mongoose = require("mongoose");
+
+const schema = new mongoose.Schema({
+    company: {
+        type: mongoose.Schema.Types.ObjectId,
+        required: true,
+        ref: "Company"
+    },
+    provider: {
+        type: mongoose.Schema.Types.ObjectId,
+        required: true,
+        ref: "Provider"
+    },
+    method_payment: {
+        type: String,
+        required: true,
+        enum: ['cash', 'credit'],
+    },
+    billing_date: {
+        type: Date,
+        required: true
+    },
+    date_received: {
+        type: Date,
+        required: true
+    },
+    credit_information: {
+        expiration_date: { type: Date },
+    },
+    who_receives: {
+        type: String,
+        trim: true,
+        required: true
+    },
+    invoice_number: {
+        type: String,
+        trim: true,
+    },
+    consecutive: {
+        type: Number,
+        min: 0,
+        required: true,
+    },
+    sub_total: {
+        type: Number,
+        required: true,
+        default: 0
+    },
+    tax_information: {
+        rete_fuente: {
+            percentage: { type: Number },
+            base_amount: { type: Number },
+            amount: { type: Number },
+        },
+        iva: {
+            percentage: { type: Number },
+            base_amount: { type: Number },
+            amount: { type: Number },
+        }
+    },
+    total: {
+        type: Number,
+        required: true,
+        default: 0
+    },
+    freight_information: {
+        _id: {
+            type: mongoose.Schema.Types.ObjectId,
+        },
+        name: {
+            type: String
+        },
+        freight: {
+            type: Number,
+            required: true,
+            default: 0
+        },
+    },
+    purchase_lines: [{
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'PurchaseLine', // Referencia a lineas de la compra
+    }],
+    purchase_payments: [{
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'InvoiceLine', // Referencia a los pagos de la factura
+    }],
+    created_by: {
+        _id: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: 'User',
+            required: true
+        },
+        name: {
+            type: String,
+            trim: true,
+            required: true
+        }
+    },
+    isArchived: {
+        type: Boolean,
+        required: true,
+        default: false
+    },
+}, { timestamps: true, versionKey: false, collection: 'purchases', autoIndex: true });
+
+module.exports = mongoose.model('Purchase', schema);
+
+    

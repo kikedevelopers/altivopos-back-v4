@@ -1,0 +1,81 @@
+const mongoose = require("mongoose");
+
+const schema = new mongoose.Schema({
+    invoice_id: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'Invoice', // Referencia al _id de la factura de COMPRA
+        required: true
+    },
+    item_id: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'Product',
+        required: true
+    },
+    packaging: {
+        _id: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: 'Product', // Hace referencia a modelo de EMBALAJE
+            required: true
+        },
+        name: {
+            type: String,
+            trim: true,
+            required: true,
+        },
+    },
+    name: {
+        type: String,
+        trim: true,
+        required: true,
+    },
+    invoiced_quantity: {
+        type: Number,
+        required: true,
+        validate: {
+            validator: function (value) {
+                return value > 0;
+            },
+            message: 'La cantidad facturada debe ser mayor a 0.',
+        },
+    },
+    item_totals: {
+        subtotal: {
+            type: Number,
+            required: true,
+            validate: {
+                validator: function (value) {
+                    return value > 0;
+                },
+                message: 'El subtotal de la venta debe ser mayor a 0.',
+            },
+        },
+        iva: {
+            type: Number,
+            required: true,
+            validate: {
+                validator: function (value) {
+                    return value > 0;
+                },
+                message: 'El total debe ser mayor a $ 0.',
+            },
+        },
+        total: {
+            type: Number,
+            required: true,
+            validate: {
+                validator: function (value) {
+                    return value > 0;
+                },
+                message: 'El precio de venta total debe ser mayor a 0.',
+            },
+        },
+    },
+    company: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'Company',
+        required: true
+    },
+}, { timestamps: true, versionKey: false, collection: 'purchase_lines', autoIndex: true });
+
+module.exports = mongoose.model('PurchaseLine', schema);
+

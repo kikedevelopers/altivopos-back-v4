@@ -1,0 +1,66 @@
+const { SuccessResponse } = require('../utils/AppResponse')
+const PurchaseController = require('../controllers/PurchaseController')
+const routeLocals = require('../utils/RouteLocals')
+
+const router = require('express').Router()
+
+router.post('/SavePurchase', async (req, res) => {
+    try {
+        const body = req.body
+        const { user, company_id } = routeLocals(req)
+
+        const resp = await PurchaseController.SavePurchase({ ...body, user, company_id })
+        res.status(201).json(SuccessResponse({
+            message: 'Compra registrada exitosamente',
+            payload: resp
+        }))
+    } catch (error) {
+        throw error
+    }
+})
+
+router.post('/ChangePurchaseStatus/:purchase_id', async (req, res) => {
+    try {
+        const { purchase_id } = req.params
+        const { company_id } = routeLocals(req)
+
+        const resp = await PurchaseController.ChangePurchaseStatus({ purchase_id, company_id })
+        res.status(200).json(SuccessResponse({
+            message: 'Estado de la compra actualizado exitosamente',
+            payload: resp
+        }))
+    } catch (error) {
+        throw error
+    }
+})
+
+router.get('/GetPurchases', async (req, res) => {
+    try {
+        const queries = req.query
+        const { company_id } = routeLocals(req)
+        const resp = await PurchaseController.GetPurchases({ company_id, ...queries })
+        res.status(200).json(SuccessResponse({
+            message: 'Listado de compras obtenido exitosamente',
+            payload: resp
+        }))
+    } catch (error) {
+        throw error
+    }
+})
+
+router.get('/GetPurchase/:purchase_id', async (req, res) => {
+    try {
+        const { purchase_id } = req.params
+        const { company_id } = routeLocals(req)
+
+        const resp = await PurchaseController.GetPurchase({ purchase_id, company_id })
+        res.status(200).json(SuccessResponse({
+            message: 'Compras obtenida exitosamente',
+            payload: resp
+        }))
+    } catch (error) {
+        throw error
+    }
+})
+
+module.exports = router

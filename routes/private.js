@@ -12,7 +12,8 @@ const privates = [
     require('./financial_management'),
     require('./variable_expenses'),
     require('./utils'),
-    require('./providers')
+    require('./providers'),
+    require('./purchase')
 ]
 
 for( let private of privates ){

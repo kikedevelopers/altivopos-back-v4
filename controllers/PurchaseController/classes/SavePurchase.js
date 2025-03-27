@@ -1,0 +1,242 @@
+const MongoSession = require("../../../classes/MongoSession");
+const ValidatePurchase = require("./ValidatePurchase");
+const HttpError = require("../../../classes/HttpError");
+const Consecutive = require("../../../classes/Consecutive");
+
+
+module.exports = class SavePurchase extends MongoSession {
+    #Consecutive = null
+    #model_purchase = null
+    #model_purchase_line = null
+    #isValidObjectId = null
+    #round = null
+    #purchase_id = null
+    #company_id = null
+    #user = null
+
+
+    constructor({ session }) {
+        super(session)
+        this.#model_purchase = require('../../../database/models/Purchases')
+        this.#model_purchase_line = require('../../../database/models/PurchaseLine')
+        this.#isValidObjectId = require('mongoose').isValidObjectId
+        this.#round = require('lodash').round
+        this.#Consecutive = new Consecutive({
+            mongoose_model: this.#model_purchase,
+            consecutive_field: "consecutive"
+        })
+
+        this.#purchase_id = null
+        this.#company_id = null
+        this.#user = null
+    }
+
+
+
+    async exec(payload) {
+        console.log("🚀 ~ file: SavePurchase.js:21 ~ payload:", payload)
+        await this.startTransaction()
+        try {
+            const consecutive = this.#Consecutive
+            payload.consecutive = await consecutive.assign(payload.company_id); // asignar numero consecutivo
+
+            // Validar la compra usando ValidatePurchase
+            const data = ValidatePurchase.validate(payload)
+            let { purchase_lines, ...purchase_data } = (data || {})
+
+            // Calcular totales si no vienen en el payload
+            if (purchase_lines && purchase_lines.length > 0) {
+                purchase_data = this.#calculateTotals(purchase_data, purchase_lines)
+            }
+
+            const new_purchase = await this.#savePurchaseData(purchase_data) // Registrar información de la compra
+
+            if (purchase_lines && purchase_lines.length > 0) {
+                await this.#savePurchaseLines(purchase_lines) // Registrar líneas de la compra
+            }
+
+            await this.commitTransaction()
+            return {
+                company: new_purchase.company,
+                provider: new_purchase.provider,
+                method_payment: new_purchase.method_payment,
+                billing_date: new_purchase.billing_date,
+                date_received: new_purchase.date_received,
+                credit_information: new_purchase.credit_information,
+                who_receives: new_purchase.who_receives,
+                sub_total: new_purchase.sub_total,
+                item_totals: new_purchase.item_totals,
+                tax_information: new_purchase.tax_information,
+                purchase_lines: purchase_lines.map(line => ({
+                    ...line
+                })),
+                purchase_payment: new_purchase.purchase_payment,
+                created_by: new_purchase.created_by,
+                consecutive: new_purchase.consecutive,
+                _id: new_purchase._id,
+                isArchived: new_purchase.isArchived,
+                createdAt: new_purchase.createdAt,
+                
+            }
+        } catch (error) {
+            await this.abortTransaction()
+            throw error
+        } finally {
+            await this.endSession()
+        }
+    }
+
+    #calculateTotals(purchase_data, purchase_lines) {
+        // Calcular subtotal sumando los subtotales de las líneas
+        let sub_total = 0
+        
+        // Inicializar el total con la suma de los totales de las líneas
+        let total = 0
+
+        // Sumar los subtotales y totales de las líneas
+        purchase_lines.forEach(line => {
+            sub_total += line.item_totals.subtotal || 0
+            total += line.item_totals.total || 0
+        })
+
+        // Inicializar item_totals si no existe
+        if (!purchase_data.item_totals) {
+            purchase_data.item_totals = {};
+        }
+
+        // Guardar el subtotal calculado
+        purchase_data.sub_total = this.#round(sub_total, 2)
+        purchase_data.item_totals.subtotal = this.#round(sub_total, 2)
+        
+        // Agregar información de impuestos si existe
+        if (purchase_data.tax_information) {
+            // Calcular retención en la fuente si aplica
+            if (purchase_data.tax_information.rete_fuente) {
+                const rete_fuente = purchase_data.tax_information.rete_fuente
+                if (rete_fuente.percentage && rete_fuente.base_amount) {
+                    rete_fuente.amount = this.#round((rete_fuente.base_amount * rete_fuente.percentage) / 100, 2)
+                    // Restar la retención en la fuente del total
+                    total -= rete_fuente.amount
+                }
+            }
+
+            // No sumamos el IVA aquí porque ya está incluido en los totales de las líneas
+        }
+
+        // Agregar flete si existe
+        if (purchase_data.freight_information && purchase_data.freight_information.freight) {
+            total += purchase_data.freight_information.freight
+        }
+
+        // Guardar el total calculado
+        purchase_data.item_totals.total = this.#round(total, 2)
+        
+        console.log("Cálculo de totales:", {
+            item_totals_subtotal: purchase_data.item_totals.subtotal,
+            rete_fuente: purchase_data.tax_information?.rete_fuente?.amount || 0,
+            iva: purchase_data.item_totals.iva || 0,
+            freight: purchase_data.freight_information?.freight || 0,
+            item_totals_total: purchase_data.item_totals.total
+        });
+
+        return purchase_data
+    }
+
+    async #savePurchaseData(purchase_data) {
+            
+        // Establecer created_by con los campos requeridos
+        purchase_data.created_by = {
+            _id: purchase_data?.created_by?._id,
+            name: purchase_data?.created_by?.name
+        }
+        
+        // Convertir company_id a company para que coincida con el modelo
+        if (purchase_data?.company_id) {
+            purchase_data.company = purchase_data?.company_id;
+            delete purchase_data?.company_id;
+        }
+        
+        try {
+            let purchase = await this.#model_purchase.create([purchase_data], { session: this.session })
+            
+            // Verificar si purchase es un array y obtener el primer elemento
+            if (Array.isArray(purchase)) {
+                purchase = purchase[0]
+            }
+            
+            if (!purchase || !purchase._id || this.#isValidObjectId(purchase._id) === false) {
+                throw new HttpError("La compra no pudo ser creada.", 400, 'VALIDATION_ERROR')
+            }
+            
+            this.#purchase_id = purchase._id
+            this.#company_id = purchase.company
+            
+            return purchase
+        } catch (error) {
+            console.error("Error al crear la compra:", error)
+            if (error.name === 'ValidationError') {
+                // Formatear el error de validación de Mongoose
+                const messages = Object.values(error.errors).map(err => err.message).join(', ')
+                throw new HttpError(`Error de validación: ${messages}`, 400, 'VALIDATION_ERROR')
+            }
+            throw error
+        }
+    }
+
+    async #savePurchaseLines(purchase_lines) {
+        if (this.#isValidObjectId(this.#company_id) === false) throw new HttpError("El identificador del negocio es requerido.", 400, 'VALIDATION_ERROR')
+        if (this.#isValidObjectId(this.#purchase_id) === false) throw new HttpError("El identificador de la compra es requerido.", 400, 'VALIDATION_ERROR')
+
+        // Validar y preparar las líneas de compra
+        purchase_lines = purchase_lines?.map((line) => {
+            // Validar campos requeridos
+            if (!line.item_id) throw new HttpError("El identificador del producto es requerido.", 400, 'VALIDATION_ERROR')
+            if (!line.packaging || !line.packaging._id) throw new HttpError("La información de empaque es requerida.", 400, 'VALIDATION_ERROR')
+            if (!line.name) throw new HttpError("El nombre del producto es requerido.", 400, 'VALIDATION_ERROR')
+            if (!line.invoiced_quantity || line.invoiced_quantity <= 0) throw new HttpError("La cantidad facturada debe ser mayor a 0.", 400, 'VALIDATION_ERROR')
+            if (!line.item_totals || !line.item_totals.subtotal || !line.item_totals.total || !line.item_totals.iva) {
+                throw new HttpError("Los totales del producto son requeridos.", 400, 'VALIDATION_ERROR')
+            }
+
+            // Convertir ObjectId si es necesario
+            const item_id = typeof line?.item_id === 'object' && line?.item_id !== null && line?.item_id.toString ? 
+                line?.item_id.toString() : line?.item_id;
+            
+            const packaging_id = typeof line?.packaging?._id === 'object' && line?.packaging?._id !== null && line?.packaging?._id.toString ? 
+                line?.packaging?._id.toString() : line?.packaging?._id;
+
+            return {
+                invoice_id: this.#purchase_id,
+                company: this.#company_id,
+                item_id,
+                packaging: {
+                    _id: packaging_id,
+                    name: line.packaging.name || line.name
+                },
+                name: line.name,
+                invoiced_quantity: line.invoiced_quantity,
+                item_totals: {
+                    subtotal: this.#round(line.item_totals.subtotal, 2),
+                    iva: this.#round(line.item_totals.iva || 0, 2),
+                    total: this.#round(line.item_totals.total, 2)
+                }
+            };
+        });
+
+        const lines = await this.#model_purchase_line.create(purchase_lines, { session: this.session, ordered: true })
+
+        if (lines.length !== purchase_lines.length) {
+            throw new HttpError("Las líneas de compra no pudieron ser creadas.", 400, 'VALIDATION_ERROR')
+        }
+
+        const lines_id = lines.map((line) => line._id)
+        await this.#model_purchase.updateOne({
+            _id: this.#purchase_id,
+            company: this.#company_id,
+        }, {
+            $set: {
+                purchase_lines: lines_id
+            }
+        }, { session: this.session })
+    }
+}
