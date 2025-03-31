@@ -67,10 +67,15 @@ module.exports = class ValidatePurchase {
                             name: z.string().optional()
                         }),
                         name: z.string().min(3, { message: "El nombre del producto debe contener al menos 3 caracteres." }),
+                        iva: z.object({
+                            percentage: z.number({ message: "El porcentaje de IVA es requerido." }).optional().nullable(),
+                            base_amount: z.number({ message: "El monto base de IVA es requerido." }).optional().nullable(),
+                            amount: z.number({ message: "El monto de IVA es requerido." }).optional().nullable()
+                        }).optional().nullable(),
                         invoiced_quantity: z.number().min(1, { message: "La cantidad facturada debe ser mayor a 0." }),
                         item_totals: z.object({
                             subtotal: z.number().min(0, { message: "El subtotal debe ser mayor o igual a 0." }),
-                            iva: z.number().min(0, { message: "El IVA debe ser mayor o igual a 0." }),
+                            iva: z.number().min(0, { message: "El IVA debe ser mayor o igual a 0." }).optional().default(0),
                             total: z.number().min(0, { message: "El total debe ser mayor o igual a 0." })
                         })
                     })

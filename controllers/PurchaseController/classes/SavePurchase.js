@@ -34,7 +34,6 @@ module.exports = class SavePurchase extends MongoSession {
 
 
     async exec(payload) {
-        console.log("🚀 ~ file: SavePurchase.js:21 ~ payload:", payload)
         await this.startTransaction()
         try {
             const consecutive = this.#Consecutive
@@ -56,19 +55,29 @@ module.exports = class SavePurchase extends MongoSession {
             }
 
             await this.commitTransaction()
+
+            console.log("🚀 ~ file: SavePurchase.js:60 ~ purchase_lines:", purchase_lines)
             return {
                 company: new_purchase.company,
                 provider: new_purchase.provider,
                 method_payment: new_purchase.method_payment,
                 billing_date: new_purchase.billing_date,
+                invoice_number: new_purchase.invoice_number,
                 date_received: new_purchase.date_received,
                 credit_information: new_purchase.credit_information,
                 who_receives: new_purchase.who_receives,
                 sub_total: new_purchase.sub_total,
-                item_totals: new_purchase.item_totals,
+                total: new_purchase.total,
                 tax_information: new_purchase.tax_information,
                 purchase_lines: purchase_lines.map(line => ({
-                    ...line
+                    ...line,
+                    subtotal: line.subtotal || (line.item_totals ? line.item_totals.subtotal / line.invoiced_quantity : 0),
+                    iva: line.iva || {
+                        percentage: line.iva?.percentage,
+                        base_amount: line?.iva?.base_amount,
+                        amount: line?.iva?.amount
+                    },
+                    total: line.total || (line.item_totals ? line.item_totals.total / line.invoiced_quantity : 0)
                 })),
                 purchase_payment: new_purchase.purchase_payment,
                 created_by: new_purchase.created_by,
@@ -76,7 +85,6 @@ module.exports = class SavePurchase extends MongoSession {
                 _id: new_purchase._id,
                 isArchived: new_purchase.isArchived,
                 createdAt: new_purchase.createdAt,
-                
             }
         } catch (error) {
             await this.abortTransaction()
@@ -88,16 +96,28 @@ module.exports = class SavePurchase extends MongoSession {
 
     #calculateTotals(purchase_data, purchase_lines) {
         // Calcular subtotal sumando los subtotales de las líneas
-        let sub_total = 0
-        
-        // Inicializar el total con la suma de los totales de las líneas
-        let total = 0
+        let sub_total = 0;
+        let iva_total = 0;
+        let total = 0;
 
         // Sumar los subtotales y totales de las líneas
         purchase_lines.forEach(line => {
-            sub_total += line.item_totals.subtotal || 0
-            total += line.item_totals.total || 0
-        })
+            // Verificar si tenemos item_totals
+            if (line.item_totals) {
+                sub_total += line.item_totals.subtotal || 0;
+                iva_total += line.item_totals.iva || 0;
+                total += line.item_totals.total || 0;
+            } else {
+                // Si no tenemos item_totals, usar los campos individuales
+                const lineSubtotal = line.subtotal || 0;
+                const lineIva = line.iva?.amount || 0;
+                const lineTotal = line.total || 0;
+                
+                sub_total += lineSubtotal;
+                iva_total += lineIva;
+                total += lineTotal;
+            }
+        });
 
         // Inicializar item_totals si no existe
         if (!purchase_data.item_totals) {
@@ -105,41 +125,57 @@ module.exports = class SavePurchase extends MongoSession {
         }
 
         // Guardar el subtotal calculado
-        purchase_data.sub_total = this.#round(sub_total, 2)
-        purchase_data.item_totals.subtotal = this.#round(sub_total, 2)
+        purchase_data.sub_total = this.#round(sub_total, 2);
+        purchase_data.item_totals.subtotal = this.#round(sub_total, 2);
+        purchase_data.item_totals.iva = this.#round(iva_total, 2);
         
         // Agregar información de impuestos si existe
         if (purchase_data.tax_information) {
             // Calcular retención en la fuente si aplica
             if (purchase_data.tax_information.rete_fuente) {
-                const rete_fuente = purchase_data.tax_information.rete_fuente
+                const rete_fuente = purchase_data.tax_information.rete_fuente;
                 if (rete_fuente.percentage && rete_fuente.base_amount) {
-                    rete_fuente.amount = this.#round((rete_fuente.base_amount * rete_fuente.percentage) / 100, 2)
+                    rete_fuente.amount = this.#round((rete_fuente.base_amount * rete_fuente.percentage) / 100, 2);
                     // Restar la retención en la fuente del total
-                    total -= rete_fuente.amount
+                    total -= rete_fuente.amount;
                 }
             }
 
-            // No sumamos el IVA aquí porque ya está incluido en los totales de las líneas
+            // Calcular IVA si aplica y no está incluido en los totales de las líneas
+            if (purchase_data.tax_information.iva && !iva_total) {
+                const iva = purchase_data.tax_information.iva;
+                if (iva.percentage && iva.base_amount) {
+                    iva.amount = this.#round((iva.base_amount * iva.percentage) / 100, 2);
+                    // Solo sumamos el IVA si no está incluido en los totales de las líneas
+                    if (!purchase_lines.some(line => line.item_totals?.iva)) {
+                        total += iva.amount;
+                        purchase_data.item_totals.iva = this.#round(iva.amount, 2);
+                    }
+                }
+            }
         }
 
         // Agregar flete si existe
         if (purchase_data.freight_information && purchase_data.freight_information.freight) {
-            total += purchase_data.freight_information.freight
+            total += purchase_data.freight_information.freight;
         }
 
         // Guardar el total calculado
-        purchase_data.item_totals.total = this.#round(total, 2)
+        purchase_data.total = this.#round(total, 2);
+        purchase_data.item_totals.total = this.#round(total, 2);
         
         console.log("Cálculo de totales:", {
+            sub_total: purchase_data.sub_total,
             item_totals_subtotal: purchase_data.item_totals.subtotal,
             rete_fuente: purchase_data.tax_information?.rete_fuente?.amount || 0,
-            iva: purchase_data.item_totals.iva || 0,
+            iva: purchase_data.tax_information?.iva?.amount || 0,
+            iva_total: purchase_data.item_totals.iva,
             freight: purchase_data.freight_information?.freight || 0,
+            total: purchase_data.total,
             item_totals_total: purchase_data.item_totals.total
         });
 
-        return purchase_data
+        return purchase_data;
     }
 
     async #savePurchaseData(purchase_data) {
@@ -194,7 +230,7 @@ module.exports = class SavePurchase extends MongoSession {
             if (!line.packaging || !line.packaging._id) throw new HttpError("La información de empaque es requerida.", 400, 'VALIDATION_ERROR')
             if (!line.name) throw new HttpError("El nombre del producto es requerido.", 400, 'VALIDATION_ERROR')
             if (!line.invoiced_quantity || line.invoiced_quantity <= 0) throw new HttpError("La cantidad facturada debe ser mayor a 0.", 400, 'VALIDATION_ERROR')
-            if (!line.item_totals || !line.item_totals.subtotal || !line.item_totals.total || !line.item_totals.iva) {
+            if (!line.item_totals || !line.item_totals.subtotal || !line.item_totals.total) {
                 throw new HttpError("Los totales del producto son requeridos.", 400, 'VALIDATION_ERROR')
             }
 
@@ -205,6 +241,29 @@ module.exports = class SavePurchase extends MongoSession {
             const packaging_id = typeof line?.packaging?._id === 'object' && line?.packaging?._id !== null && line?.packaging?._id.toString ? 
                 line?.packaging?._id.toString() : line?.packaging?._id;
 
+            // Calcular el subtotal unitario y el IVA unitario
+            const subtotal = this.#round(line.item_totals.subtotal / line.invoiced_quantity, 2);
+            
+            // Preparar el objeto IVA
+            let iva = {
+                percentage: 0,
+                base_amount: 0,
+                amount: 0
+            };
+            
+            // Si tenemos IVA en item_totals, calculamos el porcentaje y la base
+            if (line.item_totals.iva) {
+                const ivaAmount = line.item_totals.iva;
+                // Asumimos que el IVA es un porcentaje del subtotal
+                const ivaPercentage = this.#round((ivaAmount * 100) / line.item_totals.subtotal, 2);
+                
+                iva = {
+                    percentage: ivaPercentage,
+                    base_amount: line.item_totals.subtotal,
+                    amount: ivaAmount
+                };
+            }
+
             return {
                 invoice_id: this.#purchase_id,
                 company: this.#company_id,
@@ -214,6 +273,9 @@ module.exports = class SavePurchase extends MongoSession {
                     name: line.packaging.name || line.name
                 },
                 name: line.name,
+                subtotal: subtotal,
+                iva: iva,
+                total: this.#round(line.item_totals.total / line.invoiced_quantity, 2),
                 invoiced_quantity: line.invoiced_quantity,
                 item_totals: {
                     subtotal: this.#round(line.item_totals.subtotal, 2),

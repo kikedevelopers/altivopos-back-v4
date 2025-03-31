@@ -28,6 +28,47 @@ const schema = new mongoose.Schema({
         trim: true,
         required: true,
     },
+    subtotal: {
+        type: Number,
+        required: true,
+        validate: {
+            validator: function (value) {
+                return value > 0;
+            },
+            message: 'El subtotal de la venta debe ser mayor a 0.',
+        },
+    },
+    iva: {
+        percentage: {
+            type: Number,
+            required: true,
+            min: 0,
+        },
+        base_amount: {
+            type: Number,
+            required: true,
+            min: 0,
+        },
+        amount: {
+            type: Number,
+            validate: {
+                validator: function (value) {
+                    return value > 0;
+                },
+                message: 'El total debe ser mayor a $ 0.',
+            },
+        },
+    },
+    total: {
+        type: Number,
+        required: true,
+        validate: {
+            validator: function (value) {
+                return value > 0;
+            },
+            message: 'El total de la venta debe ser mayor a 0.',
+        },
+    },
     invoiced_quantity: {
         type: Number,
         required: true,
