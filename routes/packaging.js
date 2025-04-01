@@ -4,6 +4,7 @@ const routeLocals = require('../utils/RouteLocals')
 
 const router = require('express').Router()
 
+
 router.post('/SavePackaging{/:packaging_id}', async (req, res) => {
     try {
         const body = req.body
@@ -18,6 +19,24 @@ router.post('/SavePackaging{/:packaging_id}', async (req, res) => {
         })
         res.status(201).json(SuccessResponse({
             message: Boolean(packaging_id) ? 'Datos del embalaje actualizados exitosamente.' : 'Embalaje registrado exitosamente.',
+            payload: resp
+        }))
+    } catch (error) {
+        throw error
+    }
+})
+
+router.get('/GetPackaging', async (req, res) => {
+    try {
+        const { archived } = req.query
+        const { company_id } = routeLocals(req)
+
+        const resp = await PackagingController.GetPackaging({
+            company_id,
+            archived
+        })
+        res.status(200).json(SuccessResponse({
+            message: 'Listado de embalajes obtenido exitosamente.',
             payload: resp
         }))
     } catch (error) {

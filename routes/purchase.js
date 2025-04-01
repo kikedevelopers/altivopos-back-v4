@@ -48,6 +48,34 @@ router.get('/GetPurchases', async (req, res) => {
     }
 })
 
+router.get('/GetProvidersByPurchase', async (req, res) => {
+    try {
+        const queries = req.query
+        const { company_id } = routeLocals(req)
+        const resp = await PurchaseController.GetProviders({ company_id, ...queries })
+        res.status(200).json(SuccessResponse({
+            message: 'Listado de proveedores obtenido exitosamente',
+            payload: resp
+        }))
+    } catch (error) {
+        throw error
+    }
+})
+
+router.get('/GetProductsByPurchase', async (req, res) => {
+    try {
+        const queries = req.query
+        const { company_id } = routeLocals(req)
+        const resp = await PurchaseController.GetProductsByPurchase({ company_id, ...queries })
+        res.status(200).json(SuccessResponse({
+            message: 'Listado de productos obtenido exitosamente',
+            payload: resp
+        }))
+    } catch (error) {
+        throw error
+    }
+})  
+
 router.get('/GetPurchase/:purchase_id', async (req, res) => {
     try {
         const { purchase_id } = req.params

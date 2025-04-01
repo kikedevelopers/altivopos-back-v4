@@ -1,11 +1,10 @@
-
-
 const HttpError = require('../../../classes/HttpError')
-
 
 module.exports = class GetPurchase {
     constructor() {
         this.purchase_model = require('../../../database/models/Purchases');
+        this.provider_model = require('../../../database/models/Provider');
+        this.model_product = require('../../../database/models/Product')
         this.mongoose_types = require('mongoose').Types;
         this.purchase = null
     }
@@ -36,6 +35,48 @@ module.exports = class GetPurchase {
                 .select(this.selectFields)
                 .lean()
             return this.purchase
+        } catch (error) {
+            throw error
+        }
+    }
+
+    async providers({ company_id, archived=0 }) {
+        try {
+            if (this.mongoose_types.ObjectId.isValid(company_id) === false) throw new HttpError('El identificador del negocio no es valido.', 400, 'INVALID_ID')
+
+            const providers = await this.provider_model.find({
+                company: company_id,
+                ...this.isArchived(archived)
+            })
+                .select({ 
+                    _id: 1, 
+                    name: 1, 
+                    balance: 1 
+                })
+                .lean()
+
+
+            return providers
+        } catch (error) {
+            throw error
+        }
+    }
+    async productsByPurchase({ company_id, archived=0 }) {
+        try {
+            if (this.mongoose_types.ObjectId.isValid(company_id) === false) throw new HttpError('El identificador del negocio no es valido.', 400, 'INVALID_ID')
+            const products = await this.model_product.find({
+                company: company_id,
+                ...this.isArchived(archived)
+            })
+                .select({ 
+                    _id: 1, 
+                    name: 1, 
+                    stock: 1,
+                    cost: 1
+                })
+                .lean()
+
+            return products
         } catch (error) {
             throw error
         }

@@ -13,7 +13,8 @@ const privates = [
     require('./variable_expenses'),
     require('./utils'),
     require('./providers'),
-    require('./purchase')
+    require('./purchase'),
+    require('./hulier')
 ]
 
 for( let private of privates ){
