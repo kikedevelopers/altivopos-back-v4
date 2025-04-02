@@ -1,30 +1,37 @@
-    const express = require("express");
-    const router = express.Router();
 
-    const { GetHulier } = require("../controllers/HuliersController/classes/GetHulier");
-    const { SaveHulier } = require("../controllers/HuliersController/classes/SaveHulier");
+const HulierController = require("../controllers/HuliersController");
 
+const { SuccessResponse } = require('../utils/AppResponse')
+const routeLocals = require('../utils/RouteLocals')
 
+const router = require('express').Router()
 
+router.get("/GetHuliers", async (req, res) => {
+    try {
+        const { company_id } = routeLocals(req)
+        const queries = req.query
+        const resp = await HulierController.GetHuliers({ company_id, ...queries })
+        res.status(200).json(SuccessResponse({
+            message: 'Lista de transportistas obtenida exitosamente',
+            payload: resp
+        }))
+    } catch (error) {
+        throw error
+    }
+});
 
-    router.get("/GetHulier", async (req, res) => {
-        try {
-            const getHulier = new GetHulier();
-            const hauliers = await getHulier.all(req.query);
-            res.status(200).json(hauliers);
-        } catch (error) {
-            res.status(error.status || 500).json({ message: error.message });
-        }
-    });
+router.post("/SaveHulier", async (req, res) => {
+    try {
+        const body = req.body
+        const { company_id } = routeLocals(req)
+        const resp = await HulierController.SaveHulier({ ...body, company_id })
+        res.status(201).json(SuccessResponse({
+            message: 'Transportista registrado exitosamente',
+            payload: resp
+        }))
+    } catch (error) {
+        throw error
+    }
+});
 
-    router.post("/SaveHulier", async (req, res) => {
-        try {
-            const saveHulier = new SaveHulier();
-            const new_haulier = await saveHulier.exec(req.body);
-            res.status(200).json(new_haulier);
-        } catch (error) {
-            res.status(error.status || 500).json({ message: error.message });
-        }
-    });
-
-    module.exports = router;
+module.exports = router;

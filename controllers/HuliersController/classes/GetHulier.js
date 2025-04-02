@@ -12,12 +12,10 @@ module.exports = class GetHulier {
         const hauliers = await this.Haulier.find({
             company: company_id,
             ...this.isArchived(archived)
-        })
-            .select({
+        }).select({
                 _id: 1,
                 name: 1,
-            })
-            .lean()
+            }).lean()
         return hauliers
     } catch (error) {
         throw error
@@ -44,9 +42,9 @@ module.exports = class GetHulier {
         }
     }
 
-    isArchived(archived) {
-        if (archived === 1) return { archived: true }
-        if (archived === 0) return { archived: false }
+    isArchived(value){
+        if( (value === "0") || (value === 0) ) return {isArchived: false}
+        if( (value === "1") || (value === 1) ) return {isArchived: true}
         return {}
     }
 }
