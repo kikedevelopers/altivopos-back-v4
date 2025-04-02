@@ -5,13 +5,6 @@ module.exports = class Remission {
         this.enable_session_usage = enable_session_usage;
     }
 
-    // async save(payload){
-    //     const SaveOrder = require('./SaveOrder')
-    //     const session = await require('mongoose').startSession()
-    //     const saveOrder = new SaveOrder({ session })
-    //     return await saveOrder.exec(payload)
-    // }
-
     static async getOne(payload, config){
         const { session } = (config || {})
         const FindRemissions = require('./FindRemissions')
@@ -26,9 +19,4 @@ module.exports = class Remission {
         return await findRemissions.restaurant_UserSales(payload)
     }
 
-    // static async getRestaurantOrders(payload){
-    //     const FindOrders = require('./FindOrders')
-    //     const findOrder = new FindOrders({})
-    //     return await findOrder.getRestaurantOrders(payload)
-    // }
 }
