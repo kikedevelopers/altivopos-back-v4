@@ -66,6 +66,7 @@ const schema = new mongoose.Schema({
     freight_information: {
         _id: {
             type: mongoose.Schema.Types.ObjectId,
+            ref: 'Hulier' // Referencia al modelo Hulier
         },
         name: {
             type: String

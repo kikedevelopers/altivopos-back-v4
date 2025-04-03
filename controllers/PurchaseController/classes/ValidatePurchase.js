@@ -55,8 +55,8 @@ module.exports = class ValidatePurchase {
                     total: z.number({ message: "El total es requerido." }).min(0, { message: "El total debe ser mayor o igual a 0." }).default(0)
                 }).optional(),
                 freight_information: z.object({
-                    _id: z.string().refine(val => !val || ObjectId.isValid(val), { message: "ID de flete inválido." }).optional().nullable(),
-                    name: z.string().optional().nullable(),
+                    _id: z.string().refine(val => !val || ObjectId.isValid(val), { message: "ID de flete inválido." }),
+                    name: z.string().trim().optional().nullable(),
                     freight: z.number({ message: "El valor del flete es requerido." }).min(0, { message: "El valor del flete debe ser mayor o igual a 0." }).default(0)
                 }).optional().nullable(),
                 purchase_lines: z.array(
