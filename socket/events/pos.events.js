@@ -93,8 +93,24 @@ module.exports = ({ socket, io, user_type }) => {
             const products = await product.pos({
                 company_id: COMPANY_ID,
             })
-            console.log(products)
             socket.emit('point_of_sale_products', products)
+        }catch(err){
+            throw err
+        }
+    })
+
+    socket.on('get_point_of_sale_customers', async () => {
+        const Customer = require("../../database/models/Customer");
+        try {
+            const customers = await Customer.find({
+                company: COMPANY_ID,
+                isArchived: false,
+            })
+            .sort({ createdAt: -1 })
+            .select({ name: 1, address: 1 })
+            .lean()
+
+            socket.emit('point_of_sale_customers', customers)
         }catch(err){
             throw err
         }

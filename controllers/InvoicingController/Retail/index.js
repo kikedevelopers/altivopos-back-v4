@@ -1,0 +1,18 @@
+const Retail = require("./classes/Retail")
+
+module.exports = {
+    saveOrder: async (payload) => {
+        try {
+            return await Retail.saveOrder(payload)
+        } catch (error) {
+            throw error
+        }
+    },
+    closeOrder: async (payload) => {
+        try {
+            return await Retail.closeOrder(payload)
+        } catch (error) {
+            throw error
+        }
+    },
+}
