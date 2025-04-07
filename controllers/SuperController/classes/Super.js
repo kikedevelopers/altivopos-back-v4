@@ -44,5 +44,16 @@ module.exports = class Super {
             throw error
         }
     }
+    
+    static async toggleElectronicBillingMode({ company_id, ...rest }) {
+        try {
+            const UpdateCompanySetting = require('./UpdateCompanySetting')
+            const updateCompanySetting = new UpdateCompanySetting({ company_id })
+            const results = await updateCompanySetting.toggleElectronicBillingMode({ ...rest })
+            return results
+        } catch (error) {
+            throw error
+        }
+    }
 
 }

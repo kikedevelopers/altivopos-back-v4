@@ -30,4 +30,12 @@ module.exports = {
             throw error
         }
     },
+    toggleElectronicBillingMode: async (payload) => {
+        try {
+            const resp = await Super.toggleElectronicBillingMode(payload)
+            return resp
+        } catch (error) {
+            throw error
+        }
+    },
 }

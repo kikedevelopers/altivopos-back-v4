@@ -11,6 +11,10 @@ const schema = new mongoose.Schema({
         ref: 'TypePointOfSale',
         required: true,
     },
+    is_electronic_billing_active: {
+        type: Boolean,
+        default: false,
+    },
 }, { timestamps: true, collection: "companies_config", versionKey: false });
 
 schema.index({ company: 1 });

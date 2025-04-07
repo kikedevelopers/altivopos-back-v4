@@ -18,7 +18,7 @@ module.exports = class Retail {
         await session.startTransaction()
         try {
 
-            const { order_id, company_id, amount=0, generate_electronic_invoice=false, ...data } = (payload || {})
+            const { order_id, company_id, amount=0, generate_electronic_invoice=false, apidian_token, ...data } = (payload || {})
             
             // start close order
             const CloseOrder = require('./Order/CloseOrder')
@@ -37,7 +37,7 @@ module.exports = class Retail {
 
             if(( generate_electronic_invoice === true ) && Boolean(invoice?._id) ){ // Genera factura electronica DIAN
                 const electronicBilling = require('../../classes/ElectronicBilling')
-                await electronicBilling.ElectronicSaleInvoice(invoice)
+                await electronicBilling.ElectronicSaleInvoice({...invoice, apidian_token})
             }
             throw ":D"
             await session.commitTransaction()

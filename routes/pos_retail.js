@@ -24,8 +24,8 @@ router.post('/Retail/CloseOrder/:order_id', async (req, res) => {
     try {
         const body = req.body
         const { order_id } = req.params
-        const { user, company_id } = routeLocals(req)
-        const resp = await RetailController.closeOrder({ ...body, order_id, user, company_id })
+        const { user, company_id, apidian_token } = routeLocals(req)
+        const resp = await RetailController.closeOrder({ ...body, order_id, user, company_id, apidian_token })
 
         res.status(201).json(SuccessResponse({
             message: "",

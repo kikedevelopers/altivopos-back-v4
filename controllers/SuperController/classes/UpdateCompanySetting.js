@@ -23,6 +23,19 @@ module.exports = class UpdateCompanySetting{
         }
     }
 
+    async toggleElectronicBillingMode({ company_id }){
+        try {
+            const company_oid = this.#company_oid(company_id)
+            const config = await this.model_company_config.findOne({ company: company_oid }).select({ is_electronic_billing_active: 1 })
+            if( !config ) throw new this.HttpError('No se ha encontrado la configuración del negocio.', 404, 'NOT_FOUND')
+            config.is_electronic_billing_active = !Boolean(config?.is_electronic_billing_active)
+            await config.save()
+            return config
+        } catch (error) {
+            throw error
+        }
+    }
+
     #company_oid(company_id){
         const company_oid = this.company_id || company_id
         if( this.isValidObjectId(company_oid) === false ) throw new this.HttpError('El identificador del negocio no es valido.', 400, 'INVALID_ID')
