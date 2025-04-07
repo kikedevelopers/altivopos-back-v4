@@ -5,6 +5,7 @@ module.exports = class GetPurchase {
         this.purchase_model = require('../../../database/models/Purchases');
         this.provider_model = require('../../../database/models/Provider');
         this.model_product = require('../../../database/models/Product')
+        this.model_company_pocket = require('../../../database/models/Company')
         this.mongoose_types = require('mongoose').Types;
         this.purchase = null
     }
@@ -81,6 +82,46 @@ module.exports = class GetPurchase {
             throw error
         }
     }
+
+    async pocketPurchase({ company_id, archived=0 }) {
+        try {
+            if (this.mongoose_types.ObjectId.isValid(company_id) === false) throw new HttpError('El identificador del negocio no es valido.', 400, 'INVALID_ID')
+            const pockets = await this.pocket_model.find({
+                company: company_id,
+                ...this.isArchived(archived)
+            })
+                .select({ 
+                    _id: 1, 
+                    name: 1, 
+                    balance: 1 
+                })
+                .lean()
+
+            return pockets
+        } catch (error) {
+            throw error
+        }
+    }
+
+    async companyPocket({company_id, archived=0}){
+        try {
+            if (this.mongoose_types.ObjectId.isValid(company_id) === false) throw new HttpError('El identificador del negocio no es valido.', 400, 'INVALID_ID')
+            const pockets = await this.model_company_pocket.find({
+                company: company_id,
+                ...this.isArchived(archived)
+            })
+                .select({ 
+                    _id: 1,
+                    name: 1,
+                    balance: 1 
+                })
+                .lean()
+            return pockets
+        } catch (error) {
+            throw error
+        }
+    }
+
 
     isArchived(value){
         if( (value === "0") || (value === 0) ) return {isArchived: false}

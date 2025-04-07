@@ -52,5 +52,21 @@ module.exports = {
         } catch (error) {
             throw error
         }
+    },
+    GetPockets: async (payload) => { // Obtener un listado de bolsillos
+        try {
+            const getPurchase = new GetPurchase()
+            return await getPurchase.pocketPurchase(payload)
+        } catch (error) {
+            throw error
+        }
+    },
+    GetCompanyPockets: async (payload) => { // Obtener un listado de bolsillos
+        try {
+            const getPurchase = new GetPurchase()
+            return await getPurchase.companyPocket(payload)
+        } catch (error) {
+            throw error
+        }
     }
 }

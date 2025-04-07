@@ -74,7 +74,35 @@ router.get('/GetProductsByPurchase', async (req, res) => {
     } catch (error) {
         throw error
     }
-})  
+}) 
+
+router.get('/GetPocketsPurchase', async (req, res) => {
+    try {
+        const queries = req.query
+        const { company_id } = routeLocals(req)
+        const resp = await PurchaseController.GetPockets({ company_id, ...queries })
+        res.status(200).json(SuccessResponse({
+            message: 'Listado de bolsillos obtenido exitosamente',
+            payload: resp
+        }))
+    } catch (error) {
+        throw error
+    }
+})
+
+router.get('/GetCompanyPockets', async (req, res) => {
+    try {
+        const queries = req.query
+        const { company_id } = routeLocals(req)
+        const resp = await PurchaseController.GetCompanyPockets({ company_id, ...queries })
+        res.status(200).json(SuccessResponse({
+            message: 'bolsillo principal obtenido exitosamente',
+            payload: resp
+        }))
+    } catch (error) {
+        throw error
+    }
+})
 
 router.get('/GetPurchase/:purchase_id', async (req, res) => {
     try {
