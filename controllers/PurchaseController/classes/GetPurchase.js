@@ -5,6 +5,7 @@ module.exports = class GetPurchase {
         this.purchase_model = require('../../../database/models/Purchases');
         this.provider_model = require('../../../database/models/Provider');
         this.model_product = require('../../../database/models/Product')
+        this.model_pocket = require('../../../database/models/Pocket')
         this.model_company_pocket = require('../../../database/models/Company')
         this.mongoose_types = require('mongoose').Types;
         this.purchase = null
@@ -86,7 +87,7 @@ module.exports = class GetPurchase {
     async pocketPurchase({ company_id, archived=0 }) {
         try {
             if (this.mongoose_types.ObjectId.isValid(company_id) === false) throw new HttpError('El identificador del negocio no es valido.', 400, 'INVALID_ID')
-            const pockets = await this.pocket_model.find({
+            const pockets = await this.model_pocket.find({
                 company: company_id,
                 ...this.isArchived(archived)
             })
@@ -106,19 +107,22 @@ module.exports = class GetPurchase {
     async companyPocket({company_id, archived=0}){
         try {
             if (this.mongoose_types.ObjectId.isValid(company_id) === false) throw new HttpError('El identificador del negocio no es valido.', 400, 'INVALID_ID')
-            const pockets = await this.model_company_pocket.find({
-                company: company_id,
-                ...this.isArchived(archived)
-            })
-                .select({ 
-                    _id: 1,
-                    name: 1,
-                    balance: 1 
-                })
-                .lean()
-            return pockets
+            
+            // Find the company by company_id directly
+            const company = await this.model_company_pocket.findById(company_id).lean();
+            
+            // Create a pocket-like object from the company data
+            const companyPocket = {
+                _id: company._id,
+                name: company.name,
+                balance: company.balance,
+            };
+            
+            return companyPocket;
+            
         } catch (error) {
-            throw error
+            console.error("Error in companyPocket:", error);
+            throw error;
         }
     }
 
