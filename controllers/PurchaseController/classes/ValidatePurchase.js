@@ -128,7 +128,11 @@ module.exports = class ValidatePurchase {
             const { omit } = (config || {})
             const HttpError = require('../../../classes/HttpError')
             const { success, data, error } = ValidatePurchase.schema({ omit }).safeParse(payload)
-            if (success === false) throw new HttpError(error.issues.map(err => err.message).join(', '), 400, 'VALIDATION_ERROR')
+            if (success === false) {
+                // Mostrar detalles completos del error para depuración
+                console.error('Error de validación:', JSON.stringify(error.issues, null, 2))
+                throw new HttpError(error.issues.map(err => `${err.path.join('.')}: ${err.message}`).join(', '), 400, 'VALIDATION_ERROR')
+            }
             return data
         } catch (error) {
             throw error

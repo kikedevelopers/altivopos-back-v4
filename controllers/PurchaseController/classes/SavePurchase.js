@@ -19,6 +19,7 @@ module.exports = class SavePurchase extends MongoSession {
         super(session)
         this.#model_purchase = require('../../../database/models/Purchases')
         this.#model_purchase_line = require('../../../database/models/PurchaseLine')
+        this.product_model = require('../../../database/models/Product')
         this.#isValidObjectId = require('mongoose').isValidObjectId
         this.#round = require('lodash').round
         this.#Consecutive = new Consecutive({
@@ -34,6 +35,7 @@ module.exports = class SavePurchase extends MongoSession {
 
 
     async exec(payload) {
+        console.log("🚀 ~ file: SavePurchase.js:38 ~ payload:", payload)
         await this.startTransaction()
         try {
             const consecutive = this.#Consecutive
@@ -52,6 +54,7 @@ module.exports = class SavePurchase extends MongoSession {
 
             if (purchase_lines && purchase_lines.length > 0) {
                 await this.#savePurchaseLines(purchase_lines) // Registrar líneas de la compra
+                await this.#updateProductStock(purchase_lines) // Actualizar inventario de productos
             }
 
             await this.commitTransaction()
@@ -300,5 +303,57 @@ module.exports = class SavePurchase extends MongoSession {
                 purchase_lines: lines_id
             }
         }, { session: this.session })
+    }
+    
+    /**
+     * Actualiza el inventario de productos después de una compra
+     * @param {Array} purchase_lines - Líneas de compra con información de productos
+     * @returns {Promise<void>}
+     */
+    async #updateProductStock(purchase_lines) {
+        if (!purchase_lines || purchase_lines.length === 0) return;
+        try {
+            // Preparar operaciones de actualización para bulkWrite
+            const bulkOperations = purchase_lines.map(line => {
+               
+                // Asegurarse de que item_id sea un string válido
+                const item_id = typeof line.item_id === 'object' && line.item_id !== null && line.item_id.toString ? 
+                    line.item_id.toString() : line.item_id;
+                
+                return {
+                    updateOne: {
+                        filter: { 
+                            _id: item_id,
+                            company: this.#company_id 
+                        },
+                        update: { 
+                            $inc: { stock: line.invoiced_quantity } 
+                        }
+                    }
+                };
+            });
+            
+            // Ejecutar operaciones en bulkWrite con la sesión de transacción
+            const result = await this.product_model.bulkWrite(bulkOperations, { session: this.session });
+            
+            // Verificar si todas las operaciones fueron exitosas
+            if (result.modifiedCount !== purchase_lines.length) {
+                throw new HttpError(
+                    `No se pudieron actualizar todos los inventarios. Actualizados: ${result.modifiedCount} de ${purchase_lines.length}`, 
+                    400, 
+                    'INVENTORY_UPDATE_ERROR'
+                );
+            }
+            
+            console.log(`🚀 ~ Inventario actualizado para ${result.modifiedCount} productos`);
+            return result;
+        } catch (error) {
+            console.error("Error al actualizar inventario:", error);
+            throw new HttpError(
+                "Error al actualizar el inventario de productos: " + (error.message || error), 
+                error.status || 500, 
+                error.code || 'INVENTORY_UPDATE_ERROR'
+            );
+        }
     }
 }

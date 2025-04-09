@@ -25,7 +25,13 @@ const schema = new mongoose.Schema({
         required: true
     },
     credit_information: {
-        expiration_date: { type: Date },
+        expiration_date: { 
+            type: Date,
+            // Solo requerimos expiration_date cuando el método de pago es credit
+            required: function() {
+                return this.method_payment === 'credit';
+            }
+        },
     },
     who_receives: {
         type: String,

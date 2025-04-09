@@ -68,6 +68,7 @@ module.exports = class GetPurchase {
             if (this.mongoose_types.ObjectId.isValid(company_id) === false) throw new HttpError('El identificador del negocio no es valido.', 400, 'INVALID_ID')
             const products = await this.model_product.find({
                 company: company_id,
+                isCompound: false,
                 ...this.isArchived(archived)
             })
                 .select({ 

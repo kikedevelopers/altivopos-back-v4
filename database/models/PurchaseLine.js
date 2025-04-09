@@ -53,9 +53,9 @@ const schema = new mongoose.Schema({
             type: Number,
             validate: {
                 validator: function (value) {
-                    return value > 0;
+                    return value >= 0; // Permitir valores de IVA iguales a 0
                 },
-                message: 'El total debe ser mayor a $ 0.',
+                message: 'El total debe ser mayor o igual a $ 0.',
             },
         },
     },
@@ -95,9 +95,9 @@ const schema = new mongoose.Schema({
             required: true,
             validate: {
                 validator: function (value) {
-                    return value > 0;
+                    return value >= 0; // Permitir valores de IVA iguales a 0
                 },
-                message: 'El total debe ser mayor a $ 0.',
+                message: 'El total debe ser mayor o igual a $ 0.',
             },
         },
         total: {
