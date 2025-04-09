@@ -10,6 +10,10 @@ require('../database/mysql/config')
 const { initializeGridFS } = require('../database/FSBucket');
 const socketConnection = require('../socket')
 
+const dayjs = require('dayjs')
+const customParseFormat = require("dayjs/plugin/customParseFormat");
+dayjs.extend(customParseFormat);
+
 initializeGridFS()
 
 const http = require('http')

@@ -97,6 +97,26 @@ const schema = new mongoose.Schema({
                 type: String,
                 trim: true
             }
+        },
+    },
+    credit_info: {
+        is_credit: {
+            type: Boolean,
+            required: true,
+            default: false,
+        },
+        expiration_date: {
+            type: Date,
+        },
+        created_by: {
+            _id: {
+                type: mongoose.Schema.Types.ObjectId,
+                ref: 'User',
+            },
+            name: {
+                type: String,
+                trim: true
+            }
         }
     },
     isArchived: {

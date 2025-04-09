@@ -4,40 +4,17 @@ const routeLocals = require('../utils/RouteLocals')
 
 const router = require('express').Router()
 
-router.post('/SaveInvoice', async (req, res) => {
-    try {
-        const body = req.body
-        const { user, company_id } = routeLocals(req)
-
-        const resp = await InvoicingController.SaveInvoice({
-            ...body,
-            user,
-            company_id
-        })
-        res.status(201).json(SuccessResponse({
-            message: `Pedido #${resp?.order_number} registrado satisfactoriamente.`,
-            payload: resp
-        }))
-    } catch (error) {
-        throw error
-    }
-})
-
-router.post('/CloseOrder/:order_id', async (req, res) => {
+router.get('/InvoiceDetails/:invoice_id', async (req, res) => {
     try {
         const params = req.params
-        const body = req.body
-        const { user, company_id, apidian_token } = routeLocals(req)
+        const { company_id } = routeLocals(req)
 
-        const resp = await InvoicingController.CloseOrder({
+        const resp = await InvoicingController.invoiceDetails({
             ...params,
-            ...body,
-            user,
             company_id,
-            apidian_token
         })
         res.status(201).json(SuccessResponse({
-            message: `Pedido #${resp?.order_number} registrado satisfactoriamente.`,
+            message: Boolean(resp?._id) ? `Detalles de factura obtenidos exitosamente.` : `No se encontraron detalles de factura.`,
             payload: resp
         }))
     } catch (error) {
