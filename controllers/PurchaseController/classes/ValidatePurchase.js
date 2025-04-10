@@ -42,11 +42,11 @@ module.exports = class ValidatePurchase {
                         base_amount: z.number({ message: "El monto base de retención en la fuente es requerido." }).optional().nullable(),
                         amount: z.number({ message: "El monto de retención en la fuente es requerido." }).optional().nullable()
                     }).optional().nullable(),
-                    iva: z.object({
+                    iva: z.array(z.object({
                         percentage: z.number({ message: "El porcentaje de IVA es requerido." }).optional().nullable(),
                         base_amount: z.number({ message: "El monto base de IVA es requerido." }).optional().nullable(),
                         amount: z.number({ message: "El monto de IVA es requerido." }).optional().nullable()
-                    }).optional().nullable()
+                    })).optional().nullable()
                 }).optional().nullable(),
                 total: z.number({ message: "El total es requerido." }).min(0, { message: "El total debe ser mayor o igual a 0." }).default(0),
                 item_totals: z.object({

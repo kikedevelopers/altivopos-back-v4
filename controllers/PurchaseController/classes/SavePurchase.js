@@ -102,6 +102,9 @@ module.exports = class SavePurchase extends MongoSession {
         let sub_total = 0;
         let iva_total = 0;
         let total = 0;
+        
+        // Objeto para agrupar IVA por porcentaje
+        const ivaGroups = {};
 
         // Sumar los subtotales y totales de las líneas
         purchase_lines.forEach(line => {
@@ -110,6 +113,25 @@ module.exports = class SavePurchase extends MongoSession {
                 sub_total += line.item_totals.subtotal || 0;
                 iva_total += line.item_totals.iva || 0;
                 total += line.item_totals.total || 0;
+                
+                // Extraer información de IVA para agrupar
+                if (line.iva && line.iva.percentage > 0) {
+                    const percentage = this.#round(line.iva.percentage, 2);
+                    const amount = line.item_totals.iva || 0;
+                    const base_amount = line.item_totals.subtotal || 0;
+                    
+                    // Agrupar por porcentaje
+                    if (!ivaGroups[percentage]) {
+                        ivaGroups[percentage] = {
+                            percentage,
+                            base_amount: 0,
+                            amount: 0
+                        };
+                    }
+                    
+                    ivaGroups[percentage].base_amount += base_amount;
+                    ivaGroups[percentage].amount += amount;
+                }
             } else {
                 // Si no tenemos item_totals, usar los campos individuales
                 const lineSubtotal = line.subtotal || 0;
@@ -119,6 +141,25 @@ module.exports = class SavePurchase extends MongoSession {
                 sub_total += lineSubtotal;
                 iva_total += lineIva;
                 total += lineTotal;
+                
+                // Extraer información de IVA para agrupar
+                if (line.iva && line.iva.percentage > 0) {
+                    const percentage = this.#round(line.iva.percentage, 2);
+                    const amount = line.iva.amount || 0;
+                    const base_amount = lineSubtotal;
+                    
+                    // Agrupar por porcentaje
+                    if (!ivaGroups[percentage]) {
+                        ivaGroups[percentage] = {
+                            percentage,
+                            base_amount: 0,
+                            amount: 0
+                        };
+                    }
+                    
+                    ivaGroups[percentage].base_amount += base_amount;
+                    ivaGroups[percentage].amount += amount;
+                }
             }
         });
 
@@ -132,6 +173,13 @@ module.exports = class SavePurchase extends MongoSession {
         purchase_data.item_totals.subtotal = this.#round(sub_total, 2);
         purchase_data.item_totals.iva = this.#round(iva_total, 2);
         
+        // Convertir el objeto de grupos de IVA a un array
+        const ivaArray = Object.values(ivaGroups).map(iva => ({
+            percentage: iva.percentage,
+            base_amount: this.#round(iva.base_amount, 2),
+            amount: this.#round(iva.amount, 2)
+        }));
+        
         // Agregar información de impuestos si existe
         if (purchase_data.tax_information) {
             // Calcular retención en la fuente si aplica
@@ -143,19 +191,9 @@ module.exports = class SavePurchase extends MongoSession {
                     total -= rete_fuente.amount;
                 }
             }
-
-            // Calcular IVA si aplica y no está incluido en los totales de las líneas
-            if (purchase_data.tax_information.iva && !iva_total) {
-                const iva = purchase_data.tax_information.iva;
-                if (iva.percentage && iva.base_amount) {
-                    iva.amount = this.#round((iva.base_amount * iva.percentage) / 100, 2);
-                    // Solo sumamos el IVA si no está incluido en los totales de las líneas
-                    if (!purchase_lines.some(line => line.item_totals?.iva)) {
-                        total += iva.amount;
-                        purchase_data.item_totals.iva = this.#round(iva.amount, 2);
-                    }
-                }
-            }
+            
+            // Asignar el array de IVA calculado
+            purchase_data.tax_information.iva = ivaArray;
         }
 
         // Agregar flete si existe
@@ -171,7 +209,7 @@ module.exports = class SavePurchase extends MongoSession {
             sub_total: purchase_data.sub_total,
             item_totals_subtotal: purchase_data.item_totals.subtotal,
             rete_fuente: purchase_data.tax_information?.rete_fuente?.amount || 0,
-            iva: purchase_data.tax_information?.iva?.amount || 0,
+            iva: purchase_data.tax_information?.iva || [],
             iva_total: purchase_data.item_totals.iva,
             freight: purchase_data.freight_information?.freight || 0,
             total: purchase_data.total,

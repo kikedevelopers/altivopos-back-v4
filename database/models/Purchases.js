@@ -58,11 +58,11 @@ const schema = new mongoose.Schema({
             base_amount: { type: Number },
             amount: { type: Number },
         },
-        iva: {
+        iva: [{
             percentage: { type: Number },
             base_amount: { type: Number },
             amount: { type: Number },
-        }
+        }]
     },
     total: {
         type: Number,
@@ -70,16 +70,21 @@ const schema = new mongoose.Schema({
         default: 0
     },
     freight_information: {
+        type: Object,
+        required: false,
+        default: null,
         _id: {
             type: mongoose.Schema.Types.ObjectId,
-            ref: 'Hulier' // Referencia al modelo Hulier
+            ref: 'Hulier', // Referencia al modelo Hulier
+            required: false
         },
         name: {
-            type: String
+            type: String,
+            required: false
         },
         freight: {
             type: Number,
-            required: true,
+            required: false,
             default: 0
         },
     },
