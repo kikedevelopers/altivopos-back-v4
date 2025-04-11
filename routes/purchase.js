@@ -1,5 +1,5 @@
-const { SuccessResponse } = require('../utils/AppResponse')
 const PurchaseController = require('../controllers/PurchaseController')
+const { SuccessResponse } = require('../utils/AppResponse')
 const routeLocals = require('../utils/RouteLocals')
 
 const router = require('express').Router()
@@ -112,6 +112,20 @@ router.get('/GetPurchase/:purchase_id', async (req, res) => {
         const resp = await PurchaseController.GetPurchase({ purchase_id, company_id })
         res.status(200).json(SuccessResponse({
             message: 'Compras obtenida exitosamente',
+            payload: resp
+        }))
+    } catch (error) {
+        throw error
+    }
+})
+
+router.get('/GetPaymentMethods', async (req, res) => {
+    try {
+        const queries = req.query
+        const { company_id } = routeLocals(req)
+        const resp = await PurchaseController.GetPaymentMethods({ company_id, ...queries })
+        res.status(200).json(SuccessResponse({
+            message: 'Listado de métodos de pago obtenido exitosamente',
             payload: resp
         }))
     } catch (error) {

@@ -1,1 +1,164 @@
-module.exports = class EnterPayment {}
+module.exports = class EnterPayment {
+
+    constructor({ session=undefined, purchase_id="", company_id="" }) {
+        this.model_purchase_payments = require('../../../../database/models/PurchasePayments');
+        this.model_purchase = require('../../../../database/models/Purchases');
+        this.HttpError = require('../../../../classes/HttpError');
+
+        this.session = session
+
+        this.company_id = company_id;
+        this.purchase_id = purchase_id;
+    }
+
+    async exec({ company_id="", purchase_id="", payments=[], user=null }){
+        try {
+            // Verificar si hay pagos
+            if (!payments || payments.length === 0) {
+                return [];
+            }
+            
+            // Agregar purchase_id, company y registeredBy a cada pago
+            payments = payments.map((payment) => ({
+                ...payment,
+                purchase_id,
+                company: company_id,
+                registeredBy: {
+                    _id: user?._id,
+                    name: user?.full_name
+                }
+            }));
+            
+            console.log("🚀 ~ file: EnterPayment.js:17 ~ payments:", payments)
+            const ValidatePayment = require('./ValidatePayment')
+            const validatePayment = new ValidatePayment()
+            payments = validatePayment.validate(payments)
+
+            this.company_id = company_id;
+            this.purchase_id = purchase_id;
+            await this.#registerPayments(payments)
+
+            return await this.#getResp()
+        } catch (error) {
+            throw error
+        }
+    }
+
+    defPurchasePaymentMethod({ createdAt, balance, method_payment }, config){
+        const dayjs = require('dayjs')
+        const { autoAssign=false } = (config || {})
+        let def_method_payment = ""
+        if( dayjs(createdAt).isValid() === false ) throw new this.HttpError("La fecha de la compra es inválida.", 400)
+        const itsToday = dayjs(createdAt).format("DD-MM-YYYY") === dayjs().format("DD-MM-YYYY")
+
+        if( (itsToday === true) ){ // Si la compra es de hoy
+            if( (balance <= 0) ) def_method_payment = "cash"; // Si no tiene un saldo pendiente es contado (cash)
+            if( (balance > 0) ) def_method_payment = "credit"; // Si tiene un saldo pendiente es crédito (credit)
+        } else { // Si la compra no es de días anteriores
+            if( Boolean(method_payment) === false ) { // Si la compra no tiene una forma de pago definida
+                def_method_payment = "credit" // Se aplica crédito por defecto
+            }
+        }
+
+        if( autoAssign === true ) {
+            (async () => {
+                try {
+                    await this.model_purchase.updateOne({ _id: this.purchase_id, company: this.company_id }, { $set: { method_payment: def_method_payment } }, { session: this.session })
+                }catch(error){
+                    throw error
+                }
+            })()
+        }
+
+        return def_method_payment
+    }
+
+    async #registerPayments(payments=[]){
+        try {
+            const { current_balance=0, purchase_payments=[], purchase } = await this.#getCurrentPurchasePayments()
+            const total_inserted_payments = payments.reduce((total, payment) => (total+(payment?.amount??0)), 0)
+
+            if( total_inserted_payments <= 0 ) throw new this.HttpError("El monto del pago debe ser mayor a 0.", 400)
+
+            if( total_inserted_payments > current_balance ) throw new this.HttpError("El monto del pago es mayor al saldo pendiente.", 400)
+            const new_balance = (current_balance - total_inserted_payments)
+            if( new_balance < 0 ) throw new this.HttpError("El monto del pago es mayor al saldo pendiente.", 400)
+
+            const inserted_payments = await this.model_purchase_payments.insertMany(payments, { session: this.session })
+
+            const new_payments_array = (purchase_payments.map(({ _id }) => _id)).concat(inserted_payments.map(({ _id }) => _id))
+
+            const method_payment = this.defPurchasePaymentMethod({ createdAt: purchase?.createdAt, balance: new_balance, method_payment: purchase?.method_payment })
+            if( !["cash", "credit"].includes(method_payment) ) throw new this.HttpError("La forma de pago no se pudo definir correctamente.", 400)
+
+            await this.model_purchase.updateOne({ _id: this.purchase_id, company: this.company_id },
+                { $set: {
+                    purchase_payments: new_payments_array,
+                    balance: new_balance,
+                    method_payment
+                }},
+                { session: this.session }
+            )
+
+            return new_payments_array
+        } catch (error) {
+            throw error
+        }
+    }
+
+    async #getCurrentPurchasePayments(){
+        try {
+            const purchase = await this.model_purchase.findOne({ _id: this.purchase_id, company: this.company_id })
+                .session(this.session)
+                .select({ purchase_payments: 1, isArchived: 1, total: 1, method_payment: 1, createdAt: 1 })
+                .populate({
+                    path: 'purchase_payments',
+                    match: { isArchived: false },
+                    select: { amount: 1 },
+                })
+                .lean()
+
+            if( Boolean(purchase) === false ) throw new this.HttpError("No se encontró una compra con los identificadores proporcionados.", 400)
+
+            if( Boolean(purchase?.isArchived) === true ) throw new this.HttpError("La compra se encuentra archivada, no es posible ingresar pagos.", 400)
+
+            const { purchase_payments=[], ...rest } = (purchase || {})
+
+            const total_payments = purchase_payments.reduce((total, payment) => (total+(payment?.amount??0)), 0)
+            const total_purchase = (rest?.total??0)
+            const current_balance = (total_purchase-total_payments)
+
+            return {
+                purchase: rest,
+                purchase_payments,
+                total_payments,
+                total_purchase,
+                current_balance
+            }
+        } catch (error) {
+            throw error
+        }
+    }
+
+    async #getResp(){
+        try {
+            const resp = await this.model_purchase.findOne({ _id: this.purchase_id, company: this.company_id })
+                .session(this.session)
+                .select({ updatedAt: 0, company: 0 })
+                .populate({
+                    path: 'purchase_payments',
+                    select: { amount: 1, means_of_payment: 1, payment_channel: 1, registered_by: 1, isArchived: 1, payment_received: 1 },
+                })
+                .populate({
+                    path: 'purchase_lines',
+                    select: { updatedAt: 0, createdAt: 0, company: 0, invoice_id: 0 },
+                })
+                .lean()
+
+            return resp
+        } catch (error) {
+            throw error
+        }
+    }
+
+}

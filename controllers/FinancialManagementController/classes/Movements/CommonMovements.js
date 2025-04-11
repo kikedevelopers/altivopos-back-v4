@@ -122,13 +122,34 @@ module.exports = class CommonMovements {
 
                     if( sale_payment_update_source.modifiedCount === 0 ) throw new this.#HttpError('No se pudo realizar el pago a la venta: error al actualizar el balance del origen.', 400, 'VALIDATION_ERROR')
                 break
+                
+                case 'purchase_payment': // Pago compra
+                    // En el caso de pago de compra, se resta del origen (caja, banco, bolsillo) y se reduce el saldo de la compra
+                    const purchase_payment_update_target = await target_model.updateOne({
+                        _id: target,
+                    }, {
+                        $inc: { balance: -amount }
+                    }, { session }) // resta el monto a la referencia de destino (compra)
+
+                    if( purchase_payment_update_target.modifiedCount === 0 ) throw new this.#HttpError('No se pudo realizar el pago a la compra: error al actualizar el balance del destino.', 400, 'VALIDATION_ERROR')
+
+                    const purchase_payment_update_source = await source_model.updateOne({
+                        _id: source,
+                        ...(source_model.modelName === 'Company' ? {} : { company }) // Si el modelo es de tipo Company no se le pasa la propiedad
+                    }, {
+                        $inc: { balance: -amount }
+                    }, { session }) // resta el monto a la referencia de origen (caja, banco, bolsillo)
+
+                    if( purchase_payment_update_source.modifiedCount === 0 ) throw new this.#HttpError('No se pudo realizar el pago a la compra: error al actualizar el balance del origen.', 400, 'VALIDATION_ERROR')
+                break
 
                 default:
                     throw new this.#HttpError('El tipo de movimiento no es valido.', 400, 'VALIDATION_ERROR')
+
             }
 
         } catch (error) {
             throw error
         }
     }
-}
+} 

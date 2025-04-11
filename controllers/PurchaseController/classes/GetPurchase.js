@@ -7,6 +7,7 @@ module.exports = class GetPurchase {
         this.model_product = require('../../../database/models/Product')
         this.model_pocket = require('../../../database/models/Pocket')
         this.model_company_pocket = require('../../../database/models/Company')
+        this.model_type_payments = require('../../../database/models/TypePaymentsMode')
         this.mongoose_types = require('mongoose').Types;
         this.purchase = null
     }
@@ -124,6 +125,15 @@ module.exports = class GetPurchase {
         } catch (error) {
             console.error("Error in companyPocket:", error);
             throw error;
+        }
+    }
+
+    async paymentMethods() {
+        try {
+            const paymentMethods = await this.model_type_payments.find().lean()
+            return paymentMethods
+        } catch (error) {
+            throw error
         }
     }
 

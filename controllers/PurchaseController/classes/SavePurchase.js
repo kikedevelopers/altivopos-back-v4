@@ -43,7 +43,7 @@ module.exports = class SavePurchase extends MongoSession {
 
             // Validar la compra usando ValidatePurchase
             const data = ValidatePurchase.validate(payload)
-            let { purchase_lines, ...purchase_data } = (data || {})
+            let { purchase_lines, payments = [], ...purchase_data } = (data || {})
 
             // Calcular totales si no vienen en el payload
             if (purchase_lines && purchase_lines.length > 0) {
@@ -56,10 +56,19 @@ module.exports = class SavePurchase extends MongoSession {
                 await this.#savePurchaseLines(purchase_lines) // Registrar líneas de la compra
                 await this.#updateProductStock(purchase_lines) // Actualizar inventario de productos
             }
+            
+            // Procesar pagos si existen en el payload
+            if (payments && payments.length > 0) {
+                await this.#processPayments({
+                    purchase_id: new_purchase._id,
+                    company_id: payload.company_id,
+                    payments,
+                    user: payload.user
+                })
+            }
 
             await this.commitTransaction()
 
-            console.log("🚀 ~ file: SavePurchase.js:60 ~ purchase_lines:", purchase_lines)
             return {
                 company: new_purchase.company,
                 provider: new_purchase.provider,
@@ -391,6 +400,61 @@ module.exports = class SavePurchase extends MongoSession {
                 "Error al actualizar el inventario de productos: " + (error.message || error), 
                 error.status || 500, 
                 error.code || 'INVENTORY_UPDATE_ERROR'
+            );
+        }
+    }
+
+    /**
+     * Procesa los pagos de la compra y registra los movimientos financieros
+     * @param {Object} params - Parámetros para procesar los pagos
+     * @param {string} params.purchase_id - ID de la compra
+     * @param {string} params.company_id - ID de la empresa
+     * @param {Array} params.payments - Array de pagos a procesar
+     * @param {Object} params.user - Usuario que registra los pagos
+     * @returns {Promise<Array>} - Array de pagos procesados
+     */
+    async #processPayments({ purchase_id, company_id, payments, user }) {
+        try {
+            if (!payments || payments.length === 0) return [];
+
+            // Registrar los pagos en la compra usando EnterPayment
+            const EnterPayment = require('./PaymentsPurchase/EnterPayment');
+            const enterPayment = new EnterPayment({ 
+                session: this.session, 
+                purchase_id, 
+                company_id 
+            });
+            
+            const purchase = await enterPayment.exec({ 
+                purchase_id, 
+                company_id, 
+                payments, 
+                user 
+            });
+
+            // Registrar los movimientos financieros para cada pago
+            const PurchasePaymentMovement = require('../../../FinancialManagementController/classes/Movements/classes/PurchasePaymentMovement');
+            
+            // Procesar cada pago para registrar los movimientos financieros
+            for (const payment of payments) {
+                const purchasePaymentMovement = new PurchasePaymentMovement({ session: this.session });
+                await purchasePaymentMovement.exec({
+                    purchase_id,
+                    company_id,
+                    amount: payment.amount,
+                    payment_channel: payment.payment_channel,
+                    means_of_payment: payment.means_of_payment,
+                    user
+                });
+            }
+
+            return purchase.purchase_payments || [];
+        } catch (error) {
+            console.error("Error al procesar pagos:", error);
+            throw new HttpError(
+                "Error al procesar los pagos de la compra: " + (error.message || error), 
+                error.status || 500, 
+                error.code || 'PAYMENT_PROCESSING_ERROR'
             );
         }
     }

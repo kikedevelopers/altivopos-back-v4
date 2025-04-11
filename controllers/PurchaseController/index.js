@@ -68,5 +68,13 @@ module.exports = {
         } catch (error) {
             throw error
         }
+    },
+    GetPaymentMethods: async (payload) => { // Obtener un listado de métodos de pago
+        try {
+            const getPurchase = new GetPurchase()
+            return await getPurchase.paymentMethods(payload)
+        } catch (error) {
+            throw error
+        }
     }
 }

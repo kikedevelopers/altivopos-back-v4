@@ -83,6 +83,20 @@ module.exports = class ValidatePurchase {
                 purchase_payments: z.array(
                     z.string().refine(val => ObjectId.isValid(val), { message: "ID de pago de factura inválido." })
                 ).optional().default([]),
+                payments: z.array(
+                    z.object({
+                        means_of_payment: z.object({
+                            _id: objectIdSchema,
+                            name: z.string().optional()
+                        }),
+                        payment_channel: z.object({
+                            _id: objectIdSchema,
+                            name: z.string().optional()
+                        }),
+                        amount: z.number().min(0.01, { message: "El monto del pago debe ser mayor a 0." }),
+                        payment_received: z.coerce.date().optional().default(() => new Date())
+                    })
+                ).optional().default([]),
                 created_by: z.object({
                     _id: objectIdSchema,
                     name: z.string().optional(),
