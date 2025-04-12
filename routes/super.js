@@ -56,4 +56,17 @@ router.post('/UpdateCompanyPointOfSaleType/:company_id', async (req, res) => {
     }
 })
 
+router.post('/ToggleElectronicBillingMode/:company_id', async (req, res) => {
+    try {
+        const { company_id } = req.params
+        const resp = await SuperController.toggleElectronicBillingMode({ company_id })
+        res.status(200).json(SuccessResponse({
+            message: Boolean(resp?.is_electronic_billing_active) ? 'Facturación electronica habilitada' : 'Facturación electronica deshabilitada.',
+            payload: resp
+        }))
+    } catch (error) {
+        throw error
+    }
+})
+
 module.exports = router

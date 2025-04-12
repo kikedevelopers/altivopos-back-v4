@@ -55,7 +55,7 @@ module.exports = ({ socket, io, user_type }) => {
                 select: { name: 1 }
             })
             .sort({ remission_number: -1 })
-            .select({ invoice_type: 1, remission_number: 1, total: 1, balance: 1, created_by: 1, createdAt: 1 })
+            .select({ invoice_type: 1, electronic_document: 1, remission_number: 1, total: 1, balance: 1, created_by: 1, createdAt: 1 })
             .lean()
 
             socket.emit("retail_remission_list", remissions);

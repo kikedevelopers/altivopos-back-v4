@@ -76,21 +76,37 @@ const schema = new mongoose.Schema({
         }
     },
     electronic_document: {
-        consecutive: {
+        fac_code: {
             type: String,
-            trim: true
-        },
-        invoice: {
-            type: String,
-            trim: true
+            trim: true,
         },
         cufe: {
             type: String,
-            trim: true
+            trim: true,
         },
-        qrurl: {
+        verification_url: {
             type: String,
-            trim: true
+            trim: true,
+        },
+        created_by: {
+            _id: {
+                type: mongoose.Schema.Types.ObjectId,
+                ref: 'User',
+            },
+            name: {
+                type: String,
+                trim: true
+            }
+        },
+    },
+    credit_info: {
+        is_credit: {
+            type: Boolean,
+            required: true,
+            default: false,
+        },
+        expiration_date: {
+            type: Date,
         },
         created_by: {
             _id: {
