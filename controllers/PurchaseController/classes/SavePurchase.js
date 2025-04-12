@@ -58,7 +58,7 @@ module.exports = class SavePurchase extends MongoSession {
             }
             
             // Procesar pagos si existen en el payload
-            if (payments && payments.length > 0) {
+            if (new_purchase && payments && payments.length > 0) {
                 await this.#processPayments({
                     purchase_id: new_purchase._id,
                     company_id: payload.company_id,
@@ -417,6 +417,29 @@ module.exports = class SavePurchase extends MongoSession {
         try {
             if (!payments || payments.length === 0) return [];
 
+            // Verificar que el ID de compra sea válido
+            if (!purchase_id || !this.#isValidObjectId(purchase_id)) {
+                console.error("ID de compra inválido:", purchase_id);
+                throw new HttpError("El ID de compra es inválido o no existe", 400, "VALIDATION_ERROR");
+            }
+
+            // Verificar que la compra exista antes de procesar los pagos
+            const purchaseExists = await this.#model_purchase.findOne(
+                { _id: purchase_id, company: company_id, isArchived: false },
+                { _id: 1 },
+                { session: this.session }
+            );
+
+            if (!purchaseExists) {
+                console.error("La compra no existe en la base de datos:", { purchase_id, company_id });
+                throw new HttpError("No se encontró la compra especificada", 400, "VALIDATION_ERROR");
+            }
+
+            console.log("Compra encontrada, procediendo a registrar pagos:", { 
+                purchase_id: purchase_id.toString(), 
+                company_id: company_id.toString() 
+            });
+
             // Registrar los pagos en la compra usando EnterPayment
             const EnterPayment = require('./PaymentsPurchase/EnterPayment');
             const enterPayment = new EnterPayment({ 
@@ -433,10 +456,17 @@ module.exports = class SavePurchase extends MongoSession {
             });
 
             // Registrar los movimientos financieros para cada pago
-            const PurchasePaymentMovement = require('../../../FinancialManagementController/classes/Movements/classes/PurchasePaymentMovement');
+            const PurchasePaymentMovement = require('../../FinancialManagementController/classes/Movements/classes/PurchasePaymentMovement');
             
             // Procesar cada pago para registrar los movimientos financieros
             for (const payment of payments) {
+                console.log("Procesando pago para movimiento financiero:", {
+                    purchase_id: purchase_id.toString(),
+                    amount: payment.amount,
+                    payment_channel: payment.payment_channel?._id,
+                    means_of_payment: payment.means_of_payment?._id
+                });
+                
                 const purchasePaymentMovement = new PurchasePaymentMovement({ session: this.session });
                 await purchasePaymentMovement.exec({
                     purchase_id,

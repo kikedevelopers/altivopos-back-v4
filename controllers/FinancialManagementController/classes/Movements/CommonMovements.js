@@ -11,6 +11,7 @@ module.exports = class CommonMovements {
         { name: require('../../../../database/models/VariableExpense').modelName, model: require('../../../../database/models/VariableExpense') },
         { name: require('../../../../database/models/Invoices').modelName, model: require('../../../../database/models/Invoices') },
         { name: require('../../../../database/models/Users').modelName, model: require('../../../../database/models/Users') },
+        { name: 'Purchase', model: require('../../../../database/models/Purchases') }, // Añadir modelo Purchases para movimientos de pagos de compras
     ]
 
     #HttpError = require('../../../../classes/HttpError')

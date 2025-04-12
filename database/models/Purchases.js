@@ -14,7 +14,7 @@ const schema = new mongoose.Schema({
     method_payment: {
         type: String,
         required: true,
-        enum: ['cash', 'credit'],
+        enum: ['cash', 'credit', 'consignment', 'advance'],
     },
     billing_date: {
         type: Date,

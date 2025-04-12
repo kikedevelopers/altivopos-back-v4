@@ -32,7 +32,7 @@ module.exports = class ValidatePayment {
                     z.date(),
                     z.string().datetime()
                 ]).optional(),
-                registeredBy: z.object({
+                registered_by: z.object({
                     _id: z.any().refine((val) => this.isValidObjectId(val), { message: 'El identificador del usuario no es válido.' }),
                     name: z.string().optional()
                 }).optional(),

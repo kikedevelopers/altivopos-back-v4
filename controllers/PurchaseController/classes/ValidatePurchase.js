@@ -26,7 +26,7 @@ module.exports = class ValidatePurchase {
                     return val;
                 }),
                 provider: objectIdSchema,
-                method_payment: z.enum(['cash', 'credit'], { message: "El método de pago debe ser 'cash' o 'credit'." }),
+                method_payment: z.enum(['cash', 'credit', 'consignment', 'advance'], { message: "El método de pago debe ser 'cash' o 'credit' o 'consignment'." }),
                 billing_date: z.coerce.date({ message: "La fecha de facturación es requerida." }),
                 date_received: z.coerce.date({ message: "La fecha de recepción es requerida." }),
                 credit_information: z.object({

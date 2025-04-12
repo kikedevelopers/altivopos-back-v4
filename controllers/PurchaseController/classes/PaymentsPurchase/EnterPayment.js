@@ -23,7 +23,7 @@ module.exports = class EnterPayment {
                 ...payment,
                 purchase_id,
                 company: company_id,
-                registeredBy: {
+                registered_by: {
                     _id: user?._id,
                     name: user?.full_name
                 }
@@ -89,7 +89,7 @@ module.exports = class EnterPayment {
             const new_payments_array = (purchase_payments.map(({ _id }) => _id)).concat(inserted_payments.map(({ _id }) => _id))
 
             const method_payment = this.defPurchasePaymentMethod({ createdAt: purchase?.createdAt, balance: new_balance, method_payment: purchase?.method_payment })
-            if( !["cash", "credit"].includes(method_payment) ) throw new this.HttpError("La forma de pago no se pudo definir correctamente.", 400)
+            if( !["cash", "credit", "consignment", "advance"].includes(method_payment) ) throw new this.HttpError("La forma de pago no se pudo definir correctamente.", 400)
 
             await this.model_purchase.updateOne({ _id: this.purchase_id, company: this.company_id },
                 { $set: {
