@@ -22,6 +22,7 @@ module.exports = class EnterPayment {
             payments = payments.map((payment) => ({
                 ...payment,
                 purchase_id,
+                ref_model: "Purchase",
                 company: company_id,
                 registered_by: {
                     _id: user?._id,
@@ -110,7 +111,7 @@ module.exports = class EnterPayment {
         try {
             const purchase = await this.model_purchase.findOne({ _id: this.purchase_id, company: this.company_id })
                 .session(this.session)
-                .select({ purchase_payments: 1, isArchived: 1, total: 1, method_payment: 1, createdAt: 1 })
+                .select({ purchase_payments: 1, isArchived: 1, total: 1, method_payment: 1, createdAt: 1, totals: 1, freight_information: 1 })
                 .populate({
                     path: 'purchase_payments',
                     match: { isArchived: false },
@@ -125,8 +126,13 @@ module.exports = class EnterPayment {
             const { purchase_payments=[], ...rest } = (purchase || {})
 
             const total_payments = purchase_payments.reduce((total, payment) => (total+(payment?.amount??0)), 0)
+            
+            // Obtener el total de la compra sin incluir el flete
+            const freight_amount = rest?.freight_information?.freight || 0;
             const total_purchase = (rest?.total??0)
-            const current_balance = (total_purchase-total_payments)
+            
+            // El balance debe calcularse sin considerar el flete
+            const current_balance = (total_purchase - freight_amount - total_payments)
 
             return {
                 purchase: rest,
@@ -147,7 +153,7 @@ module.exports = class EnterPayment {
                 .select({ updatedAt: 0, company: 0 })
                 .populate({
                     path: 'purchase_payments',
-                    select: { amount: 1, means_of_payment: 1, payment_channel: 1, registered_by: 1, isArchived: 1, payment_received: 1 },
+                    select: { amount: 1, means_of_payment: 1, payment_channel: 1, registered_by: 1, isArchived: 1 },
                 })
                 .populate({
                     path: 'purchase_lines',

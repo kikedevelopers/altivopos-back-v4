@@ -93,8 +93,7 @@ module.exports = class ValidatePurchase {
                             _id: objectIdSchema,
                             name: z.string().optional()
                         }),
-                        amount: z.number().min(0.01, { message: "El monto del pago debe ser mayor a 0." }),
-                        payment_received: z.coerce.date().optional().default(() => new Date())
+                        amount: z.number().min(0.01, { message: "El monto del pago debe ser mayor a 0." })
                     })
                 ).optional().default([]),
                 created_by: z.object({

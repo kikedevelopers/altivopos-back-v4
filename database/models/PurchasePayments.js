@@ -50,16 +50,6 @@ const schema = new mongoose.Schema({
             message: 'El monto del pago no puedo ser menor a 0.',
         },
     },
-    payment_received: {
-        type: Number,
-        required: true,
-        validate: {
-            validator: function (value) {
-                return value > 0;
-            },
-            message: 'El monto recibido no puedo ser menor a 0.',
-        },
-    },
     registered_by: {
         _id: {
             type: mongoose.Schema.Types.ObjectId,
@@ -77,6 +67,6 @@ const schema = new mongoose.Schema({
         required: true,
         default: false
     },
-}, { collection: "purchase_payments", versionKey: false });
+}, { timestamps: true, collection: "purchase_payments", versionKey: false });
 
 module.exports = mongoose.model("PurchasePayments", schema);

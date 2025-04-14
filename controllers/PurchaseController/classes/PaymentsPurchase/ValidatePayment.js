@@ -27,11 +27,7 @@ module.exports = class ValidatePayment {
                 })
                     .optional(),
                 amount: z.number({ message: "El monto del pago es requerido." }).gt(0, { message: "El monto del pago es requerido." }),
-                payment_received: z.union([
-                    z.number({ message: "El monto recibido es requerido." }).gt(0, { message: "El monto recibido es requerido." }),
-                    z.date(),
-                    z.string().datetime()
-                ]).optional(),
+                ref_model: z.string().optional(),
                 registered_by: z.object({
                     _id: z.any().refine((val) => this.isValidObjectId(val), { message: 'El identificador del usuario no es válido.' }),
                     name: z.string().optional()
