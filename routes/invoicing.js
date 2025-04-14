@@ -22,4 +22,22 @@ router.get('/InvoiceDetails/:invoice_id', async (req, res) => {
     }
 })
 
+router.get('/SalesReport', async (req, res) => {
+    try {
+        const queries = req.query
+        const { company_id } = routeLocals(req)
+
+        const resp = await InvoicingController.salesReport({
+            ...queries,
+            company_id,
+        })
+        res.status(201).json(SuccessResponse({
+            message: ((resp??[]).length >= 1) ? `Reporte de venta obtenido` : `No se encontró un reporte`,
+            payload: resp
+        }))
+    } catch (error) {
+        throw error
+    }
+})
+
 module.exports = router

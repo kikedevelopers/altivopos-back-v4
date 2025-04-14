@@ -43,10 +43,9 @@ module.exports = class Retail {
                 await Remission.updateElectronicInvoiceData({ invoice_id: invoice._id, company_id, ...(electronic_invoice_data || {}) }, { session })
             }
 
-            if( Boolean(invoice?._id) && (is_credit === true) ){
+            if( Boolean(invoice?._id) && (is_credit === true) ){ // si es un crédito
                 await Remission.assignCreditDueDate({ invoice_id: invoice._id, company_id, expiration_date, ...(data || {}) }, { session })
             }
-            throw ":D"
             await session.commitTransaction()
             return invoice
         } catch (error) {

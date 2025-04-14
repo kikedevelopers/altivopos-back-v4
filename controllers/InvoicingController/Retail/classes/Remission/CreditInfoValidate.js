@@ -16,7 +16,7 @@ module.exports = class CreditInfoValidate {
                     .refine((value) => {
                         return (dayjs(value).isValid() === true)
                     }, { message: 'La fecha de vencimiento no tiene un formato valido.' })
-                    .transform((value) => dayjs(value).startOf('day').toISOString() ),
+                    .transform((value) => dayjs(value).endOf('day').toISOString() ),
             }
         })
 
