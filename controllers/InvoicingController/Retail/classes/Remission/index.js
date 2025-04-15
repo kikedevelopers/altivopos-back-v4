@@ -1,90 +1,150 @@
-
 module.exports = class Remission {
-    constructor(props){
-        const { session, enable_session_usage=true } = (props || {})
-        this.session = session;
-        this.enable_session_usage = enable_session_usage;
+    #session;
+    #enable_session_usage;
+
+    constructor(props) {
+        const { session, enable_session_usage = true } = (props || {});
+        this.#session = session;
+        this.#enable_session_usage = enable_session_usage;
     }
 
-    static async getOne(payload, config){
-        const { session } = (config || {})
-        const FindRemissions = require('./FindRemissions')
-        const findRemissions = new FindRemissions({ session })
-        return await findRemissions.one(payload)
+    /**
+     * Obtiene una remisión por su ID
+     * @param {Object} payload - Datos para buscar la remisión
+     * @param {Object} config - Configuración adicional
+     * @returns {Promise<Object>} - Remisión encontrada
+     */
+    static async getOne(payload, config) {
+        const { session } = (config || {});
+        const FindRemissions = require('./FindRemissions');
+        const findRemissions = new FindRemissions({ session });
+        return await findRemissions.one(payload);
     }
 
-    static async updateElectronicInvoiceData(payload, config){
+    /**
+     * Actualiza los datos de factura electrónica
+     * @param {Object} payload - Datos para actualizar
+     * @param {Object} config - Configuración adicional
+     * @returns {Promise<Object>} - Resultado de la actualización
+     */
+    static async updateElectronicInvoiceData(payload, config) {
         try {
-            const { session } = (config || {})
-
-            const UpdateElectronicInvoiceData = require('./UpdateElectronicInvoiceData')
-            const updateElectronicInvoiceData = new UpdateElectronicInvoiceData({ session })
-            return await updateElectronicInvoiceData.exec(payload)
+            const { session } = (config || {});
+            const UpdateElectronicInvoiceData = require('./UpdateElectronicInvoiceData');
+            const updateElectronicInvoiceData = new UpdateElectronicInvoiceData({ session });
+            return await updateElectronicInvoiceData.exec(payload);
         } catch (error) {
-            throw error
+            throw error;
         }
     }
 
-    static async assignCreditDueDate(payload, config){
-        const dayjs = require('dayjs')
-        const Invoicing = require('../../../classes/Invoicing')
-        const Validation = require('../../../../../classes/Validation')
-        const HttpError = require('../../../../../classes/HttpError')
-        const Invoices = require('../../../../../database/models/Invoices')
+    /**
+     * Asigna fecha de vencimiento para crédito
+     * @param {Object} payload - Datos para asignar crédito
+     * @param {Object} config - Configuración adicional
+     * @returns {Promise<boolean>} - Resultado de la operación
+     */
+    static async assignCreditDueDate(payload, config) {
+        const dayjs = require('dayjs');
+        const Invoicing = require('../../../classes/Invoicing');
+        const Validation = require('../../../../../classes/Validation');
+        const HttpError = require('../../../../../classes/HttpError');
+        const Invoices = require('../../../../../database/models/Invoices');
         const CreditInfoValidate = require('./CreditInfoValidate');
-
+        
         try {
-            const { session } = (config || {})
-            let { invoice_id, company_id, expiration_date, user } = (payload || {})
+            const { session } = (config || {});
+            let { invoice_id, company_id, expiration_date, user } = (payload || {});
 
-            invoice_id = Validation.oid(invoice_id, 'El identificador de la factura no es valido.')
-            company_id = Validation.oid(company_id, 'El identificador del negocio no es valido.')
+            // Validaciones tempranas para evitar operaciones innecesarias
+            if (!invoice_id || !company_id || !expiration_date) {
+                throw new HttpError('Datos incompletos para asignar fecha de vencimiento', 400, 'INCOMPLETE_DATA');
+            }
+            
+            // Validar IDs
+            invoice_id = Validation.oid(invoice_id, 'El identificador de la factura no es válido.');
+            company_id = Validation.oid(company_id, 'El identificador del negocio no es válido.');
 
+            // Obtener detalles de la factura con una consulta optimizada
             const details = await Invoicing.invoiceDetails({
-                invoice_id, company_id
+                invoice_id, 
+                company_id
             }, {
                 session,
                 extend_filters: {
                     invoice_type: 'remission'
+                },
+                // Proyección para reducir datos transferidos
+                projection: {
+                    _id: 1,
+                    balance: 1,
+                    total: 1,
+                    'payments.amount': 1,
+                    'payments.isArchived': 1
                 }
-            })
+            });
             
-            Validation.oid(details?._id, "No se encontró una factura valida.")
+            if (!details?._id) {
+                throw new HttpError('No se encontró una factura válida.', 404, 'INVOICE_NOT_FOUND');
+            }
             
-            const { payments=[], balance=0, total=0 } = (details || {})
+            // Verificar si es elegible para crédito
+            const { payments = [], balance = 0, total = 0 } = (details || {});
+            
+            // Calcular total de pagos con reduce optimizado
             const totalize_payments = payments.reduce((acc, payment) => {
-                const { isArchived=false, amount=0 } = (payment || {})
-                if( (isArchived === false) ){
-                    return (acc+amount)
-                }
-                return (acc+0)
-            }, 0)
+                return payment?.isArchived ? acc : acc + (payment?.amount || 0);
+            }, 0);
 
-            if( ((balance === 0) || (totalize_payments === total)) ) throw new HttpError('Esta factura ya cuenta con pago/s por el monto total, no es posible convertir en crédito.')
+            // Validar si ya está pagada completamente
+            if (balance === 0 || totalize_payments >= total) {
+                throw new HttpError(
+                    'Esta factura ya cuenta con pago/s por el monto total, no es posible convertir en crédito.',
+                    400,
+                    'INVOICE_FULLY_PAID'
+                );
+            }
             
-            const isValidFormatDate = [dayjs(expiration_date, 'DD-MM-YYYY').isValid(), dayjs(expiration_date).isValid()]
-            const date = (isValidFormatDate[0] === true) ? dayjs(expiration_date, 'DD-MM-YYYY') : dayjs(expiration_date)
-            const isValidDateRage = date.isAfter(dayjs().subtract(1, 'day'), 'day')
-
-            if( isValidDateRage === false ) throw new HttpError('El rango de fecha de vencimiento para un crédito no debe ser inferior al dia actual.')
+            // Validar formato de fecha
+            const isValidFormatDate = dayjs(expiration_date).isValid();
+            if (!isValidFormatDate) {
+                throw new HttpError(
+                    'La fecha de vencimiento no tiene un formato válido.',
+                    400,
+                    'INVALID_DATE_FORMAT'
+                );
+            }
             
+            const date = dayjs(expiration_date);
+            
+            // Validar que la fecha sea futura
+            const isValidDateRange = date.isAfter(dayjs().subtract(1, 'day'), 'day');
+            if (!isValidDateRange) {
+                throw new HttpError(
+                    'El rango de fecha de vencimiento para un crédito no debe ser inferior al día actual.',
+                    400,
+                    'INVALID_DATE_RANGE'
+                );
+            }
+            
+            // Validar estructura de datos de crédito
             const credit_info = CreditInfoValidate.exec({
                 expiration_date: date.toISOString(),
                 user,
                 company_id
-            })
+            });
 
-
-            const update_result = await Invoices.updateOne({ _id: invoice_id, company: company_id }, {
-                $set: { credit_info }
-            })
+            // Actualizar la factura con operador atómico para mejorar rendimiento
+            const update_result = await Invoices.updateOne(
+                { _id: invoice_id, company: company_id },
+                { $set: { credit_info } }
+            )
             .session(session)
-            .lean()
+            .lean();
 
-            return ((update_result?.modifiedCount === 1) && (update_result?.matchedCount === 1))
-
+            return ((update_result?.modifiedCount === 1) && (update_result?.matchedCount === 1));
         } catch (error) {
-            throw error
+            throw error;
         }
     }
 }

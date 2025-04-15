@@ -9,6 +9,11 @@ module.exports = class FindRemissions {
     #Validation = require('../../../../../classes/Validation')
     #dayjs = require('dayjs')
 
+    /**
+     * Obtiene una remisión completa con todos sus datos relacionados
+     * @param {Object} params - Parámetros de búsqueda
+     * @returns {Promise<Object>} - Remisión con datos completos
+     */
     async one({ company_id, remission_id }){
         try {
             const company_oid = this.#Validation.oid(company_id, "El identificador del negocio es requerido.")
@@ -21,7 +26,7 @@ module.exports = class FindRemissions {
             })
             .populate({
                 path: 'customer',
-                select: { name: 1 }
+                select: { name: 1, identification: 1, email: 1 }
             })
             .populate({
                 path: 'invoice_lines',
@@ -29,18 +34,32 @@ module.exports = class FindRemissions {
             })
             .populate({
                 path: 'invoice_payments',
-                select: { invoice_id: 0, company: 0, updatedAt: 0, ref_model: 0 }
+                select: { invoice_id: 0, company: 0, updatedAt: 0, ref_model: 0 },
+                options: { sort: { createdAt: -1 } }
             })
             .populate({
                 path: 'table',
                 select: { name: 1 }
             })
-            .select({ updatedAt: 0, company: 0 })
+            .select('_id balance total subtotal discount remission_number order_number invoice_type method_payment isArchived createdAt created_by credit_info electronic_document invoice_lines invoice_payments customer table')
             .session(this.session)
             .lean()
 
-            if( Boolean(remission) === true ) {
-                remission.total_payments = remission.invoice_payments.reduce((total, payment) => (payment?.isArchived === true) ? (total + 0) : (total + (payment?.amount || 0)), 0)
+            if (remission) {
+                remission.total_payments = remission.invoice_payments.reduce(
+                    (total, payment) => payment?.isArchived ? total : (total + (payment?.amount || 0)), 
+                    0
+                )
+                
+                remission.payment_percentage = remission.total > 0 
+                    ? Math.min(100, (remission.total_payments / remission.total) * 100)
+                    : 0
+                
+                remission.has_electronic_invoice = Boolean(remission.electronic_document?.cufe)
+                
+                remission.is_credit = Boolean(remission.credit_info?.is_credit)
+                
+                remission.is_fully_paid = remission.balance <= 0 || remission.total_payments >= remission.total
             }
 
             return remission
@@ -67,7 +86,7 @@ module.exports = class FindRemissions {
                 }
             })
             .sort({ remission_number: -1 })
-            .select({ remission_number: 1, balance: 1, total: 1, discount: 1, subtotal: 1, invoice_type: 1, createdAt: 1, customer: 1, created_by: 1 })
+            .select('remission_number balance total discount subtotal invoice_type createdAt customer created_by electronic_document credit_info')
             .lean()
 
             return remissions

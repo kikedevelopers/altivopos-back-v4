@@ -18,31 +18,35 @@ module.exports = class RegisterPayment extends MongoSession {
         try {
             let { means_of_payment, amount, company_id, invoice_id, payment_channel, user=null } = (payload || {})
 
-            if( (this.#Validation.isNumber(amount) === false) || (amount <= 0) ) throw new this.#HttpError("El monto a pagar debe ser un valor numérico positivo.", 400, "BAD_VALUE") // Valida que el monto sea numérico
+            this.#validateAmount(amount)
 
-            const invoice = await this.#getInvoice({ invoice_id, company_id }) // Obtiene los datos de la factura
-            const { balance=0, invoice_payments=[] } = (invoice || {}) // obtiene el saldo actual de la factura
+            const invoice = await this.#getInvoice({ invoice_id, company_id })
+            const { balance=0, invoice_payments=[] } = (invoice || {})
 
-            const mean_of_payment = await this.#getMeanOfPayment(means_of_payment) // Obtiene el medio de pago que se va a utilizar
-            const { value } = (mean_of_payment || {})
-
-            let payment_received = (amount || 0)
-
-            if( (amount > balance) && (value !== "cash") ) { // valida que el monto a pagar no sea mayor al saldo pendiente si el medio de pago es diferente a efectivo
-                throw new this.#HttpError("El monto a pagar es mayor al saldo de la factura.", 400, "BAD_VALUE")
-            }else{
-                amount = (amount > balance) ? balance : amount
+            if (balance <= 0) {
+                throw new this.#HttpError("Esta factura ya ha sido pagada completamente.", 400, "INVOICE_ALREADY_PAID")
             }
 
-            const new_balance = (balance-amount) // calcula el nuevo saldo
+            const mean_of_payment = await this.#getMeanOfPayment(means_of_payment)
+            const { value } = (mean_of_payment || {})
 
-            if( (new_balance < 0) ) throw new this.#HttpError("El monto a pagar es mayor al saldo de la factura.", 400, "BAD_VALUE") // Valida que el nuevo balance no sea negativo.
+            let payment_received = amount
 
-            const registered_by = this.#registerBy(user) // Formatea y obtiene la información del usuario que realiza el pago
+            if( (amount > balance) && (value !== "cash") ) {
+                throw new this.#HttpError("El monto a pagar es mayor al saldo de la factura.", 400, "PAYMENT_EXCEEDS_BALANCE")
+            }else{
+                amount = Math.min(amount, balance)
+            }
+
+            const new_balance = (balance-amount)
+
+            if( (new_balance < 0) ) throw new this.#HttpError("El monto a pagar es mayor al saldo de la factura.", 400, "NEGATIVE_BALANCE")
+
+            const registered_by = this.#registerBy(user)
 
             const currentPaymentChanel = (value === "cash") ? registered_by : await this.#getPaymentChanel(value, payment_channel)
 
-            const payment = await this.#insertPayment({
+            const paymentData = {
                 invoice_id,
                 company: company_id,
                 means_of_payment: mean_of_payment,
@@ -51,11 +55,11 @@ module.exports = class RegisterPayment extends MongoSession {
                 registered_by,
                 payment_channel: currentPaymentChanel,
                 payment_received,
-            })
+            }
 
-            invoice_payments.push(payment._id) // añade el nuevo identificador del pago registrado.
-            // invoice.balance = new_balance // actualiza el nuevo saldo
+            const payment = await this.#insertPayment(paymentData)
 
+            invoice_payments.push(payment._id)
             await invoice.save({ session: this.session })
 
             await new this.#Movements({ session: this.session }).newMovement({
@@ -77,18 +81,29 @@ module.exports = class RegisterPayment extends MongoSession {
         }
     }
 
+    #validateAmount(amount) {
+        if (!this.#Validation.isNumber(amount) || amount <= 0) {
+            throw new this.#HttpError(
+                "El monto a pagar debe ser un valor numérico positivo.", 
+                400, 
+                "INVALID_AMOUNT"
+            )
+        }
+    }
+
     async #insertPayment(payload){
-        let payment = await this.#model_invoicePayments.create([payload], { session: this.session })
-        payment = payment[0]
-
-        this.#Validation.oid((payment?._id), "No se pudo registrar el pago.")
-
+        const [payment] = await this.#model_invoicePayments.create([payload], { session: this.session })
+        
+        if (!payment?._id) {
+            throw new this.#HttpError("No se pudo registrar el pago.", 500, "PAYMENT_CREATION_FAILED")
+        }
+        
         return payment
     }
 
     async #getInvoice({ invoice_id, company_id }){
-        const invoice_oid = this.#Validation.oid(invoice_id, "El identificador de la factura no tiene un formato valido.")
-        const company_oid = this.#Validation.oid(company_id, "El identificador del negocio no tiene un formato valido.")
+        const invoice_oid = this.#Validation.oid(invoice_id, "El identificador de la factura no tiene un formato válido.")
+        const company_oid = this.#Validation.oid(company_id, "El identificador del negocio no tiene un formato válido.")
 
         const invoice = await this.#model_invoices.findOne({
             _id: invoice_oid,
@@ -101,28 +116,47 @@ module.exports = class RegisterPayment extends MongoSession {
             match: {
                 isArchived: false,
             },
-            select: { amount: 1 }
+            select: { amount: 1 },
+            transform: docs => docs.map(doc => ({ 
+                _id: doc._id,
+                amount: doc.amount
+            }))
         })
-        .select({ balance: 1, total: 1, invoice_payments: 1, })
+        .select({ balance: 1, total: 1, invoice_payments: 1 })
         .session(this.session)
 
-        this.#Validation.oid((invoice?._id), "No se encontró la factura.")
+        if (!invoice?._id) {
+            throw new this.#HttpError("No se encontró la factura.", 404, "INVOICE_NOT_FOUND")
+        }
+
+        const totalPayments = invoice.invoice_payments.reduce(
+            (acc, payment) => acc + (payment?.amount || 0), 
+            0
+        )
+        
+        const calculatedBalance = invoice.total - totalPayments
+        
+        if (Math.abs(calculatedBalance - invoice.balance) > 0.01) {
+            invoice.balance = calculatedBalance
+        }
 
         return invoice
     }
 
     #registerBy(user=null){
-        const user_id = this.#Validation.oid(user?._id, "El identificador del usuario no tiene un formato valido.")
+        const user_id = this.#Validation.oid(user?._id, "El identificador del usuario no tiene un formato válido.")
         return {
             _id: user_id,
-            name: user?.['full_name'],
+            name: user?.full_name || user?.name || "Usuario del sistema",
         }
     }
 
-    async #getMeanOfPayment(means_of_payment_id){ // validar y obtener medio de pago
-        const means_of_payment_oid = this.#Validation.oid(means_of_payment_id, "El identificador del medio de pago no tiene un formato valido.")
-        const mean_of_payment = await this.#model_typePaymentsMode.findOne({ _id: means_of_payment_oid }).lean()
-        this.#Validation.oid((mean_of_payment?._id), "El medio de pago no existe.")
+    async #getMeanOfPayment(means_of_payment_id){
+        const means_of_payment_oid = this.#Validation.oid(means_of_payment_id, "El identificador del medio de pago no tiene un formato válido.")
+        const mean_of_payment = await this.#model_typePaymentsMode.findOne({ _id: means_of_payment_oid }).select({ value: 1, name: 1 }).lean()
+        if (!mean_of_payment?._id) {
+            throw new this.#HttpError("El medio de pago no existe.", 404, "PAYMENT_METHOD_NOT_FOUND")
+        }
         return mean_of_payment
     }
 
@@ -140,17 +174,29 @@ module.exports = class RegisterPayment extends MongoSession {
     }
 
     async #getPaymentChanel(value, payment_channel_id){
-        let payment_channel = null
-        const payment_channel_oid = this.#Validation.oid(payment_channel_id, "El identificador del canal de pago no es valido.")
-        if((value === "consignment")){
-            payment_channel = await this.#model_bank.findOne({
+        if (value !== "consignment") {
+            throw new this.#HttpError(
+                "Canal de pago no válido para este medio de pago.", 
+                400, 
+                "INVALID_PAYMENT_CHANNEL"
+            )
+        }
+        
+        const payment_channel_oid = this.#Validation.oid(payment_channel_id, "El identificador del canal de pago no es válido.")
+        const payment_channel = await this.#model_bank.findOne({
                     _id: payment_channel_oid,
                     isArchived: false,
                 })
                 .select({ name: 1 })
                 .lean()
+        
+        if (!payment_channel?._id) {
+            throw new this.#HttpError(
+                "No se encontró un canal de pago válido.", 
+                404, 
+                "PAYMENT_CHANNEL_NOT_FOUND"
+            )
         }
-        this.#Validation.oid(payment_channel?._id, "No se encontró un canal de pago valido.")
         return payment_channel
     }
 

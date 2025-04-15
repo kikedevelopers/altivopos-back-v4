@@ -59,11 +59,14 @@ module.exports = class RegisterMovement extends CommonMovements {
                 //     if( amount > target_value.balance ) throw new this.#HttpError('El monto a transferir es mayor al saldo disponible en la referencia de destino.', 400, 'VALIDATION_ERROR')
                 // }
             }
-            
+
             if( source_value ){
                 if( source_value.isArchived === true ) throw new this.#HttpError('La referencia de origen se encuentra archivada, por lo tanto no se puede realizar la operación.', 400, 'VALIDATION_ERROR')
 
-                if( amount > source_value.balance ) throw new this.#HttpError(`El monto a utilizar es mayor al saldo disponible en la referencia de origen (${source_value.name}).`, 400, 'VALIDATION_ERROR')
+                if( (movement_type !== "sale_payment") ){
+                    if( (amount > source_value.balance) ) throw new this.#HttpError(`El monto a utilizar es mayor al saldo disponible en la referencia de origen (${source_value.name}).`, 400, 'VALIDATION_ERROR')
+                }
+
             }
 
             // if(target_value.isArchived === true) throw new this.#HttpError('El destino no puede ser archivado.', 400, 'VALIDATION_ERROR')
