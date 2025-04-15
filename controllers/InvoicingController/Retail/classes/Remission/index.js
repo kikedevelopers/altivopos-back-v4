@@ -74,14 +74,15 @@ module.exports = class Remission {
                 company_id
             })
 
-            console.log(credit_info)
 
-            // await Invoices.updateOne({ _id: invoice_id, company_id }, {
-            //     $set: {
-                    
-            //     }
-            // })
-            
+            const update_result = await Invoices.updateOne({ _id: invoice_id, company: company_id }, {
+                $set: { credit_info }
+            })
+            .session(session)
+            .lean()
+
+            return ((update_result?.modifiedCount === 1) && (update_result?.matchedCount === 1))
+
         } catch (error) {
             throw error
         }

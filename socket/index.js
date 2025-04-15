@@ -4,6 +4,7 @@ const pocketEvents = require("./events/pocket.events");
 const bankEvents = require("./events/bank.events");
 const financialManagementEvents = require("./events/financial_management");
 const posRetailsEvents = require("./events/pos_retails.events");
+const saleReportsEvents = require("./events/sale_reports");
 
 module.exports = (io) => {
     /** Init Middleware */
@@ -50,6 +51,7 @@ module.exports = (io) => {
         financialManagementEvents({ io, socket, user_type }) // Eventos de la gestión financiera.
         pocketEvents({ io, socket, user_type }) // Eventos de los bolsillos.
         bankEvents({ io, socket, user_type }) // Eventos de los bancos.
+        saleReportsEvents({ io, socket, user_type }) // Eventos sobre reportes
 
 
         socket.on('disconnect', () => {

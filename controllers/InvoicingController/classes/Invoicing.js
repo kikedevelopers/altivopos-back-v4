@@ -1,3 +1,5 @@
+const { round } = require('lodash')
+
 module.exports = class Invoicing {
     constructor(){}
 
@@ -47,5 +49,100 @@ module.exports = class Invoicing {
         } catch (error) {
             throw error
         }
+    }
+    
+
+    static async groupReport(payload){
+        
+    }
+
+    static async salesReport(payload){
+        const InvoiceModel = require('../../../database/models/Invoices')
+        const Validation = require('../../../classes/Validation')
+        const HttpError = require('../../../classes/HttpError')
+        const dayjs = require('dayjs')
+        const _ = require('lodash')
+
+        try {
+            let { company_id, invoice_type, min_date, max_date, group_by, } = (payload || {})
+
+            company_id = Validation.oid(company_id, "El identificador de la empresa es requerido.")
+
+            const query_invoice_type = (invoice_type !== undefined) ?
+                ["order", "remission"].some((type) => type === invoice_type) ? {invoice_type} : (() => { throw new HttpError(`invoice_type: ${invoice_type} no valido.`) })()
+                :
+                undefined
+
+            const query_date_range = {
+                createdAt: {
+                    $gte: dayjs(min_date, "DD-MM-YYYY").startOf("day").toDate(),
+                    $lte: dayjs(max_date, "DD-MM-YYYY").endOf("day").toDate(),
+                }
+            }
+
+            const query = {
+                company: company_id,
+                ...query_invoice_type,
+                isArchived: false,
+                ...query_date_range,
+            }
+
+            let invoices = await InvoiceModel.find(query)
+            .select({ created_by: 1, customer: 1, order_number: 1, remission_number: 1, invoice_lines: 1, balance: 1, electronic_document: 1, createdAt: 1 })
+            .populate({
+                path: "invoice_lines",
+                select: { item_totals: 1 }
+            })
+            .sort({ createdAt: -1 })
+            .lean()
+
+            if( (group_by === "date") ){
+                invoices = _.groupBy(invoices, (invoice) => {
+                    return dayjs(invoice.createdAt).format("MM-DD-YYYY")
+                })
+                let new_array = []
+                Object.keys(invoices).forEach((key, index) => {
+                    invoices[key] = Invoicing.detailReport(invoices[key])
+                    delete invoices[key].results
+                    new_array.push({...invoices[key], date: key, _id: (index+1)})
+                })
+                invoices = new_array
+            }else{
+                invoices = invoices.map((item) => {
+                    const invoice_lines = (item?.invoice_lines || [])
+                    delete item.invoice_lines
+        
+                    item.total = invoice_lines.reduce((acc, line) => (acc+(line?.item_totals?.total || 0)),0)
+                    item.profit = invoice_lines.reduce((acc, line) => (acc+(line?.item_totals?.profit || 0)),0)
+                    item.margin = round(((item.profit/item.total)*100), 2)
+        
+                    item.customer = Boolean((item?.customer?._id)) ? item.customer : { name: "CONSUMIDOR FINAL" }
+        
+                    return item
+                })
+            }
+
+            return invoices
+        } catch (error) {
+            throw error
+        }
+    }
+
+    static detailReport(invoices=[]){
+        return invoices.reduce((acc, item) => {
+            const invoice_lines = (item?.invoice_lines || [])
+            delete item.invoice_lines
+
+            acc.length += 1
+            acc.total += invoice_lines.reduce((acc, line) => (acc+(line?.item_totals?.total || 0)),0)
+            acc.profit += invoice_lines.reduce((acc, line) => (acc+(line?.item_totals?.profit || 0)),0)
+            acc.margin = round(((acc.profit/acc.total)*100), 2)
+            
+            item.customer = Boolean((item?.customer?._id)) ? item.customer : { name: "CONSUMIDOR FINAL" }
+
+            acc.results.push(item)
+
+            return acc
+        }, { length: 0, total: 0, profit: 0, margin: 0, results: [] })
     }
 }

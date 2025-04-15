@@ -17,7 +17,6 @@ module.exports = class RegisterPayment extends MongoSession {
         await this.startTransaction()
         try {
             let { means_of_payment, amount, company_id, invoice_id, payment_channel, user=null } = (payload || {})
-            console.log("🚀 ~ RegisterPayment ~ exec ~ payment_channel:", payment_channel)
 
             if( (this.#Validation.isNumber(amount) === false) || (amount <= 0) ) throw new this.#HttpError("El monto a pagar debe ser un valor numérico positivo.", 400, "BAD_VALUE") // Valida que el monto sea numérico
 

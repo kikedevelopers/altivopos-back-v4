@@ -8,4 +8,11 @@ module.exports = {
             throw error
         }
     },
+    salesReport: async (payload) => {
+        try {
+            return await Invoicing.salesReport(payload)
+        } catch (error) {
+            throw error
+        }
+    },
 }
