@@ -78,7 +78,10 @@ const schema = new mongoose.Schema({
         default: false
     },
     images: [{
-        type: String,
+        _id: { type: mongoose.Schema.Types.ObjectId },
+        url: { type: String },
+        thumbnail: { type: String },
+        order: { type: Number }
     }],
 }, { timestamps: true, collection: "products", versionKey: false, autoIndex: true });
 

@@ -47,12 +47,6 @@ module.exports = class FindProducts {
             product.stock = this.calculateStockByRecipe(product.recipes)
         }
 
-        if( Array.isArray(product?.images) && product.images.length > 0 ){
-            const Files = require('../../../classes/Files')
-            const files = await new Files().find(product.images, { include_base64: true })
-            product.images = files.map((file) => file.value)
-        }
-
         return product
     }
 
@@ -86,10 +80,7 @@ module.exports = class FindProducts {
             }
 
             if( Array.isArray(product?.images) && product.images.length > 0 ){
-                const Files = require('../../../classes/Files')
-                product.images = [product.images[0]]
-                const files = await new Files().find(product.images, { include_base64: true })
-                product.images = files.map((file) => file.value)?.[0]?.base64 || null
+                product.images = (product?.images[0] || null)
             }
 
             products[index] = product
