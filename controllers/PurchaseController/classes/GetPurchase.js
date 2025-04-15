@@ -123,7 +123,6 @@ module.exports = class GetPurchase {
             return companyPocket;
             
         } catch (error) {
-            console.error("Error in companyPocket:", error);
             throw error;
         }
     }

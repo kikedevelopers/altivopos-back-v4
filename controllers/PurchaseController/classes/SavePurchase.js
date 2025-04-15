@@ -35,7 +35,6 @@ module.exports = class SavePurchase extends MongoSession {
 
 
     async exec(payload) {
-        console.log("🚀 ~ file: SavePurchase.js:38 ~ payload:", payload)
         await this.startTransaction()
         try {
             const consecutive = this.#Consecutive
@@ -213,17 +212,6 @@ module.exports = class SavePurchase extends MongoSession {
         // Guardar el total calculado
         purchase_data.total = this.#round(total, 2);
         purchase_data.item_totals.total = this.#round(total, 2);
-        
-        console.log("Cálculo de totales:", {
-            sub_total: purchase_data.sub_total,
-            item_totals_subtotal: purchase_data.item_totals.subtotal,
-            rete_fuente: purchase_data.tax_information?.rete_fuente?.amount || 0,
-            iva: purchase_data.tax_information?.iva || [],
-            iva_total: purchase_data.item_totals.iva,
-            freight: purchase_data.freight_information?.freight || 0,
-            total: purchase_data.total,
-            item_totals_total: purchase_data.item_totals.total
-        });
 
         return purchase_data;
     }
@@ -259,7 +247,6 @@ module.exports = class SavePurchase extends MongoSession {
             
             return purchase
         } catch (error) {
-            console.error("Error al crear la compra:", error)
             if (error.name === 'ValidationError') {
                 // Formatear el error de validación de Mongoose
                 const messages = Object.values(error.errors).map(err => err.message).join(', ')
@@ -392,10 +379,8 @@ module.exports = class SavePurchase extends MongoSession {
                 );
             }
             
-            console.log(`🚀 ~ Inventario actualizado para ${result.modifiedCount} productos`);
             return result;
         } catch (error) {
-            console.error("Error al actualizar inventario:", error);
             throw new HttpError(
                 "Error al actualizar el inventario de productos: " + (error.message || error), 
                 error.status || 500, 
@@ -419,7 +404,6 @@ module.exports = class SavePurchase extends MongoSession {
 
             // Verificar que el ID de compra sea válido
             if (!purchase_id || !this.#isValidObjectId(purchase_id)) {
-                console.error("ID de compra inválido:", purchase_id);
                 throw new HttpError("El ID de compra es inválido o no existe", 400, "VALIDATION_ERROR");
             }
 
@@ -431,14 +415,8 @@ module.exports = class SavePurchase extends MongoSession {
             );
 
             if (!purchaseExists) {
-                console.error("La compra no existe en la base de datos:", { purchase_id, company_id });
                 throw new HttpError("No se encontró la compra especificada", 400, "VALIDATION_ERROR");
             }
-
-            console.log("Compra encontrada, procediendo a registrar pagos:", { 
-                purchase_id: purchase_id.toString(), 
-                company_id: company_id.toString() 
-            });
 
             // Registrar los pagos en la compra usando EnterPayment
             const EnterPayment = require('./PaymentsPurchase/EnterPayment');
@@ -460,13 +438,6 @@ module.exports = class SavePurchase extends MongoSession {
             
             // Procesar cada pago para registrar los movimientos financieros
             for (const payment of payments) {
-                console.log("Procesando pago para movimiento financiero:", {
-                    purchase_id: purchase_id.toString(),
-                    amount: payment.amount,
-                    payment_channel: payment.payment_channel?._id,
-                    means_of_payment: payment.means_of_payment?._id
-                });
-                
                 const purchasePaymentMovement = new PurchasePaymentMovement({ session: this.session });
                 await purchasePaymentMovement.exec({
                     purchase_id,
@@ -480,7 +451,6 @@ module.exports = class SavePurchase extends MongoSession {
 
             return purchase.purchase_payments || [];
         } catch (error) {
-            console.error("Error al procesar pagos:", error);
             throw new HttpError(
                 "Error al procesar los pagos de la compra: " + (error.message || error), 
                 error.status || 500, 

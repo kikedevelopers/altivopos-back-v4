@@ -30,7 +30,6 @@ module.exports = class EnterPayment {
                 }
             }));
             
-            console.log("🚀 ~ file: EnterPayment.js:17 ~ payments:", payments)
             const ValidatePayment = require('./ValidatePayment')
             const validatePayment = new ValidatePayment()
             payments = validatePayment.validate(payments)
