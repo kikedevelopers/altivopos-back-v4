@@ -10,7 +10,7 @@ const DB_NAME = getEnv("DB_NAME")
 
 const URL_DB = (NODE_ENV === "production") ? `${DB_HOST}/${DB_NAME}?authSource=admin&replicaSet=rs0` : `${DB_HOST}/${DB_NAME}?replicaSet=rs0`
 
-mongoose.connect(`${DB_HOST}/${DB_NAME}?replicaSet=rs0`)
+mongoose.connect(URL_DB)
     .then(() => {
         console.log('Conexión con MongoDB establecida con éxito')
 
