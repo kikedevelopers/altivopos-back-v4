@@ -1,0 +1,28 @@
+{
+    "apps": [
+      {
+        "name": "api.altivopos.com",
+        "script": "bin/www",
+        "watch": true,
+        "ignore_watch": ["node_modules", "public"],
+        "watch_options": {
+          "followSymlinks": false
+        },
+        "env": {
+          "NODE_ENV": "production",
+          "PORT": "3000",
+          "SECRET_KEY": "Alt1V0p0S_Pr0d_AwS0m3",
+          "DEBUG": "",
+          "DB_HOST": "",
+          "DB_NAME": "altivopos",
+          "HOST_FACELECT": "http://facelec.facill.co/api/ubl2.1",
+          "MYSQL_HOST": "httpsfacelec.facill.co",
+          "MYSQL_PORT": "3306",
+          "MYSQL_DATABASE": "apidian",
+          "MYSQL_USERNAME": "altivo",
+          "MYSQL_PASSWORD": "Alt1v0P0S"
+        }
+      }
+    ]
+  }
+  
