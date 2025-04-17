@@ -38,4 +38,12 @@ module.exports = {
             throw error
         }
     },
+    saveAdminAccount: async (payload) => {
+        try {
+            const resp = await Super.saveAdminAccount(payload)
+            return resp
+        } catch (error) {
+            throw error
+        }
+    },
 }

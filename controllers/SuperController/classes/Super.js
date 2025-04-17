@@ -56,4 +56,15 @@ module.exports = class Super {
         }
     }
 
+    static async saveAdminAccount(payload) {
+        try {
+            const SaveAdminAccount = require('./SaveAdminAccount')
+            const saveAdminAccount = new SaveAdminAccount()
+            const results = await saveAdminAccount.exec(payload)
+            return results
+        } catch (error) {
+            throw error
+        }
+    }
+
 }

@@ -69,4 +69,17 @@ router.post('/ToggleElectronicBillingMode/:company_id', async (req, res) => {
     }
 })
 
+router.post('/SaveAdminAccount', async (req, res) => {
+    try {
+        const body = req.body
+        const resp = await SuperController.saveAdminAccount({ ...body, })
+        res.status(200).json(SuccessResponse({
+            message: (Boolean(resp) === true) ? 'Cuenta de administrador creada exitosamente.' : 'Error al crear la cuenta de administrador.',
+            payload: resp
+        }))
+    } catch (error) {
+        throw error
+    }
+})
+
 module.exports = router
