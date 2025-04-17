@@ -133,4 +133,18 @@ router.get('/GetPaymentMethods', async (req, res) => {
     }
 })
 
+router.get('/GetPurchaseReport', async (req, res) => {
+    try {
+        const queries = req.query
+        const { company_id } = routeLocals(req)
+        const resp = await PurchaseController.GetPurchaseReport({ company_id, ...queries })
+        res.status(200).json(SuccessResponse({
+            message: 'Listado de compras obtenido exitosamente',
+            payload: resp
+        }))
+    } catch (error) {
+        throw error
+    }
+})
+
 module.exports = router

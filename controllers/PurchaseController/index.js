@@ -76,5 +76,13 @@ module.exports = {
         } catch (error) {
             throw error
         }
+    },
+    GetPurchaseReport: async (payload) => { // Obtener un listado de compras
+        try {
+            const getPurchase = new GetPurchase()
+            return await getPurchase.purchaseReport(payload)
+        } catch (error) {
+            throw error
+        }
     }
 }

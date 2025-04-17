@@ -94,7 +94,7 @@ const schema = new mongoose.Schema({
     }],
     purchase_payments: [{
         type: mongoose.Schema.Types.ObjectId,
-        ref: 'InvoiceLine', // Referencia a los pagos de la factura
+        ref: 'PurchasePayments', // Referencia a los pagos de la compra
     }],
     created_by: {
         _id: {

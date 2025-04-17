@@ -131,14 +131,14 @@ module.exports = class EnterPayment {
             const total_purchase = (rest?.total??0)
             
             // El balance debe calcularse sin considerar el flete
-            const current_balance = (total_purchase - freight_amount - total_payments)
+            const balance = (total_purchase - total_payments)
 
             return {
                 purchase: rest,
                 purchase_payments,
                 total_payments,
                 total_purchase,
-                current_balance
+                balance
             }
         } catch (error) {
             throw error

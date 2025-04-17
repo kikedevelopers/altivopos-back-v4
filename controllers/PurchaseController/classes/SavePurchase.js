@@ -49,13 +49,14 @@ module.exports = class SavePurchase extends MongoSession {
                 purchase_data = this.#calculateTotals(purchase_data, purchase_lines)
             }
 
+
             const new_purchase = await this.#savePurchaseData(purchase_data) // Registrar información de la compra
 
             if (purchase_lines && purchase_lines.length > 0) {
                 await this.#savePurchaseLines(purchase_lines) // Registrar líneas de la compra
                 await this.#updateProductStock(purchase_lines) // Actualizar inventario de productos
             }
-            
+
             // Procesar pagos si existen en el payload
             if (new_purchase && payments && payments.length > 0) {
                 await this.#processPayments({
@@ -110,7 +111,7 @@ module.exports = class SavePurchase extends MongoSession {
         let sub_total = 0;
         let iva_total = 0;
         let total = 0;
-        
+
         // Objeto para agrupar IVA por porcentaje
         const ivaGroups = {};
 
@@ -121,13 +122,13 @@ module.exports = class SavePurchase extends MongoSession {
                 sub_total += line.item_totals.subtotal || 0;
                 iva_total += line.item_totals.iva || 0;
                 total += line.item_totals.total || 0;
-                
+
                 // Extraer información de IVA para agrupar
                 if (line.iva && line.iva.percentage > 0) {
                     const percentage = this.#round(line.iva.percentage, 2);
                     const amount = line.item_totals.iva || 0;
                     const base_amount = line.item_totals.subtotal || 0;
-                    
+
                     // Agrupar por porcentaje
                     if (!ivaGroups[percentage]) {
                         ivaGroups[percentage] = {
@@ -136,7 +137,7 @@ module.exports = class SavePurchase extends MongoSession {
                             amount: 0
                         };
                     }
-                    
+
                     ivaGroups[percentage].base_amount += base_amount;
                     ivaGroups[percentage].amount += amount;
                 }
@@ -145,17 +146,17 @@ module.exports = class SavePurchase extends MongoSession {
                 const lineSubtotal = line.subtotal || 0;
                 const lineIva = line.iva?.amount || 0;
                 const lineTotal = line.total || 0;
-                
+
                 sub_total += lineSubtotal;
                 iva_total += lineIva;
                 total += lineTotal;
-                
+
                 // Extraer información de IVA para agrupar
                 if (line.iva && line.iva.percentage > 0) {
                     const percentage = this.#round(line.iva.percentage, 2);
                     const amount = line.iva.amount || 0;
                     const base_amount = lineSubtotal;
-                    
+
                     // Agrupar por porcentaje
                     if (!ivaGroups[percentage]) {
                         ivaGroups[percentage] = {
@@ -164,7 +165,7 @@ module.exports = class SavePurchase extends MongoSession {
                             amount: 0
                         };
                     }
-                    
+
                     ivaGroups[percentage].base_amount += base_amount;
                     ivaGroups[percentage].amount += amount;
                 }
@@ -180,14 +181,14 @@ module.exports = class SavePurchase extends MongoSession {
         purchase_data.sub_total = this.#round(sub_total, 2);
         purchase_data.item_totals.subtotal = this.#round(sub_total, 2);
         purchase_data.item_totals.iva = this.#round(iva_total, 2);
-        
+
         // Convertir el objeto de grupos de IVA a un array
         const ivaArray = Object.values(ivaGroups).map(iva => ({
             percentage: iva.percentage,
             base_amount: this.#round(iva.base_amount, 2),
             amount: this.#round(iva.amount, 2)
         }));
-        
+
         // Agregar información de impuestos si existe
         if (purchase_data.tax_information) {
             // Calcular retención en la fuente si aplica
@@ -199,15 +200,15 @@ module.exports = class SavePurchase extends MongoSession {
                     total -= rete_fuente.amount;
                 }
             }
-            
+
             // Asignar el array de IVA calculado
             purchase_data.tax_information.iva = ivaArray;
         }
 
         // Agregar flete si existe
-        if (purchase_data.freight_information && purchase_data.freight_information.freight) {
+        /* if (purchase_data.freight_information && purchase_data.freight_information.freight) {
             total += purchase_data.freight_information.freight;
-        }
+        } */
 
         // Guardar el total calculado
         purchase_data.total = this.#round(total, 2);
@@ -217,34 +218,34 @@ module.exports = class SavePurchase extends MongoSession {
     }
 
     async #savePurchaseData(purchase_data) {
-            
+
         // Establecer created_by con los campos requeridos
         purchase_data.created_by = {
             _id: purchase_data?.created_by?._id,
             name: purchase_data?.created_by?.name
         }
-        
+
         // Convertir company_id a company para que coincida con el modelo
         if (purchase_data?.company_id) {
             purchase_data.company = purchase_data?.company_id;
             delete purchase_data?.company_id;
         }
-        
+
         try {
             let purchase = await this.#model_purchase.create([purchase_data], { session: this.session })
-            
+
             // Verificar si purchase es un array y obtener el primer elemento
             if (Array.isArray(purchase)) {
                 purchase = purchase[0]
             }
-            
+
             if (!purchase || !purchase._id || this.#isValidObjectId(purchase._id) === false) {
                 throw new HttpError("La compra no pudo ser creada.", 400, 'VALIDATION_ERROR')
             }
-            
+
             this.#purchase_id = purchase._id
             this.#company_id = purchase.company
-            
+
             return purchase
         } catch (error) {
             if (error.name === 'ValidationError') {
@@ -272,28 +273,28 @@ module.exports = class SavePurchase extends MongoSession {
             }
 
             // Convertir ObjectId si es necesario
-            const item_id = typeof line?.item_id === 'object' && line?.item_id !== null && line?.item_id.toString ? 
+            const item_id = typeof line?.item_id === 'object' && line?.item_id !== null && line?.item_id.toString ?
                 line?.item_id.toString() : line?.item_id;
-            
-            const packaging_id = typeof line?.packaging?._id === 'object' && line?.packaging?._id !== null && line?.packaging?._id.toString ? 
+
+            const packaging_id = typeof line?.packaging?._id === 'object' && line?.packaging?._id !== null && line?.packaging?._id.toString ?
                 line?.packaging?._id.toString() : line?.packaging?._id;
 
             // Calcular el subtotal unitario y el IVA unitario
             const subtotal = this.#round(line.item_totals.subtotal / line.invoiced_quantity, 2);
-            
+
             // Preparar el objeto IVA
             let iva = {
                 percentage: 0,
                 base_amount: 0,
                 amount: 0
             };
-            
+
             // Si tenemos IVA en item_totals, calculamos el porcentaje y la base
             if (line.item_totals.iva) {
                 const ivaAmount = line.item_totals.iva;
                 // Asumimos que el IVA es un porcentaje del subtotal
                 const ivaPercentage = this.#round((ivaAmount * 100) / line.item_totals.subtotal, 2);
-                
+
                 iva = {
                     percentage: ivaPercentage,
                     base_amount: line.item_totals.subtotal,
@@ -338,7 +339,7 @@ module.exports = class SavePurchase extends MongoSession {
             }
         }, { session: this.session })
     }
-    
+
     /**
      * Actualiza el inventario de productos después de una compra
      * @param {Array} purchase_lines - Líneas de compra con información de productos
@@ -349,41 +350,41 @@ module.exports = class SavePurchase extends MongoSession {
         try {
             // Preparar operaciones de actualización para bulkWrite
             const bulkOperations = purchase_lines.map(line => {
-               
+
                 // Asegurarse de que item_id sea un string válido
-                const item_id = typeof line.item_id === 'object' && line.item_id !== null && line.item_id.toString ? 
+                const item_id = typeof line.item_id === 'object' && line.item_id !== null && line.item_id.toString ?
                     line.item_id.toString() : line.item_id;
-                
+
                 return {
                     updateOne: {
-                        filter: { 
+                        filter: {
                             _id: item_id,
-                            company: this.#company_id 
+                            company: this.#company_id
                         },
-                        update: { 
-                            $inc: { stock: line.invoiced_quantity } 
+                        update: {
+                            $inc: { stock: line.invoiced_quantity }
                         }
                     }
                 };
             });
-            
+
             // Ejecutar operaciones en bulkWrite con la sesión de transacción
             const result = await this.product_model.bulkWrite(bulkOperations, { session: this.session });
-            
+
             // Verificar si todas las operaciones fueron exitosas
             if (result.modifiedCount !== purchase_lines.length) {
                 throw new HttpError(
-                    `No se pudieron actualizar todos los inventarios. Actualizados: ${result.modifiedCount} de ${purchase_lines.length}`, 
-                    400, 
+                    `No se pudieron actualizar todos los inventarios. Actualizados: ${result.modifiedCount} de ${purchase_lines.length}`,
+                    400,
                     'INVENTORY_UPDATE_ERROR'
                 );
             }
-            
+
             return result;
         } catch (error) {
             throw new HttpError(
-                "Error al actualizar el inventario de productos: " + (error.message || error), 
-                error.status || 500, 
+                "Error al actualizar el inventario de productos: " + (error.message || error),
+                error.status || 500,
                 error.code || 'INVENTORY_UPDATE_ERROR'
             );
         }
@@ -420,22 +421,22 @@ module.exports = class SavePurchase extends MongoSession {
 
             // Registrar los pagos en la compra usando EnterPayment
             const EnterPayment = require('./PaymentsPurchase/EnterPayment');
-            const enterPayment = new EnterPayment({ 
-                session: this.session, 
-                purchase_id, 
-                company_id 
+            const enterPayment = new EnterPayment({
+                session: this.session,
+                purchase_id,
+                company_id
             });
-            
-            const purchase = await enterPayment.exec({ 
-                purchase_id, 
-                company_id, 
-                payments, 
-                user 
+
+            const purchase = await enterPayment.exec({
+                purchase_id,
+                company_id,
+                payments,
+                user
             });
 
             // Registrar los movimientos financieros para cada pago
             const PurchasePaymentMovement = require('../../FinancialManagementController/classes/Movements/classes/PurchasePaymentMovement');
-            
+
             // Procesar cada pago para registrar los movimientos financieros
             for (const payment of payments) {
                 const purchasePaymentMovement = new PurchasePaymentMovement({ session: this.session });
@@ -452,8 +453,8 @@ module.exports = class SavePurchase extends MongoSession {
             return purchase.purchase_payments || [];
         } catch (error) {
             throw new HttpError(
-                "Error al procesar los pagos de la compra: " + (error.message || error), 
-                error.status || 500, 
+                "Error al procesar los pagos de la compra: " + (error.message || error),
+                error.status || 500,
                 error.code || 'PAYMENT_PROCESSING_ERROR'
             );
         }

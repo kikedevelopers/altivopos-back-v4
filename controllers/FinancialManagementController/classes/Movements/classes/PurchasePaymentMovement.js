@@ -62,7 +62,7 @@ module.exports = class PurchasePaymentMovement extends RegisterMovement {
             const total_purchase = purchase.total || 0;
             const current_balance = total_purchase - total_payments;
 
-            if (amount > current_balance) throw new this.HttpError('El monto del pago es mayor al saldo pendiente.', 400, 'VALIDATION_ERROR');
+            if (amount > total_purchase) throw new this.HttpError('El monto del pago es mayor al saldo pendiente.', 400, 'VALIDATION_ERROR');
 
             // Determinar la fuente y destino del movimiento
             // En pagos de compras, la fuente es el canal de pago (Company, Bank, Pocket) y el destino es el proveedor (representado por la compra)
