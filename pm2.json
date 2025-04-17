@@ -16,7 +16,7 @@
           "DB_HOST": "mongodb://altivopos_admindb:Alt1v0p02m0ng0DB@18.117.233.135:27017",
           "DB_NAME": "altivopos",
           "HOST_FACELECT": "https://facelec.altivopos.com/api/ubl2.1",
-          "MYSQL_HOST": "facelec.facill.co",
+          "MYSQL_HOST": "facelec.altivopos.com",
           "MYSQL_PORT": "3306",
           "MYSQL_DATABASE": "apidian",
           "MYSQL_USERNAME": "altivopos_dian",
