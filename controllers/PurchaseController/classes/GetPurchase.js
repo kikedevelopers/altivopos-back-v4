@@ -136,13 +136,37 @@ module.exports = class GetPurchase {
         }
     }
 
-    async purchaseReport({ company_id, method_payment = 'credit', archived = 0 }) {
+    async purchaseReport({ company_id, payment_method = 'credit', min_date, max_date, group_by, archived = 0 }) {
         try {
-            this.purchase = await this.purchase_model.find({
+            // Construir el filtro base
+            let filter = {
                 company: company_id,
-                method_payment: method_payment,
+                method_payment: payment_method,
                 ...this.isArchived(archived)
-            })
+            };
+    
+            // Añadir filtro de fechas si se proporcionan
+            if (min_date || max_date) {
+                filter.createdAt = {};
+                
+                if (min_date) {
+                    const minDateObj = this.parseDate(min_date);
+                    if (minDateObj) {
+                        filter.createdAt.$gte = minDateObj;
+                    }
+                }
+                
+                if (max_date) {
+                    const maxDateObj = this.parseDate(max_date);
+                    if (maxDateObj) {
+                        // Establecer la hora al final del día para incluir todo el día
+                        maxDateObj.setHours(23, 59, 59, 999);
+                        filter.createdAt.$lte = maxDateObj;
+                    }
+                }
+            }
+            
+            this.purchase = await this.purchase_model.find(filter)
                 .select(this.selectFields)
                 .populate([
                     {
@@ -158,25 +182,44 @@ module.exports = class GetPurchase {
                         select: '-updatedAt -company'
                     }
                 ])
+                .sort({ createdAt: -1 })
                 .lean()
-
+    
             // Calcular el balance para cada compra (total - suma de pagos)
             this.purchase = this.purchase.map(purchase => {
                 // Calcular la suma de todos los pagos realizados
                 const totalPayments = purchase.purchase_payments?.reduce((sum, payment) => {
                     return sum + (payment.amount || 0);
                 }, 0) || 0;
-
+    
                 // Calcular el balance (total - pagos)
                 const balance = purchase.total - totalPayments;
-
+    
                 // Retornar la compra con el balance calculado
                 return {
                     ...purchase,
                     balance
                 };
             });
-
+    
+            // Si se solicita agrupar por fecha, aún así mantenemos el formato esperado por el frontend
+            // pero añadimos metadatos para que el frontend pueda agrupar los datos si es necesario
+            if (group_by === 'date') {
+                // Añadimos un campo group_date a cada compra para facilitar el agrupamiento en el frontend
+                // El balance ya está calculado en el paso anterior, no lo modificamos
+                this.purchase = this.purchase.map(purchase => {
+                    const date = new Date(purchase.createdAt).toISOString().split('T')[0]; // Formato YYYY-MM-DD
+                    // Aseguramos que el balance calculado anteriormente se mantiene
+                    return {
+                        ...purchase,
+                        group_date: date // Añadir esta propiedad para que el frontend pueda agrupar
+                    };
+                });
+                
+                // Ordenar por fecha (más reciente primero) pero manteniendo el formato de array de Payload
+                return this.purchase.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+            }
+            
             return this.purchase
         } catch (error) {
             throw error
@@ -189,6 +232,24 @@ module.exports = class GetPurchase {
         if ((value === "1") || (value === 1)) return { isArchived: true }
         return {}
     }
-
-    selectFields = { updatedAt: 0, company: 0 }
+    
+    parseDate(dateString) {
+        if (!dateString) return null;
+        
+        // Usar dayjs para parsear la fecha en formato DD-MM-YYYY
+        const dayjs = require('dayjs');
+        const customParseFormat = require('dayjs/plugin/customParseFormat');
+        dayjs.extend(customParseFormat);
+        
+        // Intentar parsear con formato DD-MM-YYYY
+        const date = dayjs(dateString, 'DD-MM-YYYY');
+        
+        if (date.isValid()) {
+            return date.toDate();
+        }
+        
+        // Si no se pudo parsear con el formato específico, intentar formato automático
+        const autoDate = dayjs(dateString);
+        return autoDate.isValid() ? autoDate.toDate() : null;
+    }
 }
