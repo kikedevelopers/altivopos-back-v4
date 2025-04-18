@@ -82,4 +82,27 @@ router.post('/SaveAdminAccount', async (req, res) => {
     }
 })
 
+router.post('/CreateDataBackup', async (req, res) => {
+    try {
+        const resp = await SuperController.createDataBackup()
+        res.status(200).json(SuccessResponse({
+            message: "Respaldo de datos creado exitosamente.",
+            payload: resp
+        }))
+    } catch (error) {
+        throw error
+    }
+})
+router.get('/GetDataBaseBackups', async (req, res) => {
+    try {
+        const resp = await SuperController.getDataBaseBackups()
+        res.status(200).json(SuccessResponse({
+            message: ((resp || []).length > 0) ? "Respaldos de datos obtenidos exitosamente." : "No hay respaldos de datos.",
+            payload: resp
+        }))
+    } catch (error) {
+        throw error
+    }
+})
+
 module.exports = router

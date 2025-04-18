@@ -46,4 +46,20 @@ module.exports = {
             throw error
         }
     },
+    createDataBackup: async (payload) => {
+        try {
+            const resp = await Super.createDataBackup(payload)
+            return resp
+        } catch (error) {
+            throw error
+        }
+    },
+    getDataBaseBackups: async (payload) => {
+        try {
+            const resp = await Super.getDataBaseBackups(payload)
+            return resp
+        } catch (error) {
+            throw error
+        }
+    }
 }
