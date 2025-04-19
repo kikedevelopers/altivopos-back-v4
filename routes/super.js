@@ -69,4 +69,40 @@ router.post('/ToggleElectronicBillingMode/:company_id', async (req, res) => {
     }
 })
 
+router.post('/SaveAdminAccount', async (req, res) => {
+    try {
+        const body = req.body
+        const resp = await SuperController.saveAdminAccount({ ...body, })
+        res.status(200).json(SuccessResponse({
+            message: (Boolean(resp) === true) ? 'Cuenta de administrador creada exitosamente.' : 'Error al crear la cuenta de administrador.',
+            payload: resp
+        }))
+    } catch (error) {
+        throw error
+    }
+})
+
+router.post('/CreateDataBackup', async (req, res) => {
+    try {
+        const resp = await SuperController.createDataBackup()
+        res.status(200).json(SuccessResponse({
+            message: "Respaldo de datos creado exitosamente.",
+            payload: resp
+        }))
+    } catch (error) {
+        throw error
+    }
+})
+router.get('/GetDataBaseBackups', async (req, res) => {
+    try {
+        const resp = await SuperController.getDataBaseBackups()
+        res.status(200).json(SuccessResponse({
+            message: ((resp || []).length > 0) ? "Respaldos de datos obtenidos exitosamente." : "No hay respaldos de datos.",
+            payload: resp
+        }))
+    } catch (error) {
+        throw error
+    }
+})
+
 module.exports = router

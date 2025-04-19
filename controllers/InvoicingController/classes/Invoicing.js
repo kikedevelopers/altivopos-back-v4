@@ -10,7 +10,7 @@ module.exports = class Invoicing {
         const mongoose = require('mongoose')
         try {
             let { invoice_id, company_id } = (payload || {})
-            const { extend_filters={}, session } = (config || {})
+            const { extend_filters={}, projection, session } = (config || {})
 
             invoice_id = Validation.oid(invoice_id, "El identificador de la factura es requerido.")
             company_id = Validation.oid(company_id, "El identificador de la empresa es requerido.")
@@ -33,6 +33,7 @@ module.exports = class Invoicing {
                 path: "invoice_payments",
                 select: { means_of_payment: 1, payment_channel: 1, amount: 1,  payment_received: 1, registered_by: 1, isArchived: 1, createdAt: 1 }
             })
+            .select(projection)
             .session(session)
             .lean()
 
