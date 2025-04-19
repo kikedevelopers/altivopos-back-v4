@@ -5,7 +5,7 @@
   "main": "bin/www",
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
-    "dev": "nodemon --watch ./bin --watch ./routes --watch ./utils --watch ./database --watch ./middlewares --watch ./controllers --watch ./classes --watch ./socket"
+    "dev": "nodemon --watch ./bin --watch ./routes --watch ./utils --watch ./database --watch ./middlewares --watch ./controllers --watch ./classes --watch ./socket --watch ./redis"
   },
   "keywords": [],
   "author": "",
@@ -29,6 +29,7 @@
     "multer": "1.4.5-lts.1",
     "mysql2": "^3.12.0",
     "nodemon": "^3.1.9",
+    "redis": "^4.7.0",
     "sequelize": "^6.37.5",
     "sharp": "^0.34.1",
     "socket.io": "^4.8.1",
