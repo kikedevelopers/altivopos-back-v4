@@ -230,7 +230,7 @@ module.exports = class SavePurchase extends MongoSession {
             purchase_data.company = purchase_data?.company_id;
             delete purchase_data?.company_id;
         }
-
+        
         try {
             let purchase = await this.#model_purchase.create([purchase_data], { session: this.session })
 

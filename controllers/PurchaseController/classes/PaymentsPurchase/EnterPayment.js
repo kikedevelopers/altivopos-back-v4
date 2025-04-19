@@ -51,12 +51,16 @@ module.exports = class EnterPayment {
         if( dayjs(createdAt).isValid() === false ) throw new this.HttpError("La fecha de la compra es inválida.", 400)
         const itsToday = dayjs(createdAt).format("DD-MM-YYYY") === dayjs().format("DD-MM-YYYY")
 
-        if( (itsToday === true) ){ // Si la compra es de hoy
-            if( (balance <= 0) ) def_method_payment = "cash"; // Si no tiene un saldo pendiente es contado (cash)
-            if( (balance > 0) ) def_method_payment = "credit"; // Si tiene un saldo pendiente es crédito (credit)
-        } else { // Si la compra no es de días anteriores
-            if( Boolean(method_payment) === false ) { // Si la compra no tiene una forma de pago definida
-                def_method_payment = "credit" // Se aplica crédito por defecto
+        // Si ya tiene un método de pago definido como crédito, lo mantenemos siempre
+        if (method_payment === "credit") {
+            def_method_payment = "credit"; // Una vez que es crédito, siempre se mantiene así
+        }
+        // Para compras nuevas o que no son a crédito, definimos el método según el balance
+        else {
+            if (balance <= 0) {
+                def_method_payment = "cash"; // Si no tiene un saldo pendiente es contado (cash)
+            } else {
+                def_method_payment = "credit"; // Si tiene un saldo pendiente es crédito (credit)
             }
         }
 
@@ -75,7 +79,7 @@ module.exports = class EnterPayment {
 
     async #registerPayments(payments=[]){
         try {
-            const { current_balance=0, purchase_payments=[], purchase } = await this.#getCurrentPurchasePayments()
+            const { current_balance=0, balance=0, purchase_payments=[], purchase } = await this.#getCurrentPurchasePayments()
             const total_inserted_payments = payments.reduce((total, payment) => (total+(payment?.amount??0)), 0)
 
             if( total_inserted_payments <= 0 ) throw new this.HttpError("El monto del pago debe ser mayor a 0.", 400)
@@ -110,7 +114,7 @@ module.exports = class EnterPayment {
         try {
             const purchase = await this.model_purchase.findOne({ _id: this.purchase_id, company: this.company_id })
                 .session(this.session)
-                .select({ purchase_payments: 1, isArchived: 1, total: 1, method_payment: 1, createdAt: 1, totals: 1, freight_information: 1 })
+                .select({ purchase_payments: 1, isArchived: 1, total: 1, method_payment: 1, createdAt: 1, totals: 1, freight_information: 1, balance: 1 })
                 .populate({
                     path: 'purchase_payments',
                     match: { isArchived: false },
@@ -130,15 +134,19 @@ module.exports = class EnterPayment {
             const freight_amount = rest?.freight_information?.freight || 0;
             const total_purchase = (rest?.total??0)
             
-            // El balance debe calcularse sin considerar el flete
-            const balance = (total_purchase - total_payments)
+            // El balance siempre debe calcularse dinámicamente sin considerar el flete
+            const balance = (total_purchase - total_payments);
+            
+            // Para pagos iniciales durante la creación de una compra, permitimos que el pago sea igual al total
+            const current_balance = rest.purchase_payments?.length === 0 ? total_purchase : balance;
 
             return {
                 purchase: rest,
                 purchase_payments,
                 total_payments,
                 total_purchase,
-                balance
+                current_balance,  // Usamos current_balance para la validación de pagos
+                balance          // Mantenemos el balance calculado para actualizar la compra
             }
         } catch (error) {
             throw error

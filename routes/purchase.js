@@ -34,6 +34,21 @@ router.post('/ChangePurchaseStatus/:purchase_id', async (req, res) => {
     }
 })
 
+router.post('/AddPaymentsPurchase', async (req, res) => {
+    try {
+        const body = req.body
+        const { user, company_id } = routeLocals(req)
+
+        const resp = await PurchaseController.AddPaymentsPurchase({ ...body, user, company_id })
+        res.status(201).json(SuccessResponse({
+            message: 'Abono registrado exitosamente',
+            payload: resp
+        }))
+    } catch (error) {
+        throw error
+    }
+})
+
 router.get('/GetPurchases', async (req, res) => {
     try {
         const queries = req.query

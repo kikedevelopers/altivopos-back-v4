@@ -1,6 +1,7 @@
 const SavePurchase = require("./classes/SavePurchase")
 const ChangePurchaseStatus = require("./classes/ChangePurchaseStatus")
 const GetPurchase = require("./classes/GetPurchase")
+const AddPaymentsPurchase = require("./classes/AddPaymentsPurchase")
 
 
 module.exports = {
@@ -18,13 +19,22 @@ module.exports = {
             const changePurchaseStatus = new ChangePurchaseStatus()
             return await changePurchaseStatus.exec(payload)
         } catch (error) {
-            throw error
+            throw error;
+        }
+    },
+    AddPaymentsPurchase: async (payload) => { // Registrar abonos a una compra
+        try {
+            const session = await require('mongoose').startSession()
+            const addPaymentsPurchase = new AddPaymentsPurchase({ session })
+            return await addPaymentsPurchase.addPaymentToPurchase(payload)
+        } catch (error) {
+            throw error;
         }
     },
     GetPurchases: async (payload) => { // Obtener un listado de compras
         try {
-            const getPurchase = new GetPurchase()
-            return await getPurchase.all(payload)
+            const getPurchase = new GetPurchase();
+            return await getPurchase.all(payload);
         } catch (error) {
             throw error
         }
