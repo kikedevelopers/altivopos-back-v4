@@ -4,7 +4,7 @@ const getEnv = require('../utils/getEnv');
 
 // Opciones de configuración
 const redisConfig = {
-  url: getEnv('REDIS_URL') || 'redis://localhost:6379',
+  url: getEnv('REDIS_URL') || 'redis://127.0.0.1:6379',
   socket: {
     reconnectStrategy: (retries) => {
       if (retries > 20) {
