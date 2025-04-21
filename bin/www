@@ -7,6 +7,7 @@ const public_routes = require('../routes/public');
 const private_routes = require('../routes/private');
 require('../database/config')
 require('../database/mysql/config')
+require('../redis/config')
 const { initializeGridFS } = require('../database/FSBucket');
 const socketConnection = require('../socket')
 

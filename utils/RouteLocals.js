@@ -1,7 +1,7 @@
 const routeLocals = (request) => {
     try {
         const HttpError = require('../classes/HttpError')
-        const { user, company } = (request?.locals || {})
+        const { user, company, redis_cache_key } = (request?.locals || {})
         if( !user?._id || !company?._id ) throw new HttpError('No se encontró el identificador del usuario o de la empresa.', 401, 'UNAUTHORIZED')
     
         return {
@@ -9,7 +9,8 @@ const routeLocals = (request) => {
             company_id: company._id,
             apidian_token: (company?.apidian_token),
             user,
-            company
+            company,
+            redis_cache_key
         }
     } catch (error) {
         throw error
