@@ -137,27 +137,12 @@ module.exports = class GetPurchase {
     }
 
     async purchaseReport({ company_id, payment_method = 'credit', min_date, max_date, group_by, archived = 0, provider, invoice_number, isArchived, paid, date_range = 'created_at' }) {
-        console.log('\n\n======== INICIO DE REPORTE DE COMPRAS ========');
-        console.log('Parámetros recibidos:', { 
-            company_id, 
-            payment_method, 
-            min_date, 
-            max_date, 
-            group_by, 
-            archived, 
-            provider, 
-            invoice_number, 
-            isArchived, 
-            paid, 
-            date_range 
-        });
         try {
             // Construir el filtro base
             const filter = {
                 company: company_id
             }
-            console.log('Filtro base:', filter);
-            
+
             // Manejar el estado de archivo (isArchived o archived)
             if (isArchived !== undefined) {
                 // Convertir a booleano correctamente, manejando tanto strings como booleanos
@@ -166,12 +151,10 @@ module.exports = class GetPurchase {
                 } else {
                     filter.isArchived = Boolean(isArchived);
                 }
-                console.log(`Aplicando filtro isArchived explícito: ${filter.isArchived} (tipo: ${typeof filter.isArchived})`);
             } else if (archived !== undefined) {
                 const archivedFilter = this.isArchived(archived);
                 if (Object.keys(archivedFilter).length > 0) {
                     Object.assign(filter, archivedFilter);
-                    console.log(`Aplicando filtro isArchived por defecto: ${JSON.stringify(archivedFilter)}`);
                 } else {
                     console.log('No se aplicó filtro isArchived por defecto');
                 }
@@ -183,143 +166,194 @@ module.exports = class GetPurchase {
             if (payment_method && payment_method !== 'all') {
                 // IMPORTANTE: El campo en el modelo se llama method_payment, no payment_method
                 filter.method_payment = payment_method;
-                console.log(`Aplicando filtro por método de pago (method_payment): ${payment_method}`);
-            } else {
-                console.log('No se aplicó filtro por método de pago o se seleccionó "all"');
             }
-            
+
             // Filtro por proveedor
             if (provider && this.mongoose_types.ObjectId.isValid(provider)) {
-                filter.provider = this.mongoose_types.ObjectId(provider);
+                // Corregido: Usar new para crear una instancia de ObjectId
+                filter.provider = new this.mongoose_types.ObjectId(provider);
             }
-            
+
             // Caso de uso 3: Filtro mejorado por número de factura
-            if (invoice_number) {
-                // Usar una expresión regular para buscar coincidencias parciales
-                // con opción 'i' para que sea insensible a mayúsculas/minúsculas
-                filter.invoice_number = { $regex: invoice_number, $options: 'i' };
-                console.log(`Filtrando por número de factura: ${invoice_number}`);
+            if (invoice_number && invoice_number.trim() !== '') {
+                // Verificar si el número de factura contiene '%' para búsqueda parcial
+                if (invoice_number.includes('%')) {
+                    // Búsqueda parcial: reemplazar '%' con expresión regular
+                    const searchPattern = invoice_number.replace(/%/g, '');
+                    filter.invoice_number = { $regex: searchPattern, $options: 'i' };
+                } else {
+                    // Búsqueda exacta por defecto
+                    filter.invoice_number = invoice_number;
+                }
             }
 
             // Determinar qué campo de fecha usar según date_range
             let dateField = 'createdAt'; // Por defecto
-            
+
             // Caso de uso 1: Si date_range es 'not_range', no aplicar filtros de fecha
             if (date_range === 'not_range') {
                 // Eliminamos cualquier filtro de fecha que pudiera haberse aplicado anteriormente
                 if (filter.createdAt) delete filter.createdAt;
                 if (filter.billing_date) delete filter.billing_date;
-                console.log('Ignorando filtros de fecha porque date_range es not_range');
-            } 
+            }
             // Caso de uso adicional: Filtrar por fecha de creación o fecha de facturación
             else {
                 // Seleccionar el campo de fecha apropiado según date_range
                 if (date_range === 'billing_date') {
                     dateField = 'billing_date';
-                    console.log('Filtrando por fecha de facturación (billing_date)');
                 } else if (date_range === 'created_at') {
                     dateField = 'createdAt'; // Usar el campo createdAt para fecha de creación
-                    console.log('Filtrando por fecha de creación (createdAt)');
                 }
-                
+
                 // Aplicar filtros de fecha solo si date_range no es 'not_range'
                 if (min_date || max_date) {
                     filter[dateField] = {};
-                    
+
                     if (min_date) {
                         const minDateObj = this.parseDate(min_date);
                         if (minDateObj) {
                             filter[dateField].$gte = minDateObj;
-                            console.log(`Aplicando fecha mínima ${min_date} al campo ${dateField}`);
                         }
                     }
-                    
+
                     if (max_date) {
                         const maxDateObj = this.parseDate(max_date);
                         if (maxDateObj) {
                             // Establecer la hora al final del día para incluir todo el día
                             maxDateObj.setHours(23, 59, 59, 999);
                             filter[dateField].$lte = maxDateObj;
-                            console.log(`Aplicando fecha máxima ${max_date} al campo ${dateField}`);
                         }
                     }
                 }
             }
-            
-            console.log('\n\n======== FILTRO FINAL APLICADO ========');
-            console.log(JSON.stringify(filter, null, 2));
-            
+
             try {
+                // Primero hacemos una consulta sin el filtro de estado de pago para ver si hay compras que coincidan con el número de factura
+                if (invoice_number && invoice_number.trim() !== '') {
+                    // Crear un filtro especial solo para la consulta de diagnóstico
+                    let invoiceFilter;
+                    if (invoice_number.includes('%')) {
+                        // Búsqueda parcial
+                        const searchPattern = invoice_number.replace(/%/g, '');
+                        invoiceFilter = { $regex: searchPattern, $options: 'i' };
+                    } else {
+                        // Búsqueda exacta por defecto
+                        invoiceFilter = invoice_number;
+                    }
+
+                    const purchasesWithInvoiceNumber = await this.purchase_model.find({
+                        company: filter.company,
+                        invoice_number: invoiceFilter,
+                        isArchived: filter.isArchived
+                    })
+                        .select('_id invoice_number method_payment')
+                        .lean();
+
+
+                    if (purchasesWithInvoiceNumber.length > 0) {
+
+                    } else {
+                        // Buscar todas las facturas para ayudar en el diagnóstico
+                        const allInvoices = await this.purchase_model.find({
+                            company: filter.company,
+                            isArchived: filter.isArchived
+                        })
+                            .select('invoice_number')
+                            .lean();
+
+                        const uniqueInvoices = [...new Set(allInvoices.map(p => p.invoice_number).filter(Boolean))];
+
+                    }
+                }
+
+                // Ahora hacemos la consulta completa con todos los filtros
                 this.purchase = await this.purchase_model.find(filter)
-                    .select(this.selectFields)
-                    .populate([
-                        {
-                            path: 'purchase_lines',
-                            select: '-updatedAt -company'
-                        },
-                        {
-                            path: 'purchase_payments',
-                            select: '-updatedAt -company'
-                        },
-                        {
-                            path: 'provider',
-                            select: '-updatedAt -company'
-                        }
-                    ])
+                    .populate({
+                        path: 'purchase_payments',
+                        select: 'amount'
+                    })
+                    .populate({
+                        path: 'provider',
+                        select: 'name'
+                    })
                     .sort({ createdAt: -1 })
                     .lean()
-                
-                console.log(`\n\n======== RESULTADO DE LA CONSULTA ========`);
-                console.log(`Se encontraron ${this.purchase.length} compras`);
+
             } catch (dbError) {
                 console.error('Error en la consulta a la base de datos:', dbError);
                 throw dbError;
             }
-    
-            // IMPORTANTE: Primero calculamos el balance dinámicamente para cada compra
-            // Este balance es la diferencia entre el total de la compra y la suma de los pagos realizados
-            console.log('Calculando balance dinámico para cada compra...');
+
             this.purchase = this.purchase.map(purchase => {
                 // Calcular la suma de todos los pagos realizados
                 const totalPayments = purchase.purchase_payments?.reduce((sum, payment) => {
                     return sum + (payment.amount || 0);
                 }, 0) || 0;
-    
+
                 // Calcular el balance (total - pagos)
                 const balance = purchase.total - totalPayments;
-                
+
                 // Determinar si está pagada o no basado en el balance
-                const isPaid = balance <= 0;
-                
+                // Para métodos de pago inmediatos (cash, consignment, advance), siempre se consideran pagadas
+                // Para crédito, depende del balance
+                const immediatePaymentMethods = ['cash', 'consignment', 'advance'];
+                const isImmediatePayment = immediatePaymentMethods.includes(purchase.method_payment);
+
+                // Si es un pago inmediato, siempre está pagado
+                // Si es crédito, está pagado solo si el balance es <= 0
+                const isPaid = isImmediatePayment || balance <= 0;
+
+
                 // Retornar la compra con el balance calculado y el estado de pago
                 return {
                     ...purchase,
                     balance,
-                    isPaid // Añadimos esta propiedad para facilitar el filtrado
+                    isPaid,
+                    isImmediatePayment,
+                    paymentStatus: isPaid ? 'paid' : 'unpaid' // Añadimos una propiedad más descriptiva
                 };
             });
-            
+
             // DESPUÉS de calcular el balance, aplicamos el filtro de estado de pago
             const totalCompras = this.purchase.length;
             const comprasPagadas = this.purchase.filter(p => p.isPaid).length;
             const comprasNoPagadas = totalCompras - comprasPagadas;
-            console.log(`Total de compras antes de filtrar por estado de pago: ${totalCompras} (Pagadas: ${comprasPagadas}, No pagadas: ${comprasNoPagadas})`);
-            
-            if (paid && paid !== 'all') {
-                console.log(`Aplicando filtro por estado de pago: ${paid}`);
+
+
+            // Aplicar filtro por estado de pago (paid, unpaid, all)
+            if (paid) {
+
+
                 this.purchase = this.purchase.filter(purchase => {
-                    if (paid === 'paid') {
-                        return purchase.balance <= 0; // Pagadas (balance cero o negativo)
-                    } else if (paid === 'unpaid') {
-                        return purchase.balance > 0; // No pagadas (balance positivo)
+                    // Si es un pago inmediato (cash, advance, consignment), siempre mostrar
+                    if (purchase.isImmediatePayment) {
+                        return true;
                     }
-                    return true; // 'all' o valor no reconocido, mostrar todas
+
+                    // Si es crédito, aplicar el filtro paid/unpaid
+                    if (purchase.method_payment === 'credit') {
+                        if (paid === 'paid') {
+                            // Para ver compras a crédito pagadas (balance <= 0)
+                            const result = purchase.balance <= 0;
+                            
+                            return result;
+                        } else if (paid === 'unpaid') {
+                            // Para ver compras a crédito no pagadas (balance > 0)
+                            const result = purchase.balance > 0;
+                            
+                            return result;
+                        } else if (paid === 'all') {
+                            // Para ver todas las compras a crédito, independientemente del balance
+                            return true;
+                        }
+                    }
+
+                    // Para cualquier otro caso, mostrar
+                    return true;
                 });
-                console.log(`Total de compras después de filtrar por estado de pago: ${this.purchase.length}`);
-            } else {
-                console.log('No se aplica filtro por estado de pago, mostrando todas las compras');
+
             }
-    
+
             // Si se solicita agrupar por fecha, aún así mantenemos el formato esperado por el frontend
             // pero añadimos metadatos para que el frontend pueda agrupar los datos si es necesario
             if (group_by === 'date') {
@@ -333,15 +367,11 @@ module.exports = class GetPurchase {
                         group_date: date // Añadir esta propiedad para que el frontend pueda agrupar
                     };
                 });
-                
+
                 // Ordenar por fecha (más reciente primero) pero manteniendo el formato de array de Payload
-                console.log('\n\n======== FIN DE REPORTE DE COMPRAS (AGRUPADO) ========');
-                console.log(`Devolviendo ${this.purchase.length} compras agrupadas por fecha`);
                 return this.purchase.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
             }
-            
-            console.log('\n\n======== FIN DE REPORTE DE COMPRAS ========');
-            console.log(`Devolviendo ${this.purchase.length} compras`);
+
             return this.purchase
         } catch (error) {
             throw error
@@ -350,37 +380,33 @@ module.exports = class GetPurchase {
 
 
     isArchived(value) {
-        console.log(`Procesando valor isArchived: ${value} (tipo: ${typeof value})`);
-        
+
         if ((value === "0") || (value === 0) || value === false || value === 'false') {
-            console.log('Devolviendo isArchived: false');
             return { isArchived: false };
         }
-        
+
         if ((value === "1") || (value === 1) || value === true || value === 'true') {
-            console.log('Devolviendo isArchived: true');
             return { isArchived: true };
         }
-        
-        console.log('No se pudo determinar el valor de isArchived, devolviendo objeto vacío');
+
         return {};
     }
-    
+
     parseDate(dateString) {
         if (!dateString) return null;
-        
+
         // Usar dayjs para parsear la fecha en formato DD-MM-YYYY
         const dayjs = require('dayjs');
         const customParseFormat = require('dayjs/plugin/customParseFormat');
         dayjs.extend(customParseFormat);
-        
+
         // Intentar parsear con formato DD-MM-YYYY
         const date = dayjs(dateString, 'DD-MM-YYYY');
-        
+
         if (date.isValid()) {
             return date.toDate();
         }
-        
+
         // Si no se pudo parsear con el formato específico, intentar formato automático
         const autoDate = dayjs(dateString);
         return autoDate.isValid() ? autoDate.toDate() : null;
