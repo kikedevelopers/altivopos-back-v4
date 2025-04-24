@@ -270,11 +270,15 @@ module.exports = class GetPurchase {
                 this.purchase = await this.purchase_model.find(filter)
                     .populate({
                         path: 'purchase_payments',
-                        select: 'amount'
+                        select: 'amount createdAt registered_by payment_channel'
                     })
                     .populate({
                         path: 'provider',
                         select: 'name'
+                    })
+                    .populate({
+                        path: "purchase_lines",
+                        select: { company: 0, updatedAt: 0 }
                     })
                     .sort({ createdAt: -1 })
                     .lean()

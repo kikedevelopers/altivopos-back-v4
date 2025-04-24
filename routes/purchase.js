@@ -1,5 +1,5 @@
 const PurchaseController = require('../controllers/PurchaseController')
-const { SuccessResponse } = require('../utils/AppResponse')
+const { SuccessResponse, ErrorResponse } = require('../utils/AppResponse')
 const routeLocals = require('../utils/RouteLocals')
 
 const router = require('express').Router()
@@ -43,6 +43,25 @@ router.post('/AddPaymentsPurchase', async (req, res) => {
         res.status(201).json(SuccessResponse({
             message: 'Abono registrado exitosamente',
             payload: resp
+        }))
+    } catch (error) {
+        throw error
+    }
+})
+
+router.post('/PaymentsPurchase', async (req, res) => {
+    try {
+        const body = req.body
+        const { user, company_id } = routeLocals(req)
+
+        const resp = await PurchaseController.PaymentsPurchase({ ...body, user, company_id })
+        
+        res.status(201).json(SuccessResponse({
+            message: resp.message,
+            payload: {
+                successful: resp.successful,
+                failed: resp.failed
+            }
         }))
     } catch (error) {
         throw error

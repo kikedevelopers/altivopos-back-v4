@@ -114,7 +114,7 @@ module.exports = class EnterPayment {
         try {
             const purchase = await this.model_purchase.findOne({ _id: this.purchase_id, company: this.company_id })
                 .session(this.session)
-                .select({ purchase_payments: 1, isArchived: 1, total: 1, method_payment: 1, createdAt: 1, totals: 1, freight_information: 1, balance: 1 })
+                .select({ purchase_payments: 1, isArchived: 1, total: 1, method_payment: 1, createdAt: 1, totals: 1, freight_information: 1 })
                 .populate({
                     path: 'purchase_payments',
                     match: { isArchived: false },
