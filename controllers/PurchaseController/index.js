@@ -2,7 +2,7 @@ const SavePurchase = require("./classes/SavePurchase")
 const ChangePurchaseStatus = require("./classes/ChangePurchaseStatus")
 const GetPurchase = require("./classes/GetPurchase")
 const AddPaymentsPurchase = require("./classes/AddPaymentsPurchase")
-const PaymentsPurchase = require("./classes/PaymentsPurchase")
+const ProcessMultiplePurchasePayments = require("./classes/ProcessMultiplePurchasePayments")
 
 
 module.exports = {
@@ -30,15 +30,6 @@ module.exports = {
             return await addPaymentsPurchase.addPaymentToPurchase(payload)
         } catch (error) {
             throw error;
-        }
-    },
-    PaymentsPurchase: async (payload) => { // Procesar pagos para múltiples facturas
-        try {
-            const session = await require('mongoose').startSession()
-            const paymentsPurchase = new PaymentsPurchase({ session })
-            return await paymentsPurchase.processMultipleInvoicePayments(payload)
-        } catch (error) {
-            throw error
         }
     },
     GetPurchases: async (payload) => { // Obtener un listado de compras
@@ -101,6 +92,15 @@ module.exports = {
         try {
             const getPurchase = new GetPurchase()
             return await getPurchase.purchaseReport(payload)
+        } catch (error) {
+            throw error
+        }
+    },
+    ProcessMultiplePurchasePayments: async (payload) => { // Procesar pagos para múltiples facturas con bulkWrite
+        try {
+            const session = await require('mongoose').startSession()
+            const processPayments = new ProcessMultiplePurchasePayments({ session })
+            return await processPayments.processPurchasePayments(payload)
         } catch (error) {
             throw error
         }

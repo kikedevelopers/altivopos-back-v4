@@ -49,25 +49,6 @@ router.post('/AddPaymentsPurchase', async (req, res) => {
     }
 })
 
-router.post('/PaymentsPurchase', async (req, res) => {
-    try {
-        const body = req.body
-        const { user, company_id } = routeLocals(req)
-
-        const resp = await PurchaseController.PaymentsPurchase({ ...body, user, company_id })
-        
-        res.status(201).json(SuccessResponse({
-            message: resp.message,
-            payload: {
-                successful: resp.successful,
-                failed: resp.failed
-            }
-        }))
-    } catch (error) {
-        throw error
-    }
-})
-
 router.get('/GetPurchases', async (req, res) => {
     try {
         const queries = req.query
@@ -174,6 +155,20 @@ router.get('/GetPurchaseReport', async (req, res) => {
         const resp = await PurchaseController.GetPurchaseReport({ company_id, ...queries })
         res.status(200).json(SuccessResponse({
             message: 'Listado de compras obtenido exitosamente',
+            payload: resp
+        }))
+    } catch (error) {
+        throw error
+    }
+})
+
+router.post('/ProcessMultiplePurchasePayments', async (req, res) => {
+    try {
+        const body = req.body
+        const { user, company_id } = routeLocals(req)
+        const resp = await PurchaseController.ProcessMultiplePurchasePayments({ ...body, user, company_id })
+        res.status(201).json(SuccessResponse({
+            message: 'Proceso de pagos para múltiples facturas completado',
             payload: resp
         }))
     } catch (error) {
