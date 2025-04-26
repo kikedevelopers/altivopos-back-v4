@@ -48,10 +48,26 @@ router.get('/PosProducts', redisCache('pos_products', ({ company_id }) => `${com
         throw error
     }
 })
+
 router.get('/PosCustomers', redisCache('pos_customers', ({ company_id }) => `${company_id}:pos_customers`), async (req, res) => {
     try {
         const { company_id, redis_cache_key } = routeLocals(req)
         const resp = await InvoicingController.posCustomers({ company_id })
+
+        await Redis.set(redis_cache_key, resp, 600) // 10 minutos en caché
+        res.status(201).json(SuccessResponse({
+            message: `Información de la empresa obtenida exitosamente.`,
+            payload: resp
+        }))
+    } catch (error) {
+        throw error
+    }
+})
+
+router.get('/PosTables', redisCache('pos_tables', ({ company_id }) => `${company_id}:pos_tables`),  async (req, res) => {
+    try {
+        const { company_id, redis_cache_key } = routeLocals(req)
+        const resp = await InvoicingController.posTables({ company_id })
 
         await Redis.set(redis_cache_key, resp, 600) // 10 minutos en caché
         res.status(201).json(SuccessResponse({

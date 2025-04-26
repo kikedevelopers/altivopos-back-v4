@@ -101,4 +101,27 @@ module.exports = {
             throw error
         }
     },
+    posTables: async (payload) => {
+        const Table = require("../../database/models/Tables")
+        const Validation = require("../../classes/Validation")
+        try {
+            const { company_id } = (payload || {})
+            const company_oid = Validation.oid(company_id, "El identificador del negocio no es válido.")
+            const tables = await Table.find({
+                company: company_oid,
+                isArchived: false
+            })
+            .populate({
+                path: 'table_category',
+                select: { _id: 0, company: 0, created_by: 0, isArchived: 0, createdAt: 0, updatedAt: 0 }
+            })
+            .select({ createdAt: 0, updatedAt: 0, company: 0, isArchived: 0, created_by: 0 })
+            .lean()
+
+            return tables
+        } catch (error) {
+            throw error
+        }
+
+    },
 }
