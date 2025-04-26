@@ -69,6 +69,11 @@ module.exports = class FindProducts {
                 path: 'recipes.item_id',
                 select: { name: 1, stock: 1 }
             })
+            .populate({
+                path: 'category',
+                select: { name: 1, stock: 1 },
+                match: { isArchived: false }
+            })
             .lean()
 
         for( const index in products ){
