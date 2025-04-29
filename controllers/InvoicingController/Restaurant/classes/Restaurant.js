@@ -12,34 +12,35 @@ module.exports = class Restaurant {
     }
 
     static async closeOrder(payload){
-        const session = await require('mongoose').startSession()
-        await session.startTransaction()
+        const redis = require('../../../../classes/Redis')
+        const { order_id, company_id, amount=0, ...data } = (payload || {})
+        const REDIS_KEY_ORDER_DATA = `REDIS_KEY_ORDER_DATA:${order_id}:${company_id}`
         try {
-
-            const { order_id, company_id, amount=0, ...data } = (payload || {})
-
             // start close order
             const Order = require('./Order')
-            const order = new Order({ session, enable_session_usage: false })
-            const remission = await order.closeOrder({ order_id, company_id })
+            const order = new Order()
+            await order.closeOrder({ order_id, company_id }, { REDIS_KEY_ORDER_DATA })
             // end close order
 
-            if( (remission.invoice_type === "remission") && (amount > 0) ){
+            const exist_order_data = await redis.exists(REDIS_KEY_ORDER_DATA)
+
+            // start register payment
+            if( (amount > 0) ){
                 const Movement = require('../../../MovementsController/classes')
-                const movement = new Movement({ session, enable_transaction: false })
-                await movement.registerPayment({...data, amount, invoice_id: order_id, company_id})
+                const movement = new Movement()
+                await movement.registerPaymentPosInvoice({...data, amount, invoice_id: order_id, company_id}, {
+                    use_redis: exist_order_data,
+                    REDIS_KEY_ORDER_DATA,
+                })
             }
+            // end register payment
 
-            const Remission = require('./Remission')
-            const invoice = await Remission.getOne({ company_id, remission_id: order_id }, { session })
-
-            await session.commitTransaction()
-            return invoice
+            const order_data = await redis.get(REDIS_KEY_ORDER_DATA)
+            return order_data
         } catch (error) {
-            await session.abortTransaction()
             throw error
-        }finally{
-            await session.endSession()
+        } finally {
+            await redis.delete(REDIS_KEY_ORDER_DATA)
         }
     }
 

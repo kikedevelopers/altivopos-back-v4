@@ -1,6 +1,5 @@
 const HttpError = require("../classes/HttpError")
 const Session = require("../controllers/UserController/classes/Session")
-const logger = require("../utils/logger")
 const Token = require('../utils/Token')
 
 const securityStrategy = async (req, res, next) => {
@@ -24,18 +23,6 @@ const securityStrategy = async (req, res, next) => {
         req.locals.user = { name, last_name, full_name: `${name} ${last_name}`, _id }
         req.locals.company = { name: company.name, _id: company._id, apidian_token: (company?.apidian_token) }
 
-        logger.info({
-            user_id: user?._id,
-            user_name: `${user?.name} ${user?.last_name}`.trim(),
-            company_id: company?._id,
-            company_name: company?.name,
-            request_data: {
-                req_url: req?.originalUrl,
-                req_body: req?.body,
-                req_params: req?.params,
-                req_query: req?.query,
-            }
-        },`El usuario ${`${name} ${last_name}`.trim()} de la empresa ${company.name} se ha autenticado exitosamente.`)
 
         next()
     } catch (error) {
