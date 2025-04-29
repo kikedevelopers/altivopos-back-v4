@@ -50,7 +50,7 @@ module.exports = class ElectronicSaleInvoice extends ElectronicBillingCompanyInf
                     verification_url
                 }
             }else{
-                throw this.#HttpError("No se pudo generar la factura electronica.")
+                throw new this.#HttpError("No se pudo generar la factura electronica.")
             }
         } catch (error) {
             throw error
