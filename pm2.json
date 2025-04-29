@@ -4,7 +4,7 @@
         "name": "api.altivopos.com",
         "script": "bin/www",
         "watch": true,
-        "ignore_watch": ["node_modules", "public"],
+        "ignore_watch": ["node_modules", "public", "logs"],
         "watch_options": {
           "followSymlinks": false
         },
