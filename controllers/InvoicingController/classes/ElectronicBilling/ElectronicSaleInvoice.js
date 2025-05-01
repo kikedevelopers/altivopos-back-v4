@@ -29,6 +29,7 @@ module.exports = class ElectronicSaleInvoice extends ElectronicBillingCompanyInf
 
     async #sendInvoice(invoice) {
         try {
+            console.log("invoice___>", invoice)
             const response = await this.#axios.post(`${this.HOST_FACELECT}/invoice`, invoice, {
                 headers: {
                     'Authorization': `Bearer ${this.company_apidian_token}`
