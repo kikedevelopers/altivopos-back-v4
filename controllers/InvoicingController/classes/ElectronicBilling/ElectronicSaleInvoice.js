@@ -35,9 +35,10 @@ module.exports = class ElectronicSaleInvoice extends ElectronicBillingCompanyInf
                 }
             })
             const electronic_invoice = (response.data || {})
-            console.log("------>", electronic_invoice)
             const response_dian = (electronic_invoice?.ResponseDian?.Envelope?.Body || {})
             const { IsValid="" } = (response_dian?.SendBillSyncResponse?.SendBillSyncResult || {})
+            console.log("------>", response_dian?.SendBillSyncResponse)
+            console.log("------>", response_dian?.SendBillSyncResponse?.SendBillSyncResult)
             if( IsValid === "true" ){
                 const { cufe="", QRStr="", urlinvoicexml="" } = (electronic_invoice || {})
                 
