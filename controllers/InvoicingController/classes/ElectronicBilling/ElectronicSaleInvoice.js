@@ -113,8 +113,8 @@ module.exports = class ElectronicSaleInvoice extends ElectronicBillingCompanyInf
             .transform((invoice) => {
                 const dayjs = require('dayjs')
                 const { customer, invoice_lines = [], total } = (invoice || {})
-                const date = dayjs().format("YYYY-MM-DD")
-                const time = dayjs().format("hh:mm:ss")
+                const date = dayjs().tz("America/Bogota").format("YYYY-MM-DD")
+                const time = dayjs().tz("America/Bogota").format("hh:mm:ss")
 
                 return {
                     // "number": 1,
