@@ -8,12 +8,22 @@ module.exports = class Invoicing {
         const Validation = require('../../../classes/Validation')
         const HttpError = require('../../../classes/HttpError')
         const mongoose = require('mongoose')
+        const redis = require('../../../classes/Redis')
+        let { invoice_id, company_id } = (payload || {})
+        const REDIS_KEY_INVOICE_DATA = `invoice_data_${company_id}:${invoice_id}`
+
         try {
-            let { invoice_id, company_id } = (payload || {})
             const { extend_filters={}, projection, session } = (config || {})
 
             invoice_id = Validation.oid(invoice_id, "El identificador de la factura es requerido.")
             company_id = Validation.oid(company_id, "El identificador de la empresa es requerido.")
+
+
+            const invoice_data = await redis.get(REDIS_KEY_INVOICE_DATA)
+
+            if( invoice_data ){
+                return invoice_data
+            }
 
             const invoice = await InvoiceModel.findOne({
                 _id: invoice_id,
@@ -46,9 +56,14 @@ module.exports = class Invoicing {
                 }
             }
 
+            await redis.set(REDIS_KEY_INVOICE_DATA, invoice, 300) // 5 minutos
+
             return invoice
         } catch (error) {
             throw error
+        }finally{
+            // Descomentar solo para pruebas
+            // await redis.delete(REDIS_KEY_INVOICE_DATA)
         }
     }
     
