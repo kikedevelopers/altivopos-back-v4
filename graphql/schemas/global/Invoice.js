@@ -1,11 +1,51 @@
 const CreatedByDef = require('./CreatedBy');
 
+const InvoiceLineDef = `
+    type InvoiceLine {
+        _id: ObjectId
+        item_id: ObjectId!
+        name: String!
+        cost: Float!
+        total: Float!
+        subtotal: Float!
+        profit: Float!
+        margin: Float!
+        invoiced_quantity: Int!
+        observation: String
+        item_totals: ItemTotals
+        discount_totals: DiscountTotals
+        pos_config: POSConfig
+    }
+
+    type ItemTotals {
+        cost: Float!
+        subtotal: Float!
+        total: Float!
+        profit: Float!
+        margin: Float!
+        discount: Float!
+    }
+
+    type DiscountTotals {
+        base: Float
+        amount: Float
+        percentage: Float
+        total_discount: Float
+    }
+
+    type POSConfig {
+        price_mode: String!
+        price_position: Int!
+    }
+`
+
 const InvoiceTypeDef = `
     enum InvoiceType {
         order
         remission
     }
 `
+
 const MethodPaymentDef = `
     enum MethodPayment {
         cash
@@ -30,6 +70,21 @@ const ElectronicDocumentDef = `
     }
 `
 
+const CompanyDef = `
+    type Company {
+        _id: ObjectId!
+        name: String!
+    }
+`
+
+const CustomerDef = `
+    type Customer {
+        _id: ObjectId
+        name: String!
+        identification_number: String
+    }
+`
+
 const InvoiceDef = `
     scalar Date
 
@@ -43,10 +98,17 @@ const InvoiceDef = `
 
     ${ElectronicDocumentDef}
 
+    ${InvoiceLineDef}
+
+    ${CompanyDef}
+
+    ${CustomerDef}
+
     type Invoice {
         _id: ObjectId!
-        customer: ObjectId
-        method_payment: MethodPayment!
+        customer: Customer
+        company: Company
+        method_payment: MethodPayment
         invoice_type: InvoiceType!
         order_number: Int!
         remission_number: Int
@@ -55,8 +117,7 @@ const InvoiceDef = `
         total: Float!
         balance: Float!
         table: ObjectId
-        company: ObjectId!
-        invoice_lines: [ObjectId]
+        invoice_lines: [InvoiceLine]
         invoice_payments: [ObjectId]
         created_by: CreatedBy
         electronic_document: ElectronicDocument

@@ -8,7 +8,8 @@ const closeOrderDef = `
     order_id: ObjectId!
     means_of_payment: ObjectId!
     amount: Float!
-    payment_channel: ObjectId!
+    payment_channel: ObjectId
+    generate_electronic_invoice: Boolean
   }
 
   type InvoicePayment {
@@ -122,10 +123,6 @@ const order_type_defs = gql`
 
   ${closeOrderDef}
 
-  type Query {
-    hello: String
-  }
-
   type Mutation {
     createOrder(input: OrderInput): Invoice
     closeOrder(input: CloseOrderInput): CloseOrderOutput
@@ -133,9 +130,9 @@ const order_type_defs = gql`
 `;
 
 const order_resolvers = {
-  Query: {
-    hello: () => "¡Hola mundo desde GraphQL!",
-  },
+  // Query: {
+  //   hello: () => "¡Hola mundo desde GraphQL!",
+  // },
 
   Mutation: {
     createOrder: async (_, { input }, { user_data }) => {
