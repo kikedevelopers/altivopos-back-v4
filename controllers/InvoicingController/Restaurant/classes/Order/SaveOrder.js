@@ -35,7 +35,7 @@ module.exports = class SaveOrder {
                 new_order = await new_order
                     .populate({
                         path: 'invoice_lines',
-                        select: "item_id name cost total subtotal profit margin invoiced_quantity observation item_totals pos_config"
+                        select: "item_id name cost total subtotal profit margin invoiced_quantity observation item_totals pos_config recipe"
                     })
 
                 console.timeEnd("Create invoice lines")
@@ -61,11 +61,21 @@ module.exports = class SaveOrder {
             if( this.#isValidObjectId(company_id) === false ) throw new this.#HttpError("El identificador del negocio es requerido.", 400, 'VALIDATION_ERROR')
             if( this.#isValidObjectId(order_id) === false ) throw new this.#HttpError("El identificador del pedido es requerido.", 400, 'VALIDATION_ERROR')
     
-            invoice_lines = invoice_lines.map((line) => ({
-                ...line,
-                company: company_id,
-                invoice_id: order_id,
-            }))
+            // Depurar los datos de recipe antes de guardarlos
+            console.log('Datos de invoice_lines antes de procesar:', JSON.stringify(invoice_lines, null, 2))
+            
+            invoice_lines = invoice_lines.map((line) => {
+                // Asegurarse de que recipe sea un array
+                if (!line.recipe) line.recipe = [];
+                
+                console.log('Recipe para línea ' + line.name + ':', JSON.stringify(line.recipe, null, 2))
+                
+                return {
+                    ...line,
+                    company: company_id,
+                    invoice_id: order_id,
+                }
+            })
     
             const lines = await this.#model_invoice_lines.insertMany(invoice_lines)
     
