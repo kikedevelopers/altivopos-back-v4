@@ -62,7 +62,7 @@ module.exports = class SaveOrder {
             if( this.#isValidObjectId(order_id) === false ) throw new this.#HttpError("El identificador del pedido es requerido.", 400, 'VALIDATION_ERROR')
     
             // Depurar los datos de recipe antes de guardarlos
-            console.log('Datos de invoice_lines antes de procesar:', JSON.stringify(invoice_lines, null, 2))
+            //console.log('Datos de invoice_lines antes de procesar:', JSON.stringify(invoice_lines, null, 2))
             
             invoice_lines = invoice_lines.map((line) => {
                 // Asegurarse de que recipe sea un array

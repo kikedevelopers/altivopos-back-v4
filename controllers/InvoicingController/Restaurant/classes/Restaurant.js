@@ -1,7 +1,7 @@
 module.exports = class Restaurant {
-    constructor(){}
+    constructor() { }
 
-    static async saveOrder(payload){
+    static async saveOrder(payload) {
         try {
             const Order = require('./Order')
             const order = new Order()
@@ -11,9 +11,17 @@ module.exports = class Restaurant {
         }
     }
 
-    static async closeOrder(payload){
+    static async closeOrder(payload) {
         const redis = require('../../../../classes/Redis')
-        const { order_id, company_id, amount=0, ...data } = (payload || {})
+        const HttpError = require('../../../../classes/HttpError')
+        const {
+            order_id,
+            company_id,
+            amount = 0,
+            is_credit = false,
+            expiration_date,
+            ...data
+        } = (payload || {})
         const REDIS_KEY_ORDER_DATA = `REDIS_KEY_ORDER_DATA:${order_id}:${company_id}`
         try {
             // start close order
@@ -25,16 +33,43 @@ module.exports = class Restaurant {
             const exist_order_data = await redis.exists(REDIS_KEY_ORDER_DATA)
 
             // start register payment
-            if( (amount > 0) ){
+            if ((amount > 0)) {
                 const Movement = require('../../../MovementsController/classes')
                 const movement = new Movement()
-                await movement.registerPaymentPosInvoice({...data, amount, invoice_id: order_id, company_id}, {
+                await movement.registerPaymentPosInvoice({ ...data, amount, invoice_id: order_id, company_id }, {
                     use_redis: exist_order_data,
                     REDIS_KEY_ORDER_DATA,
                 })
             }
             // end register payment
 
+            // Procesar crédito si se requiere
+            if (is_credit === true) {
+                // Validar fecha de expiración
+                if (!expiration_date) {
+                    throw new HttpError('La fecha de vencimiento es requerida para ventas a crédito', 400, 'MISSING_EXPIRATION_DATE');
+                }
+
+                const Remission = require('./Remission')
+                await Remission.assignCreditDueDate({
+                    invoice_id: order_id,
+                    company_id,
+                    expiration_date,
+                    user: data.user || {}
+                });
+
+                // Actualizar la información en Redis para reflejar los cambios de crédito
+                let order_data = await redis.get(REDIS_KEY_ORDER_DATA)
+                if (order_data) {
+                    // Actualizar la información de crédito en el objeto de Redis
+                    order_data.credit_info = {
+                        is_credit: true,
+                        expiration_date: expiration_date
+                    };
+                    // Guardar los cambios en Redis
+                    await redis.set(REDIS_KEY_ORDER_DATA, order_data, 300)
+                }
+            }
             const order_data = await redis.get(REDIS_KEY_ORDER_DATA)
             return order_data
         } catch (error) {
@@ -44,7 +79,7 @@ module.exports = class Restaurant {
         }
     }
 
-    static async getOrder(payload){
+    static async getOrder(payload) {
         try {
             const Order = require('./Order')
             return await Order.getOne(payload)
@@ -53,7 +88,7 @@ module.exports = class Restaurant {
         }
     }
 
-    static async findAllTables(payload){
+    static async findAllTables(payload) {
         try {
             const Table = require('./Tables')
             let tables = await Table.findAll(payload)
@@ -63,7 +98,7 @@ module.exports = class Restaurant {
         }
     }
 
-    static async findTable(payload){
+    static async findTable(payload) {
         try {
             const Table = require('./Tables')
             let tables = await Table.findOne(payload)
@@ -73,7 +108,7 @@ module.exports = class Restaurant {
         }
     }
 
-    static async findAllTableCategories(payload){
+    static async findAllTableCategories(payload) {
         try {
             const Table = require('./Tables')
             let categories = await Table.findAllCategories(payload)
@@ -83,7 +118,7 @@ module.exports = class Restaurant {
         }
     }
 
-    static async findTableCategory(payload){
+    static async findTableCategory(payload) {
         try {
             const Table = require('./Tables')
             let category = await Table.findOneCategory(payload)
@@ -93,13 +128,13 @@ module.exports = class Restaurant {
         }
     }
 
-    static async saveTable(payload){
+    static async saveTable(payload) {
         try {
             const Table = require('./Tables')
             let table = null
-            if( (Boolean(payload?.table_id) === false) ){
+            if ((Boolean(payload?.table_id) === false)) {
                 table = await Table.save(payload)
-            }else{
+            } else {
                 table = await Table.update(payload)
             }
             return table
@@ -107,14 +142,14 @@ module.exports = class Restaurant {
             throw error
         }
     }
-    
-    static async saveTableCategory(payload){
+
+    static async saveTableCategory(payload) {
         try {
             const Table = require('./Tables')
             let table = null
-            if( (Boolean(payload?.table_category_id) === false) ){
+            if ((Boolean(payload?.table_category_id) === false)) {
                 table = await Table.saveCategory(payload)
-            }else{
+            } else {
                 table = await Table.updateCategory(payload)
             }
             return table
@@ -123,7 +158,7 @@ module.exports = class Restaurant {
         }
     }
 
-    static async saveFoodStation(payload){
+    static async saveFoodStation(payload) {
         try {
             const FoodStations = require('./FoodStations')
             const foodStations = new FoodStations()
@@ -133,7 +168,7 @@ module.exports = class Restaurant {
         }
     }
 
-    static async getAllFoodStations(payload){
+    static async getAllFoodStations(payload) {
         try {
             const FoodStations = require('./FoodStations')
             return await FoodStations.get(payload)
