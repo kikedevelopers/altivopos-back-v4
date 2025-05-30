@@ -27,6 +27,15 @@ module.exports = class Restaurant {
             // start close order
             const Order = require('./Order')
             const order = new Order()
+
+            if (is_credit === true) {
+                // Obtener la información de la orden para verificar si tiene cliente
+                const orderData = await Order.getOne({ order_id, company_id })
+                if (!orderData?.customer) {
+                    throw new HttpError('No se puede realizar una venta a crédito sin un cliente asociado', 400, 'MISSING_CUSTOMER_FOR_CREDIT')
+                }
+            }
+
             await order.closeOrder({ order_id, company_id }, { REDIS_KEY_ORDER_DATA })
             // end close order
 
@@ -45,6 +54,7 @@ module.exports = class Restaurant {
 
             // Procesar crédito si se requiere
             if (is_credit === true) {
+
                 // Validar fecha de expiración
                 if (!expiration_date) {
                     throw new HttpError('La fecha de vencimiento es requerida para ventas a crédito', 400, 'MISSING_EXPIRATION_DATE');

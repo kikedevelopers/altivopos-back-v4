@@ -39,7 +39,6 @@ router.get('/Restaurant/GetOrder/:order_id', async (req, res) => {
 router.post('/Restaurant/CloseOrder/:order_id', async (req, res) => {
     try {
         const body = req.body
-        console.log("🚀 ~ file: pos_restaurant.js:42 ~ body:", body)
         const { order_id } = req.params
         const { user, company_id } = routeLocals(req)
         const resp = await RestaurantController.closeOrder({ ...body, order_id, user, company_id })
