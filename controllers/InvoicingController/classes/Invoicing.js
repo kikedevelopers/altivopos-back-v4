@@ -146,4 +146,93 @@ module.exports = class Invoicing {
             return acc
         }, { length: 0, total: 0, profit: 0, margin: 0, results: [] })
     }
+
+    static async creditReport(payload){
+        const InvoiceModel = require('../../../database/models/Invoices')
+        const Validation = require('../../../classes/Validation')
+        const dayjs = require('dayjs')
+        try {
+            let { company_id, min_date, max_date } = (payload || {})
+
+            company_id = Validation.oid(company_id, "El identificador de la empresa es requerido.")
+
+            // Set default date range if not provided (last 30 days)
+            const endDate = max_date ? dayjs(max_date, "DD-MM-YYYY").endOf("day").toDate() : dayjs().endOf("day").toDate()
+            const startDate = min_date ? dayjs(min_date, "DD-MM-YYYY").startOf("day").toDate() : dayjs().subtract(30, 'day').startOf("day").toDate()
+
+            // Find all credit invoices within date range
+            const creditInvoices = await InvoiceModel.find({
+                company: company_id,
+                'credit_info.is_credit': true,
+                isArchived: false,
+                createdAt: { $gte: startDate, $lte: endDate }
+            })
+            .populate({
+                path: 'customer',
+                select: 'name identification_number'
+            })
+            .populate({
+                path: 'created_by',
+                select: 'name'
+            })
+            .populate({
+                path: 'invoice_payments',
+                match: { isArchived: false },
+                select: 'amount'
+            })
+            .sort({ createdAt: -1 })
+            .lean()
+
+            // Process each invoice to calculate payments and status
+            const processedInvoices = creditInvoices.map(invoice => {
+                const totalPayments = (invoice.invoice_payments || []).reduce((sum, payment) => sum + (payment.amount || 0), 0)
+                const balance = Math.max(0, invoice.total - totalPayments)
+                const isOverdue = invoice.credit_info?.expiration_date 
+                    ? dayjs().isAfter(dayjs(invoice.credit_info.expiration_date), 'day')
+                    : false
+                
+                return {
+                    _id: invoice._id,
+                    customer: invoice.customer || { name: 'CONSUMIDOR FINAL' },
+                    invoice_number: invoice.order_number || invoice.remission_number,
+                    total: invoice.total,
+                    payments: totalPayments,
+                    balance: balance,
+                    seller: invoice.created_by?.name || 'SIN VENDEDOR',
+                    due_date: invoice.credit_info?.expiration_date 
+                        ? dayjs(invoice.credit_info.expiration_date).format('DD-MM-YYYY')
+                        : 'SIN FECHA',
+                    is_overdue: isOverdue,
+                    invoice_date: dayjs(invoice.createdAt).format('DD-MM-YYYY hh:mm A')
+                }
+            })
+
+             // Calculate summary statistics
+             const totalCredit = processedInvoices.reduce((sum, inv) => sum + inv.total, 0)
+             const totalPayments = processedInvoices.reduce((sum, inv) => sum + inv.payments, 0)
+             const totalPending = processedInvoices.reduce((sum, inv) => sum + inv.balance, 0)
+             const overdueCount = processedInvoices.filter(inv => inv.is_overdue).length
+             const currentCount = processedInvoices.length - overdueCount
+
+             return {
+                summary: {
+                    total_credit: totalCredit,
+                    total_payments: totalPayments,
+                    total_pending: totalPending,
+                    total_invoices: processedInvoices.length,
+                    overdue_invoices: overdueCount,
+                    current_invoices: currentCount
+                },
+                invoices: processedInvoices.map(invoice => ({
+                    ...invoice,
+                    due_date: invoice.is_overdue ? `${invoice.due_date} VENCIDO` : invoice.due_date,
+                    // Remove internal fields
+                    is_overdue: undefined
+                }))
+            }
+            
+        } catch (error) {
+            throw error
+        }
+    }
 }

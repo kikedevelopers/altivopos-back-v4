@@ -15,6 +15,13 @@ module.exports = {
             throw error
         }
     },
+    creditReport: async (payload) => {
+        try {
+            return await Invoicing.creditReport(payload)
+        } catch (error) {
+            throw error
+        }
+    },
     companyInfo: async (payload) => {
         const Company = require('../../database/models/Company')
         const CompanyConfig = require('../../database/models/CompanyConfig')

@@ -40,4 +40,24 @@ router.get('/SalesReport', async (req, res) => {
     }
 })
 
+router.get('/CreditReport', async (req, res) => {
+    try {
+        const queries = req.query
+        const { company_id } = routeLocals(req)
+
+        const resp = await InvoicingController.creditReport({
+            ...queries,
+            company_id,
+        })
+        
+        const hasResults = resp?.invoices && resp.invoices.length > 0;
+        res.status(200).json(SuccessResponse({
+            message: hasResults ? `Reporte de crédito obtenido` : `No se encontró un reporte`,
+            payload: resp
+        }))
+    } catch (error) {
+        throw error
+    }
+})
+
 module.exports = router
