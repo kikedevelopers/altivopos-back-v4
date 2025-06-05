@@ -59,6 +59,12 @@ router.post('/SaveTable{/:table_id}', async (req, res) => {
         const { user, company_id } = routeLocals(req)
         const resp = await RestaurantController.saveTable({ ...body, table_id, user, company_id })
 
+        // Limpiar caché de tablas
+        const Redis = require('../classes/Redis')
+        const cacheKey = `${company_id}:pos_tables`
+        await Redis.delete(cacheKey)
+        console.log(`Cache limpiada para: ${cacheKey}`)
+
         res.status(201).json(SuccessResponse({
             message: Boolean(table_id) ? `Mesa actualizada exitosamente.` : `Mesa guardada exitosamente.`,
             payload: resp
