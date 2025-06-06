@@ -1,4 +1,3 @@
-
 module.exports = class CreditInfoValidate {
     constructor(){}
 
@@ -6,6 +5,8 @@ module.exports = class CreditInfoValidate {
         const { z } = require('zod')
         const { documentMetadata } = require('../../../../../classes/Schema')
         const dayjs = require('dayjs')
+        const customParseFormat = require('dayjs/plugin/customParseFormat')
+        dayjs.extend(customParseFormat)
 
         let schema = documentMetadata({
             extend: {
@@ -14,9 +15,13 @@ module.exports = class CreditInfoValidate {
                     .string({ message: 'La fecha de vencimiento del crédito es requerida.' })
                     .trim()
                     .refine((value) => {
-                        return (dayjs(value).isValid() === true)
-                    }, { message: 'La fecha de vencimiento no tiene un formato valido.' })
-                    .transform((value) => dayjs(value).endOf('day').toISOString() ),
+                        // Intenta parsear la fecha en formato DD-MM-YYYY
+                        return (dayjs(value, ['DD-MM-YYYY', 'YYYY-MM-DD']).isValid() === true)
+                    }, { message: 'La fecha de vencimiento no tiene un formato valido. Use DD-MM-YYYY.' })
+                    .transform((value) => {
+                        // Parsea la fecha con el formato correcto y la convierte a ISO
+                        return dayjs(value, ['DD-MM-YYYY', 'YYYY-MM-DD']).endOf('day').toISOString()
+                    }),
             }
         })
 

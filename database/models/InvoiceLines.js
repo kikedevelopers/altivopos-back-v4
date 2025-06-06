@@ -81,6 +81,13 @@ const schema = new mongoose.Schema({
         trim: true,
         default: "",
     },
+    recipe: {
+        type: [{
+            _id: String,
+            name: String
+        }],
+        default: [],
+    },
     item_totals: {
         cost: {
             type: Number,

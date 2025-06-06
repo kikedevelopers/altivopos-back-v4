@@ -22,6 +22,13 @@ module.exports = class ValidateInvoice {
                 margin: z.number({ message: "El margen del item no tiene un formato valido." }).refine((value) => (value > 0), { message: "El margen del item debe ser superior a 0%." }),
                 invoiced_quantity: z.number({ message: "La cantidad facturada no tiene un formato valido." }).refine((value) => (value > 0), { message: "La cantidad facturada debe ser superior a 0" }),
                 observation: z.string({ message: "El campo observación no tiene un formato valido." }).trim().optional().default(""),
+                
+                recipe: z.array(
+                    z.object({
+                        _id: z.string({ message: "El ID del producto de receta es requerido." }),
+                        name: z.string({ message: "El nombre del producto de receta es requerido." })
+                    })
+                ).optional().default([]),
 
                 item_totals: z.object({
                     cost: z.number({ message: "El costo total no tiene un formato valido." }).refine((value) => (value > 0), { message: "El costo total debe ser superior a $ 0." }),

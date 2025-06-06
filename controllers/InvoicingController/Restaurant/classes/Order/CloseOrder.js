@@ -1,9 +1,9 @@
-const MongoSession = require("../../../../../classes/MongoSession")
 const Validation = require("../../../../../classes/Validation")
 
-module.exports = class CloseOrder extends MongoSession {
-    constructor({ session, enable_session_usage=true }){
-        super(session, enable_session_usage)
+module.exports = class CloseOrder {
+    constructor(props) {
+        const { REDIS_KEY_ORDER_DATA="" } = (props || {})
+        this.REDIS_KEY_ORDER_DATA = REDIS_KEY_ORDER_DATA
     }
 
     #model_invoice = require('../../../../../database/models/Invoices')
@@ -11,38 +11,93 @@ module.exports = class CloseOrder extends MongoSession {
     #HttpError = require('../../../../../classes/HttpError')
     #Consecutive = require("../../../../../classes/Consecutive")
 
+    #redis = require('../../../../../classes/Redis')
+    #REDIS_CONSECUTIVE_KEY = "remission_number"
+
     async exec({ order_id, company_id }) {
-        await this.startTransaction()
         try {
             const order_oid = Validation.oid(order_id, "El identificador del pedido es requerido.")
             const company_oid = Validation.oid(company_id, "El identificador del negocio es requerido.")
 
-            const order = await this.#model_invoice.findOne({ _id: order_oid, company: company_oid, invoice_type: "order", isArchived: false })
-                .session(this.session)
+            let order = await this.getOrder(order_oid, company_oid)
 
-            if( (this.#isValidObjectId(order?._id) === false) ) throw new this.#HttpError("Pedido no encontrado.", 400, 'VALIDATION_ERROR')
+            if ((this.#isValidObjectId(order?._id) === false)) throw new this.#HttpError("Pedido no encontrado.", 400, 'VALIDATION_ERROR')
+            if( order.invoice_type === "remission" ) throw new this.#HttpError("El pedido ya es una remisión.", 400, 'VALIDATION_ERROR')
 
-            const consecutive = new this.#Consecutive({
-                mongoose_model: this.#model_invoice,
-                consecutive_field: "remission_number",
-                extend_filter: {
-                    invoice_type: "remission",
-                }
-            })
+            console.time("Assign consecutive")
+            const consecutive = await this.#assignConsecutive(company_oid)
+            console.timeEnd("Assign consecutive")
 
-            order.remission_number = await consecutive.assign(order.company) // asigna nuevo numero de remisión
-            order.invoice_type = "remission" // actualiza pedido a remisión
+            const set_operation = {
+                invoice_type: "remission",
+                remission_number: consecutive
+            }
+            const order_updated = await this.#model_invoice.updateOne({
+                _id: order_oid,
+                company: company_oid
+            }, {
+                $set: set_operation
+            }, { lean: true })
 
-            await order.save({ session: this.session })
+            if( (order_updated.modifiedCount === 0) ) throw new this.#HttpError("No se pudo actualizar el pedido.", 400, 'VALIDATION_ERROR')
 
-            await this.commitTransaction()
+            order = {...order, ...set_operation}
 
-            return order
+            await this.#redis.set(this.REDIS_KEY_ORDER_DATA, order, 300)
         } catch (error) {
-            await this.abortTransaction()
+            await this.#redis.delete(this.REDIS_KEY_ORDER_DATA)
+            await this.#redis.delete(`${this.#REDIS_CONSECUTIVE_KEY}:${company_id}`)
             throw error
-        }finally{
-            await this.endSession()
         }
+    }
+
+    async #assignConsecutive(company_id) {
+        const REDIS_CONSECUTIVE_KEY = `${this.#REDIS_CONSECUTIVE_KEY}:${company_id}`
+
+        const redis_consecutive = await this.#redis.get(REDIS_CONSECUTIVE_KEY)
+        if (redis_consecutive) {
+            await this.#redis.set(REDIS_CONSECUTIVE_KEY, (redis_consecutive + 1), 600)
+            return redis_consecutive
+        }
+
+        const new_consecutive = new this.#Consecutive({
+            mongoose_model: this.#model_invoice,
+            consecutive_field: "remission_number",
+            extend_filter: {
+                invoice_type: "remission",
+            }
+        })
+
+        const consecutive = await new_consecutive.assign(company_id)
+        await this.#redis.set(REDIS_CONSECUTIVE_KEY, (consecutive + 1), 600) // 10 minutos en caché
+        return consecutive
+    }
+
+    async getOrder(order_id, company_id) {
+        console.time("Find order")
+        const REDIS_ORDER_KEY = this.REDIS_KEY_ORDER_DATA
+
+        const redis_order = await this.#redis.get(REDIS_ORDER_KEY)
+        if (redis_order) {
+            console.timeEnd("Find order")
+            return redis_order
+        }
+
+        const order = await this.#model_invoice.findOne({
+            _id: order_id,
+            company: company_id,
+            invoice_type: "order",
+            isArchived: false
+        })
+        .select("customer invoice_type total balance invoice_payments credit_info isArchived createdAt remission_number")
+        .populate({ 
+            path: "invoice_payments",
+            match: { isArchived: false },
+            select: "amount isArchived",
+        })
+        .lean()
+        console.timeEnd("Find order")
+        await this.#redis.set(REDIS_ORDER_KEY, order, 300) // 5 minutos en caché
+        return order
     }
 }

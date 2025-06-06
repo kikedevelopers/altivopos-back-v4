@@ -51,7 +51,7 @@ module.exports = class Remission {
         const HttpError = require('../../../../../classes/HttpError');
         const Invoices = require('../../../../../database/models/Invoices');
         const CreditInfoValidate = require('./CreditInfoValidate');
-        
+
         try {
             const { session } = (config || {});
             let { invoice_id, company_id, expiration_date, user } = (payload || {});
@@ -60,14 +60,14 @@ module.exports = class Remission {
             if (!invoice_id || !company_id || !expiration_date) {
                 throw new HttpError('Datos incompletos para asignar fecha de vencimiento', 400, 'INCOMPLETE_DATA');
             }
-            
+
             // Validar IDs
             invoice_id = Validation.oid(invoice_id, 'El identificador de la factura no es válido.');
             company_id = Validation.oid(company_id, 'El identificador del negocio no es válido.');
 
             // Obtener detalles de la factura con una consulta optimizada
             const details = await Invoicing.invoiceDetails({
-                invoice_id, 
+                invoice_id,
                 company_id
             }, {
                 session,
@@ -83,14 +83,14 @@ module.exports = class Remission {
                     'payments.isArchived': 1
                 }
             });
-            
+
             if (!details?._id) {
                 throw new HttpError('No se encontró una factura válida.', 404, 'INVOICE_NOT_FOUND');
             }
-            
+
             // Verificar si es elegible para crédito
             const { payments = [], balance = 0, total = 0 } = (details || {});
-            
+
             // Calcular total de pagos con reduce optimizado
             const totalize_payments = payments.reduce((acc, payment) => {
                 return payment?.isArchived ? acc : acc + (payment?.amount || 0);
@@ -104,19 +104,20 @@ module.exports = class Remission {
                     'INVOICE_FULLY_PAID'
                 );
             }
-            
-            // Validar formato de fecha
-            const isValidFormatDate = dayjs(expiration_date).isValid();
+
+            // Validar formato de fecha - Ahora acepta formato DD-MM-YYYY
+            const isValidFormatDate = dayjs(expiration_date, ['DD-MM-YYYY', 'YYYY-MM-DD']).isValid();
             if (!isValidFormatDate) {
                 throw new HttpError(
-                    'La fecha de vencimiento no tiene un formato válido.',
+                    'La fecha de vencimiento no tiene un formato válido. Use DD-MM-YYYY.',
                     400,
                     'INVALID_DATE_FORMAT'
                 );
             }
-            
-            const date = dayjs(expiration_date);
-            
+
+            // Usar el formato correcto para parsear la fecha
+            const date = dayjs(expiration_date, ['DD-MM-YYYY', 'YYYY-MM-DD']);
+
             // Validar que la fecha sea futura
             const isValidDateRange = date.isAfter(dayjs().subtract(1, 'day'), 'day');
             if (!isValidDateRange) {
@@ -126,7 +127,6 @@ module.exports = class Remission {
                     'INVALID_DATE_RANGE'
                 );
             }
-            
             // Validar estructura de datos de crédito
             const credit_info = CreditInfoValidate.exec({
                 expiration_date: date.toISOString(),
@@ -139,8 +139,8 @@ module.exports = class Remission {
                 { _id: invoice_id, company: company_id },
                 { $set: { credit_info } }
             )
-            .session(session)
-            .lean();
+                .session(session)
+                .lean();
 
             return ((update_result?.modifiedCount === 1) && (update_result?.matchedCount === 1));
         } catch (error) {

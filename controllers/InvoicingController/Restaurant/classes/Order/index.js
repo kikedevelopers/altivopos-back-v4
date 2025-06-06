@@ -1,24 +1,18 @@
 module.exports = class Order {
-    constructor(props){
-        const { session, enable_session_usage=true } = (props || {})
-        this.session = session;
-        this.enable_session_usage = enable_session_usage;
-    }
+    constructor(){}
 
     async save(payload){
         const SaveOrder = require('./SaveOrder')
-        const session = await require('mongoose').startSession()
-        const saveOrder = new SaveOrder({ session })
+        const saveOrder = new SaveOrder()
         return await saveOrder.exec(payload)
     }
 
-    async closeOrder(payload){
+    async closeOrder(payload, config){
         const CloseOrder = require('./CloseOrder')
-        const session = this.session || await require('mongoose').startSession()
-        const closeOrder = new CloseOrder({
-            session,
-            enable_session_usage: this.enable_session_usage
-        })
+        const { REDIS_KEY_ORDER_DATA="" } = (config || {})
+
+        if( (REDIS_KEY_ORDER_DATA.trim() === "") ) throw new Error("REDIS_KEY_ORDER_DATA is required")
+        const closeOrder = new CloseOrder({ REDIS_KEY_ORDER_DATA })
         return await closeOrder.exec(payload)
     }
 

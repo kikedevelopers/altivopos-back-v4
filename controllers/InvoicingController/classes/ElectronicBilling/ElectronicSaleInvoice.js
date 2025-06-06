@@ -29,6 +29,7 @@ module.exports = class ElectronicSaleInvoice extends ElectronicBillingCompanyInf
 
     async #sendInvoice(invoice) {
         try {
+            console.log("invoice___>", invoice)
             const response = await this.#axios.post(`${this.HOST_FACELECT}/invoice`, invoice, {
                 headers: {
                     'Authorization': `Bearer ${this.company_apidian_token}`
@@ -37,6 +38,8 @@ module.exports = class ElectronicSaleInvoice extends ElectronicBillingCompanyInf
             const electronic_invoice = (response.data || {})
             const response_dian = (electronic_invoice?.ResponseDian?.Envelope?.Body || {})
             const { IsValid="" } = (response_dian?.SendBillSyncResponse?.SendBillSyncResult || {})
+            console.log("------>", response_dian?.SendBillSyncResponse)
+            console.log("------>", response_dian?.SendBillSyncResponse?.SendBillSyncResult)
             if( IsValid === "true" ){
                 const { cufe="", QRStr="", urlinvoicexml="" } = (electronic_invoice || {})
                 
@@ -50,7 +53,7 @@ module.exports = class ElectronicSaleInvoice extends ElectronicBillingCompanyInf
                     verification_url
                 }
             }else{
-                throw this.#HttpError("No se pudo generar la factura electronica.")
+                throw new this.#HttpError("No se pudo generar la factura electronica.")
             }
         } catch (error) {
             throw error
@@ -110,8 +113,8 @@ module.exports = class ElectronicSaleInvoice extends ElectronicBillingCompanyInf
             .transform((invoice) => {
                 const dayjs = require('dayjs')
                 const { customer, invoice_lines = [], total } = (invoice || {})
-                const date = dayjs().format("YYYY-MM-DD")
-                const time = dayjs().format("hh:mm:ss")
+                const date = dayjs().tz("America/Bogota").format("YYYY-MM-DD")
+                const time = dayjs().tz("America/Bogota").format("hh:mm:ss")
 
                 return {
                     // "number": 1,
