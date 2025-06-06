@@ -26,6 +26,10 @@ module.exports = ({ socket, io, user_type }) => {
                 path: "customer",
                 select: { name: 1 }
             })
+            .populate({
+                path: "table",
+                select: { name: 1, _id: 1 }
+            })
             .sort({ createdAt: -1 })
             .select({ invoice_type: 1, order_number: 1, total: 1, balance: 1, created_by: 1, createdAt: 1 })
             .lean()

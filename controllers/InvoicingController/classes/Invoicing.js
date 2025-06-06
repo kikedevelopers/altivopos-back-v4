@@ -37,7 +37,7 @@ module.exports = class Invoicing {
             })
             .populate({
                 path: "invoice_lines",
-                select: { item_id: 1, name: 1, cost: 1,  total: 1, subtotal: 1, profit: 1, margin: 1, invoiced_quantity: 1, observation: 1, item_totals: 1, pos_config: 1 }
+                select: { item_id: 1, name: 1, cost: 1,  total: 1, subtotal: 1, profit: 1, margin: 1, invoiced_quantity: 1, observation: 1, item_totals: 1, pos_config: 1, recipe: 1 }
             })
             .populate({
                 path: "invoice_payments",
@@ -46,6 +46,10 @@ module.exports = class Invoicing {
             .populate({
                 path: "customer",
                 select: { _id: 1, name: 1, email: 1, phone_number: 1, address: 1 }
+            })
+            .populate({
+                path: "table",
+                select: { name: 1 }
             })
             .select(projection)
             .session(session)
