@@ -34,7 +34,7 @@ module.exports = {
                 .select({ _id: 0, updatedAt: 0, apidian_token: 0 })
                 .lean()
 
-            if(!company) throw new HttpError(404, "No se encontró el negocio.")
+            if (!company) throw new HttpError(404, "No se encontró el negocio.")
 
             const company_config = await CompanyConfig.findOne({ company: company_oid })
                 .select({ _id: 0, updatedAt: 0, company: 0 })
@@ -44,11 +44,11 @@ module.exports = {
                 })
                 .lean()
 
-            if(!company_config) throw new HttpError(404, "No se encontró la configuración del negocio.")
+            if (!company_config) throw new HttpError(404, "No se encontró la configuración del negocio.")
 
             return {
                 ...company,
-                settings: {...company_config}
+                settings: { ...company_config }
             }
         } catch (error) {
             throw error
@@ -65,7 +65,7 @@ module.exports = {
                 .select({ _id: 0, createdAt: 0, updatedAt: 0, company: 0, password: 0 })
                 .lean()
 
-            if(!user) throw new HttpError(404, "No se encontró el usuario.")
+            if (!user) throw new HttpError(404, "No se encontró el usuario.")
 
             user.full_name = `${user.name} ${(user?.last_name || "")}`.trim()
 
@@ -101,8 +101,8 @@ module.exports = {
                 company: company_oid,
                 isArchived: false
             })
-            .select({ name: 1, address: 1 })
-            .lean()
+                .select({ name: 1, address: 1 })
+                .lean()
             return customers
         } catch (error) {
             throw error
@@ -110,22 +110,52 @@ module.exports = {
     },
     posTables: async (payload) => {
         const Table = require("../../database/models/Tables")
+        const Invoice = require("../../database/models/Invoices")
         const Validation = require("../../classes/Validation")
         try {
             const { company_id } = (payload || {})
             const company_oid = Validation.oid(company_id, "El identificador del negocio no es válido.")
+            const activeOrder = await Invoice.find({
+                company: company_oid,
+                isArchived: false,
+                invoice_type: "order",
+
+            })
+                .sort({ createdAt: -1 })
+                .select({ _id: 1, table: 1 })
+                .lean()
             const tables = await Table.find({
                 company: company_oid,
                 isArchived: false
             })
-            .populate({
-                path: 'table_category',
-                select: { _id: 0, company: 0, created_by: 0, isArchived: 0, createdAt: 0, updatedAt: 0 }
-            })
-            .select({ createdAt: 0, updatedAt: 0, company: 0, isArchived: 0, created_by: 0 })
-            .lean()
+                .populate({
+                    path: 'table_category',
+                    select: { _id: 0, company: 0, created_by: 0, isArchived: 0, createdAt: 0, updatedAt: 0 }
+                })
+                .select({ createdAt: 0, updatedAt: 0, company: 0, isArchived: 0, created_by: 0 })
+                .lean()
 
-            return tables
+
+            const tableOrderMap = {};
+            activeOrder.forEach(order => {
+                if (order.table) {
+                    tableOrderMap[order.table.toString()] = order._id.toString();
+                }
+            });
+
+            const tablesWithOrderInfo = tables.map(table => {
+                const tableId = table._id.toString();
+                const orderId = tableOrderMap[tableId];
+
+                const result = {
+                    ...table,
+                    order_id: orderId || null,
+                };
+
+                return result;
+            });
+
+            return tablesWithOrderInfo
         } catch (error) {
             throw error
         }
