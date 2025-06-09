@@ -20,7 +20,7 @@ router.post('/Restaurant/SaveOrder{/:order_id}', async (req, res) => {
     }
 })
 
-router.get('/Restaurant/GetOrder/:order_id', async (req, res) => {
+router.get('/Restaurant/GetOrder/:order_id', async (req, res) => { 
     try {
         const body = req.body
         const { order_id } = req.params

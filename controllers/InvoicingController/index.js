@@ -150,6 +150,7 @@ module.exports = {
                 const result = {
                     ...table,
                     order_id: orderId || null,
+                    state: orderId ? "busy" : "free",
                 };
 
                 return result;
