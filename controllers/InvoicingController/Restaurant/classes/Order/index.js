@@ -7,6 +7,12 @@ module.exports = class Order {
         return await saveOrder.exec(payload)
     }
 
+    async update(payload){
+        const UpdateOrder = require('./UpdateOrder')
+        const updateOrder = new UpdateOrder()
+        return await updateOrder.exec(payload)
+    }
+
     async closeOrder(payload, config){
         const CloseOrder = require('./CloseOrder')
         const { REDIS_KEY_ORDER_DATA="" } = (config || {})

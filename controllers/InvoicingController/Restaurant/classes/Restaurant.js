@@ -11,6 +11,16 @@ module.exports = class Restaurant {
         }
     }
 
+    static async updateOrder(payload) {
+        try {
+            const Order = require('./Order')
+            const order = new Order()
+            return await order.update(payload)
+        } catch (error) {
+            throw error
+        }
+    }
+
     static async closeOrder(payload) {
         const redis = require('../../../../classes/Redis')
         const HttpError = require('../../../../classes/HttpError')
