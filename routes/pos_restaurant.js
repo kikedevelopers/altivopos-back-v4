@@ -1,7 +1,7 @@
 const { SuccessResponse } = require('../utils/AppResponse')
 const RestaurantController = require('../controllers/InvoicingController/Restaurant')
 const routeLocals = require('../utils/RouteLocals')
-
+const Redis = require('../classes/Redis')
 
 const router = require('express').Router()
 
@@ -18,6 +18,11 @@ router.post('/Restaurant/SaveOrder{/:order_id}', async (req, res) => {
         } else {
             resp = await RestaurantController.saveOrder({ ...body, order_id, user, company_id })
         }
+
+        // Limpiar caché de mesas para forzar una recarga fresca
+        const cacheKey = `${company_id}:pos_tables`
+        await Redis.delete(cacheKey)
+        console.log(`Caché eliminado: ${cacheKey} después de cerrar orden`)
 
         res.status(201).json(SuccessResponse({
             message: Boolean(order_id) ? `El pedido se actualizo exitosamente #P-${resp['order_number']}..` : `El pedido se registro exitosamente #P-${resp['order_number']}.`,
@@ -50,6 +55,11 @@ router.post('/Restaurant/CloseOrder/:order_id', async (req, res) => {
         const { order_id } = req.params
         const { user, company_id } = routeLocals(req)
         const resp = await RestaurantController.closeOrder({ ...body, order_id, user, company_id })
+
+        // Limpiar caché de mesas para forzar una recarga fresca
+        const cacheKey = `${company_id}:pos_tables`
+        await Redis.delete(cacheKey)
+        console.log(`Caché eliminado: ${cacheKey} después de cerrar orden`)
 
         res.status(201).json(SuccessResponse({
             message: "",

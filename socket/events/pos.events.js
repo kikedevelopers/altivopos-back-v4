@@ -208,6 +208,11 @@ module.exports = ({ socket, io, user_type }) => {
                 await TablesModel.updateOne({ _id: table_id, company: company_id }, { $set: { state: "busy" } })
             }
 
+             // Eliminar caché de mesas para forzar una recarga fresca
+             const cacheKey = `${company_id}:pos_tables`
+             await Redis.delete(cacheKey)
+             console.log(`Caché eliminado: ${cacheKey} después de ocupar mesa ${table_id}`)
+
         }catch(err){
             console.log(err)
         }
@@ -224,6 +229,11 @@ module.exports = ({ socket, io, user_type }) => {
             if( (isValidObjectId(table_id) === true) ){
                 await TablesModel.updateOne({ _id: table_id, company: company_id }, { $set: { state: "free" } })
             }
+
+            // Eliminar caché de mesas para forzar una recarga fresca
+            const cacheKey = `${company_id}:pos_tables`
+            await Redis.delete(cacheKey)
+            console.log(`Caché eliminado: ${cacheKey} después de liberar mesa ${table_id}`)
 
         }catch(err){
             console.log(err)

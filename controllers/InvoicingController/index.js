@@ -1,5 +1,6 @@
 const Invoicing = require('./classes/Invoicing')
 
+
 module.exports = {
     invoiceDetails: async (payload) => {
         try {
@@ -58,6 +59,7 @@ module.exports = {
         const Users = require('../../database/models/Users')
         const Validation = require('../../classes/Validation')
         const HttpError = require('../../classes/HttpError')
+
         try {
             const { user_id } = (payload || {})
             const user_oid = Validation.oid(user_id, "El identificador del usuario no es válido.")
@@ -112,18 +114,26 @@ module.exports = {
         const Table = require("../../database/models/Tables")
         const Invoice = require("../../database/models/Invoices")
         const Validation = require("../../classes/Validation")
+        const dayjs = require('dayjs')
         try {
+
+
             const { company_id } = (payload || {})
             const company_oid = Validation.oid(company_id, "El identificador del negocio no es válido.")
+
+            const Tables = require("./Restaurant/classes/Tables")
+            //await Tables.syncTableState({ company_id })
+
             const activeOrder = await Invoice.find({
                 company: company_oid,
                 isArchived: false,
                 invoice_type: "order",
+                createdAt: {
+                    $gte: dayjs().startOf('day').toDate(),
+                    $lte: dayjs().endOf('day').toDate()
+                }
 
-            })
-                .sort({ createdAt: -1 })
-                .select({ _id: 1, table: 1 })
-                .lean()
+            }).sort({ createdAt: -1 }).select({ _id: 1, table: 1 }).lean()
             const tables = await Table.find({
                 company: company_oid,
                 isArchived: false
@@ -150,7 +160,7 @@ module.exports = {
                 const result = {
                     ...table,
                     order_id: orderId || null,
-                    state: orderId ? "busy" : "free",
+                    state: orderId ? "busy" : (table.state === "busy" ? "busy" : "free"),
                 };
 
                 return result;

@@ -58,4 +58,9 @@ module.exports = class Tables {
         const updateTableCategory = new UpdateTableCategory({ session })
         return await updateTableCategory.exec(payload)
     }
+    static async syncTableState(payload){
+        const SyncTableState = require('./SyncTableState')
+        const syncTableState = new SyncTableState()
+        return await syncTableState.syncTableStatesWithBulkWrite(payload)
+    }
 }

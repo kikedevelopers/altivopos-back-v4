@@ -40,22 +40,29 @@ module.exports = class FindTable {
         if ((this.#isValidObjectId(company_id) === false)) throw new this.#HttpError("El identificador del negocio es requerido.", 400, 'VALIDATION_ERROR')
 
         const Invoice = require('../../../../../database/models/Invoices');
+        const dayjs = require('dayjs')
 
         // Obtener órdenes activas
         const activeOrders = await Invoice.find({
             company: company_id,
             isArchived: false,
             invoice_type: "order",
+            createdAt: {
+                $gte: dayjs().startOf('day').toDate(),
+                $lte: dayjs().endOf('day').toDate()
+            }
         })
-            .sort({ createdAt: -1 })
-            .select({ _id: 1, table: 1 })
-            .lean();
+        .sort({ createdAt: -1 })
+        .select({ _id: 1, table: 1 })
+        .lean();
 
         // Obtener mesas
         const tables = await this.#model_table.find({ company: company_id, isArchived: false })
-            .populate({ path: "table_category", select: { _id: 0, name: 1 } })
-            .select({ updatedAt: 0, company: 0, created_by: 0, isArchived: 0, createdAt: 0 })
-            .sort({ name: 1 })
+            .populate({
+                path: 'table_category',
+                select: { _id: 0, company: 0, created_by: 0, isArchived: 0, createdAt: 0, updatedAt: 0 }
+            })
+            .select({ createdAt: 0, updatedAt: 0, company: 0, isArchived: 0, created_by: 0 })
             .lean();
 
         // Crear mapa de órdenes por mesa
@@ -71,14 +78,10 @@ module.exports = class FindTable {
             const tableId = table._id.toString();
             const orderId = tableOrderMap[tableId];
             
-            // Si hay una orden asociada, la mesa está ocupada
-            // Si no hay orden pero el estado es "busy", mantener ese estado
-            const isBusy = orderId || table.state === "busy";
-            
             return {
                 ...table,
                 order_id: orderId || null,
-                state: isBusy ? "busy" : "free",
+                state: orderId ? "busy" : (table.state === "busy" ? "busy" : "free"),
             };
         });
 
