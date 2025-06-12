@@ -172,4 +172,72 @@ module.exports = {
         }
 
     },
+    processPayment: async (payload) => {
+        const Invoice = require("../../database/models/Invoices")
+        const { 
+            order_id, 
+            company_id, 
+            amount = 0, 
+            ...data 
+        } = (payload || {});
+
+        console.log("ProcessPayment - Payload recibido:", { order_id, company_id, amount, ...data });
+
+        try {
+            // Validar que order_id existe
+            if (!order_id) {
+                console.log("ProcessPayment - Error: No se proporcionó order_id");
+                throw new Error("El ID de la factura es requerido");
+            }
+
+            const remission = await Invoice.findOne({ _id: order_id, company: company_id })
+                .select({ invoice_type: 1, isArchived: 1, credit_info: 1 })
+                .lean()
+
+            console.log("ProcessPayment - Factura encontrada:", remission);
+
+            // Mantener registro de operaciones realizadas para garantizar respuesta completa
+            const operations = {
+                payment_processed: false,
+                electronic_invoice_generated: false,
+                credit_assigned: false
+            };
+
+            // Verificar si es necesario procesar pagos
+            const can_process_payments = remission && 
+                                        (remission.invoice_type === "remission") && 
+                                        (amount > 0) && 
+                                        (remission.isArchived === false) && 
+                                        (remission.credit_info && remission.credit_info.is_credit === true);
+
+            console.log("ProcessPayment - ¿Puede procesar pagos?", can_process_payments, {
+                "remission existe": !!remission,
+                "invoice_type es remission": remission?.invoice_type === "remission",
+                "amount > 0": amount > 0,
+                "no está archivada": remission?.isArchived === false,
+                "es a crédito": remission?.credit_info?.is_credit === true
+            });
+
+            if (can_process_payments) { 
+                const Movement = require('../MovementsController/classes');
+                // Corregir: No se está pasando la variable session
+                const movement = new Movement({ enable_transaction: false });
+                console.log("ProcessPayment - Antes de registrar pago con datos:", {...data, amount, invoice_id: order_id, company_id});
+                
+                await movement.registerPaymentPosInvoice({...data, amount, invoice_id: order_id, company_id});
+                console.log("ProcessPayment - Pago registrado exitosamente");
+                
+                operations.payment_processed = true;
+                operations.credit_assigned = true;
+            } else {
+                console.log("ProcessPayment - No se cumplieron las condiciones para procesar el pago");
+            }
+            
+            console.log("ProcessPayment - Resultado final:", operations);
+            return operations.payment_processed;
+        } catch (error) {
+            console.error("ProcessPayment - Error:", error.message);
+            throw error;
+        }
+    }
 }

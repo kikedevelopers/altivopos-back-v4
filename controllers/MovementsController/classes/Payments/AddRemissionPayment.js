@@ -11,6 +11,7 @@ module.exports = class AddRemissionPayment {
     #model_invoice_payments = require('../../../../database/models/InvoicePayments')
     #model_type_payments_mode = require('../../../../database/models/TypePaymentsMode')
     #Validation = require('../../../../classes/Validation')
+    #Movements = require("../../../FinancialManagementController/classes/Movements")
 
     #REDIS_KEY_PAYMENT_ID = ""
     #REDIS_KEY_CURRENT_BALANCE = ""
@@ -74,6 +75,25 @@ module.exports = class AddRemissionPayment {
             remission.balance = new_balance
 
             await this.#redis.set(this.REDIS_KEY_ORDER_DATA, remission, 300) // 5 minutes
+
+            console.log("movement ---------------------------------------------", {
+                target: payment_channel_data?.payment_channel?._id,
+                movement_type: "sale_payment",
+                amount,
+                user,
+                company_id: company_oid,
+                source: invoice_oid,
+            })
+
+            // Registrar movimiento
+            await new this.#Movements({ session: this.session }).newMovement({
+                target: payment_channel_data?.payment_channel?._id,
+                movement_type: "sale_payment",
+                amount,
+                user,
+                company_id: company_oid,
+                source: invoice_oid,
+            })
             return remission
         } catch (error) {        
             const payment_id = await this.#redis.get(this.#REDIS_KEY_PAYMENT_ID)

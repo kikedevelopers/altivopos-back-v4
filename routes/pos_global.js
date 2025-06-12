@@ -79,4 +79,19 @@ router.get('/PosTables', redisCache('pos_tables', ({ company_id }) => `${company
     }
 })
 
+router.post('/ProcessPayment', async (req, res) => {
+    try {
+        const { user, company_id } = routeLocals(req)
+        const body = req.body
+        const resp = await InvoicingController.processPayment({ ...body, user, company_id })
+
+        res.status(201).json(SuccessResponse({
+            message: `Proceso de pago completado exitosamente.`,
+            payload: resp
+        }))
+    } catch (error) {
+        throw error
+    }
+})
+
 module.exports = router
