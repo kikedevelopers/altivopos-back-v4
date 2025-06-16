@@ -43,8 +43,14 @@ module.exports = class AddRemissionPayment {
             if( mean_of_payment.value !== "cash" ){
                 if( (total_payments > total) ) throw new Error("El monto total de los pagos no puede superar el total de la remisión")
             }
-
-            const new_balance = Math.max(0, balance-amount)
+            
+            // Recalcular el balance correctamente como total - totalPayments
+            const new_balance = Math.max(0, total - total_payments)
+            
+            // Verificar si hay una discrepancia significativa entre el balance calculado y el almacenado
+            if (Math.abs(new_balance - (balance-amount)) > 0.01) {
+                console.log(`Corrigiendo discrepancia en el balance: Balance actual ${balance}, Nuevo balance recalculado ${new_balance}, Diferencia ${balance-amount-new_balance}`)
+            }
 
             const registered_by = {
                 _id: user._id,

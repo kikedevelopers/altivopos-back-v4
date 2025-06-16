@@ -38,8 +38,19 @@ module.exports = class RegisterPayment extends MongoSession {
                 amount = Math.min(amount, balance)
             }
 
-            const new_balance = (balance-amount)
-
+            // Recalcular el saldo correctamente como total - totalPayments
+            const totalPaymentsAfter = invoice.invoice_payments.reduce(
+                (acc, payment) => acc + (payment?.amount || 0), 
+                0
+            ) + amount
+            
+            const new_balance = Math.max(0, invoice.total - totalPaymentsAfter)
+            
+            // Verificar si hay una discrepancia significativa entre el balance calculado y el almacenado
+            if (Math.abs(new_balance - (balance-amount)) > 0.01) {
+                console.log(`Corrigiendo discrepancia en el balance: Balance actual ${balance}, Nuevo balance recalculado ${new_balance}, Diferencia ${balance-amount-new_balance}`)
+            }
+            
             if( (new_balance < 0) ) throw new this.#HttpError("El monto a pagar es mayor al saldo de la factura.", 400, "NEGATIVE_BALANCE")
 
             const registered_by = this.#registerBy(user)

@@ -81,7 +81,6 @@ module.exports = class ValidationEmployees {
     }
 
     validateSchema(payload) {
-        console.log("🚀 ~ file: ValidationEmployees.js:85 ~ payload:", payload)
         try {
             const result = this.schema().safeParse(payload)
             if (!result.success) {

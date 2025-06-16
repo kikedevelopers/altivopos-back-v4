@@ -1,6 +1,7 @@
 const emit = require("../emit");
 const TablesModel = require('../../database/models/Tables');
 const InvoiceModel = require('../../database/models/Invoices');
+const Redis = require('../../classes/Redis');
 
 module.exports = ({ socket, io, user_type }) => {
     const socket_context = (socket?.locals || {})
@@ -278,70 +279,120 @@ module.exports = ({ socket, io, user_type }) => {
                 event_name: 'pos:send_remissions',
                 payload: remissions,
             })
-        }catch(err){
+        } catch (err) {
+            console.error('Error en pos:get_remissions:', err);
             throw err
         }
     })
 
+// Streams Events
+const debounce = require('../debounce');
+const { getDebouncedStreamHandler } = require('../streamDebounce');
 
-    // Streams Events
+// Crear mapas para almacenar las funciones debounced por compañía
+const debouncedTableEmits = new Map();
+const debouncedInvoiceEmits = new Map();
+
+// Función para obtener o crear una función debounced para las mesas de una compañía
+const getDebouncedTableEmit = (company) => {
+    if (!debouncedTableEmits.has(company)) {
+        debouncedTableEmits.set(company, debounce(async (company) => {
+            try {
+                const Tables = require("../../controllers/InvoicingController/Restaurant/classes/Tables");
+                const tables = await Tables.getPos({ company_id: company });
+
+                emit({
+                    io,
+                    room_name: `${company}`,
+                    user_type,
+                    event_name: 'pos_tables',
+                    payload: tables,
+                });
+                console.log(`Debounced emit pos_tables para compañía ${company}`);
+            } catch (error) {
+                console.error('Error al obtener mesas para debounce:', error);
+            }
+        }, 500)); // 500ms de debounce
+    }
+    return debouncedTableEmits.get(company);
+};
+
+// Función para obtener o crear una función debounced para facturas de una compañía
+const getDebouncedInvoiceEmit = (company) => {
+    if (!debouncedInvoiceEmits.has(company)) {
+        debouncedInvoiceEmits.set(company, debounce((company) => {
+            emit({
+                io,
+                room_name: `${company}`,
+                user_type,
+                event_name: 'pos:update_invoice_data',
+                payload: {
+                    code: "INVOICE_DATA_UPDATED",
+                    message: "Actualizar listas."
+                },
+            });
+            console.log(`Debounced emit pos:update_invoice_data para compañía ${company}`);
+        }, 500)); // 500ms de debounce
+    }
+    return debouncedInvoiceEmits.get(company);
+};
+
     table_stream.on('change', async (change) => {
-        try {
-            const isValidObjectId = require('mongoose').isValidObjectId
-            const { fullDocument, operationType } = (change || {})
-            if( ["insert", "update"].includes(operationType) ){
-                const { company } = (fullDocument || {})
-                if( isValidObjectId(company) ){
-                    const Tables = require("../../controllers/InvoicingController/Restaurant/classes/Tables");
-                    const tables = await Tables.getPos({ company_id: company })
-                    emit({
-                        io,
-                        room_name: `${company}`,
-                        user_type,
-                        event_name: 'pos_tables',
-                        payload: tables,
-                    })
-                }
+    try {
+        const { operationType, fullDocument } = (change || {})
+        if (["insert", "update", "delete"].includes(operationType)) {
+            const { company } = (fullDocument || {})
+            if (company) {
+                // Usar la función debounced para las mesas de esta compañía
+                const debouncedEmit = getDebouncedTableEmit(company);
+                debouncedEmit(company);
             }
-        } catch (error) {
-            throw error
         }
-    })
-    
-    invoice_stream.on('change', async (change) => {
-        const dayjs = require("dayjs");
+    } catch (error) {
+        console.error('Error en table_stream change handler:', error);
+    }
+})
 
-        try {
-            const isValidObjectId = require('mongoose').isValidObjectId
-            const { fullDocument, operationType } = (change || {})
-            if( ["insert", "update"].includes(operationType) ){
-                const { company, invoice_type, createdAt } = (fullDocument || {})
+// Mapa para agrupar eventos de cambio por compañía
+const invoiceStreamEvents = new Map();
 
-                const resend_invoice_data = [
-                    ((invoice_type === "order") || (invoice_type === "remission")),
-                    isValidObjectId(company),
-                    (dayjs(createdAt).format("DD-MM-YYYY") === dayjs().format("DD-MM-YYYY"))
-                ].every((condition) => (condition === true))
+invoice_stream.on('change', async (change) => {
+    const dayjs = require("dayjs");
 
-                if( (resend_invoice_data === true) ){
+    try {
+        const isValidObjectId = require('mongoose').isValidObjectId
+        const { fullDocument, operationType } = (change || {})
+        if( ["insert", "update"].includes(operationType) ){
+            const { company, invoice_type, createdAt } = (fullDocument || {})
 
-                    emit({
-                        io,
-                        room_name: `${company}`,
-                        user_type,
-                        event_name: 'pos:update_invoice_data',
-                        payload: {
-                            code: "INVOICE_DATA_UPDATED",
-                            message: "Actualizar listas."
-                        },
-                    })
+            const resend_invoice_data = [
+                ((invoice_type === "order") || (invoice_type === "remission")),
+                isValidObjectId(company),
+                (dayjs(createdAt).format("DD-MM-YYYY") === dayjs().format("DD-MM-YYYY"))
+            ].every((condition) => (condition === true))
 
+            if( (resend_invoice_data === true) ){
+                // Usar un debounce adicional a nivel de stream para evitar múltiples emisiones
+                // cuando se producen varios eventos de cambio en un corto período de tiempo
+                if (!invoiceStreamEvents.has(company)) {
+                    console.log(`Configurando debounce de stream para compañía ${company}`);
+                    
+                    invoiceStreamEvents.set(company, debounce(() => {
+                        console.log(`Ejecutando debounced stream para compañía ${company}`);
+                        // Usar la función debounced para facturas de esta compañía
+                        const debouncedEmit = getDebouncedInvoiceEmit(company);
+                        debouncedEmit(company);
+                    }, 1000)); // 1000ms de debounce para el stream (más largo que el debounce de emisión)
                 }
-
+                
+                // Llamar a la función debounced del stream
+                const debouncedStreamHandler = invoiceStreamEvents.get(company);
+                debouncedStreamHandler();
             }
-        } catch (error) {
-            throw error
         }
-    })
+    } catch (error) {
+        console.error('Error en invoice_stream change handler:', error);
+    }
+})
 
-}
+}; // Cierre del módulo exportado

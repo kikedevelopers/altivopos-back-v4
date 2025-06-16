@@ -63,6 +63,26 @@ console.log(invoice?.customer?._id)
                     identification_number: 222222222222
                 }
             }
+            
+            // Recalcular el balance correctamente como total - totalPayments
+            const totalPayments = (invoice.invoice_payments || []).reduce(
+                (sum, payment) => payment.isArchived ? sum : sum + (payment.amount || 0), 0
+            )
+            const calculatedBalance = Math.max(0, invoice.total - totalPayments)
+            
+            // Verificar si hay una discrepancia entre el balance calculado y el almacenado
+            if (Math.abs(calculatedBalance - invoice.balance) > 0.01) {
+                console.log(`Corrigiendo discrepancia en el balance para factura ${invoice_id}: Balance almacenado ${invoice.balance}, Balance recalculado ${calculatedBalance}`)
+                
+                // Actualizar el balance en la base de datos
+                await InvoiceModel.updateOne(
+                    { _id: invoice_id },
+                    { $set: { balance: calculatedBalance } }
+                )
+                
+                // Actualizar el balance en el objeto de respuesta
+                invoice.balance = calculatedBalance
+            }
 
             await redis.set(REDIS_KEY_INVOICE_DATA, invoice, 300) // 5 minutos
 

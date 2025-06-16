@@ -13,21 +13,15 @@ module.exports = class SaveOrder {
 
     async exec(payload){
         try {
-
-            console.time("Create consecutive")
             const consecutive = await this.#assignConsecutive(payload.company_id)
-            payload.order_number = consecutive; // asignar numero consecutivo.
-            console.timeEnd("Create consecutive")
+            payload.order_number = consecutive; // asignar numero consecutivo.)
 
             const data = await this.#OrderValidate.exec(payload) // validar pedido.
             let { invoice_lines, ...invoice_data } = (data || {})
 
-            console.time("Create invoice")
             let new_order = await this.#saveInvoiceData(invoice_data) // Registrar información de la factura.
-            console.timeEnd("Create invoice")
 
             if( new_order ){
-                console.time("Create invoice lines")
                 const lines_collection = await this.#saveInvoiceLines(invoice_lines, new_order._id, new_order.company) // Registrar productos de la factura.
                 new_order.invoice_lines = lines_collection
                 await new_order.save()
@@ -38,7 +32,6 @@ module.exports = class SaveOrder {
                         select: "item_id name cost total subtotal profit margin invoiced_quantity observation item_totals pos_config recipe"
                     })
 
-                console.timeEnd("Create invoice lines")
             }
 
             return new_order
@@ -61,14 +54,8 @@ module.exports = class SaveOrder {
             if( this.#isValidObjectId(company_id) === false ) throw new this.#HttpError("El identificador del negocio es requerido.", 400, 'VALIDATION_ERROR')
             if( this.#isValidObjectId(order_id) === false ) throw new this.#HttpError("El identificador del pedido es requerido.", 400, 'VALIDATION_ERROR')
     
-            // Depurar los datos de recipe antes de guardarlos
-            //console.log('Datos de invoice_lines antes de procesar:', JSON.stringify(invoice_lines, null, 2))
-            
             invoice_lines = invoice_lines.map((line) => {
-                // Asegurarse de que recipe sea un array
                 if (!line.recipe) line.recipe = [];
-                
-                console.log('Recipe para línea ' + line.name + ':', JSON.stringify(line.recipe, null, 2))
                 
                 return {
                     ...line,

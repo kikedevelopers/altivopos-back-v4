@@ -1,5 +1,12 @@
 const emit = require("../emit");
 const InvoiceModel = require('../../database/models/Invoices');
+const debounce = require('../debounce');
+
+// Mapa para almacenar funciones debounced por compañía
+const debouncedRetailEmits = new Map();
+
+// Mapa para agrupar eventos de cambio por compañía
+const retailStreamEvents = new Map();
 
 module.exports = ({ socket, io, user_type }) => {
     const socket_context = (socket?.locals || {})
@@ -68,6 +75,24 @@ module.exports = ({ socket, io, user_type }) => {
         }
     })
 
+    // Función para obtener o crear una función debounced para una compañía específica
+    const getOrCreateDebouncedEmit = (companyId) => {
+        if (!debouncedRetailEmits.has(companyId)) {
+            // Crear una nueva función debounced para esta compañía
+            const debouncedFn = debounce((companyRoomName) => {
+                console.log(`Debounced emit re_request_data para compañía ${companyId}`);
+                io.to(companyRoomName).emit("re_request_data", {
+                    code: "UPDATE_ORDER_LIST",
+                    message: "Actualizar listas de pedidos."
+                });
+            }, 500); // 500ms de debounce
+            
+            debouncedRetailEmits.set(companyId, debouncedFn);
+        }
+        
+        return debouncedRetailEmits.get(companyId);
+    };
+
     // Streams Events
     invoice_stream.on('change', async (change) => {
         const dayjs = require("dayjs");
@@ -84,15 +109,30 @@ module.exports = ({ socket, io, user_type }) => {
                 ].every((condition) => (condition === true))
 
                 if( (resend_invoice_data === true) ){
-                    io.to(COMPANY_ROOM_NAME).emit("re_request_data", {
-                        code: "UPDATE_ORDER_LIST",
-                        message: "Actualizar listas de pedidos."
-                    });
+                    // Usar un debounce adicional a nivel de stream para evitar múltiples emisiones
+                    // cuando se producen varios eventos de cambio en un corto período de tiempo
+                    const companyId = company.toString();
+                    const companyRoomName = `${companyId}`;
+                    
+                    if (!retailStreamEvents.has(companyId)) {
+                        console.log(`Configurando debounce de stream retail para compañía ${companyId}`);
+                        
+                        retailStreamEvents.set(companyId, debounce(() => {
+                            console.log(`Ejecutando debounced stream retail para compañía ${companyId}`);
+                            // Usar la función debounced para esta compañía
+                            const debouncedEmit = getOrCreateDebouncedEmit(companyId);
+                            debouncedEmit(companyRoomName);
+                        }, 1000)); // 1000ms de debounce para el stream (más largo que el debounce de emisión)
+                    }
+                    
+                    // Llamar a la función debounced del stream
+                    const debouncedStreamHandler = retailStreamEvents.get(companyId);
+                    debouncedStreamHandler();
                 }
-
             }
         } catch (error) {
-            throw error
+            console.error("Error en el stream de invoices (retail):", error);
+            // No lanzar el error para evitar que el stream se detenga
         }
     })
 

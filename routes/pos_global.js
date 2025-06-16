@@ -85,6 +85,19 @@ router.post('/ProcessPayment', async (req, res) => {
         const body = req.body
         const resp = await InvoicingController.processPayment({ ...body, user, company_id })
 
+        // Si el pago se procesó correctamente, invalidar cachés relacionados
+        if (resp === true) {
+            // Invalidar caché de facturas - usar el mismo formato que en Invoicing.js
+            const invoiceCacheKey = `invoice_data_${company_id}:${body.order_id}`
+            await Redis.delete(invoiceCacheKey)
+            console.log(`Caché eliminado: ${invoiceCacheKey} después de procesar pago`)
+
+            // Invalidar caché de reportes de crédito
+            const creditReportCacheKey = `${company_id}:credit_report`
+            await Redis.delete(creditReportCacheKey)
+            console.log(`Caché eliminado: ${creditReportCacheKey} después de procesar pago`)
+        }
+
         res.status(201).json(SuccessResponse({
             message: `Proceso de pago completado exitosamente.`,
             payload: resp
