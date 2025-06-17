@@ -59,7 +59,6 @@ router.post('/Restaurant/CloseOrder/:order_id', async (req, res) => {
         // Limpiar caché de mesas para forzar una recarga fresca
         const cacheKey = `${company_id}:pos_tables`
         await Redis.delete(cacheKey)
-        console.log(`Caché eliminado: ${cacheKey} después de cerrar orden`)
 
         res.status(201).json(SuccessResponse({
             message: "",

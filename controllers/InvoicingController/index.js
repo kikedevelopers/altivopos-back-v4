@@ -122,7 +122,7 @@ module.exports = {
             const company_oid = Validation.oid(company_id, "El identificador del negocio no es válido.")
 
             const Tables = require("./Restaurant/classes/Tables")
-            //await Tables.syncTableState({ company_id })
+            await Tables.syncTableState({ company_id })
 
             const activeOrder = await Invoice.find({
                 company: company_oid,

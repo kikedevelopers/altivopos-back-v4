@@ -65,7 +65,7 @@ router.get('/PosCustomers', redisCache('pos_customers', ({ company_id }) => `${c
 })
 
 router.get('/PosTables', redisCache('pos_tables', ({ company_id }) => `${company_id}:pos_tables`),  async (req, res) => {
-    try {
+    try { 
         const { company_id, redis_cache_key } = routeLocals(req)
         const resp = await InvoicingController.posTables({ company_id })
 
