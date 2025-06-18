@@ -44,4 +44,19 @@ router.get('/GetPackaging', async (req, res) => {
     }
 })
 
+router.post('/ChangePackagingStatus/{:packaging_id}', async (req, res) => {
+    try {
+        const { packaging_id } = req.params
+        const { company_id } = routeLocals(req)
+
+        const resp = await PackagingController.ChangePackaging({ company_id, packaging_id })
+        res.status(200).json(SuccessResponse({
+            message: (resp?.isArchived === true) ? 'Embalaje archivado exitosamente' : 'Embalaje recuperado exitosamente',
+            payload: resp
+        }))
+    } catch (error) {
+        throw error
+    }
+})
+
 module.exports = router

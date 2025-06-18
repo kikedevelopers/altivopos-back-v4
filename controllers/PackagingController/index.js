@@ -1,5 +1,7 @@
 const Packaging = require("./classes/Packaging")
 const GetPackaging = require("./classes/GetPackaging")
+const ChangePackaging = require("./classes/ChangePackaging")
+
 
 module.exports = {
     SavePackaging: async (payload) => {
@@ -17,5 +19,13 @@ module.exports = {
         } catch (error) {
             throw error
         }
-    }
+    },
+    ChangePackaging: async (payload) => { //Archive/Recover
+        try {
+            const changePackaging = new ChangePackaging()
+            return await changePackaging.exec(payload)
+        } catch (error) {
+            throw error
+        }
+    },
 }

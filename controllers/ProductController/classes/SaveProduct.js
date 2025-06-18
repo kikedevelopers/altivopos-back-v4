@@ -137,7 +137,7 @@ module.exports = class SaveProduct {
             const { 
                 name, description, stock, min_stock, skucode, barcode, 
                 cost, prices, consecutive, recipes, isCompound, files, 
-                company_id, category 
+                company_id, category, packaging 
             } = (payload || {});
             
             // Validar nombre único de producto por compañía
@@ -158,7 +158,7 @@ module.exports = class SaveProduct {
             const productData = {
                 name, consecutive, description, stock, min_stock, 
                 skucode, barcode, cost, prices, recipes, 
-                category, isCompound, company: company_id
+                category, isCompound, company: company_id, packaging
             };
             
             const result = useTransaction 

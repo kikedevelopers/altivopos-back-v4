@@ -83,6 +83,10 @@ const schema = new mongoose.Schema({
         thumbnail: { type: String },
         order: { type: Number }
     }],
+    packaging: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'Packaging',
+    },
 }, { timestamps: true, collection: "products", versionKey: false, autoIndex: true });
 
 schema.index({ company: 1, createdAt: -1 });

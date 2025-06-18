@@ -8,6 +8,7 @@ module.exports = class BulkProducts {
         this.valid_fields = {
             "nombre": "name",
             "descripcion": "description",
+            "empaque": "packaging",
             "stock": "stock",
             "stock_minimo": "min_stock",
             "codigo_sku": "skucode",
@@ -25,7 +26,7 @@ module.exports = class BulkProducts {
         const ValidateProduct = require('./ValidateProduct')
         const validateProduct = new ValidateProduct()
         const schema = validateProduct.schema({
-            pick: { name: true, description: true, stock: true, min_stock: true, skucode: true, barcode: true, cost: true, prices: true }
+            pick: { name: true, description: true, packaging: true, stock: true, min_stock: true, skucode: true, barcode: true, cost: true, prices: true }
         })
         const array_schema = z.array(schema).min(1, { message: "Añade al menos un item a la lista para continuar." })
         const { success, data, error } = array_schema.safeParse(collection)
