@@ -1,16 +1,16 @@
 module.exports = class ValidateProduct {
-    constructor(){
+    constructor() {
         this.isValidObjectId = require('mongoose').isValidObjectId
         this.lodash = require('lodash')
         this.HttpError = require('../../../classes/HttpError')
     }
 
-    round(value){
+    round(value) {
         return this.lodash.round(value, 2)
     }
 
-    schema(props){
-        const { pick=null, omit=null } = (props || {})
+    schema(props) {
+        const { pick = null, omit = null } = (props || {})
         const { z } = require('zod')
         let schema = z.object({
             name: z.string({ required_error: "El nombre del producto es requerido." }).trim().min(2, { message: "El nombre del producto es requerido." }),
@@ -20,7 +20,7 @@ module.exports = class ValidateProduct {
                 .default(0)
                 .optional(),
             min_stock: z
-                .number({  message: "El stock mínimo no tiene un formato valido." })
+                .number({ message: "El stock mínimo no tiene un formato valido." })
                 .default(0)
                 .optional(),
             skucode: z.string({ message: "El código SKU no tiene un formato valido." }).trim().optional(),
@@ -47,14 +47,14 @@ module.exports = class ValidateProduct {
                 }))
                 .min(1, { message: "Debe ingresar al menos un precio de venta." })
                 .default([]),
-                // .string()
-                // .transform((val) => {
-                //     const fixedJSON = val.replace(/([{,]\s*)(\w+)(\s*:)/g, '$1"$2"$3');
-                //     return JSON.parse( fixedJSON.trim() )
-                // })
-                // .refine(Array.isArray, { message: "El valor prices no tiene un formato adecuado." })
-                // .refine(val => (val.length > 0), { message: "Debe ingresar al menos un precio de venta." })
-                // .default("[]"),
+            // .string()
+            // .transform((val) => {
+            //     const fixedJSON = val.replace(/([{,]\s*)(\w+)(\s*:)/g, '$1"$2"$3');
+            //     return JSON.parse( fixedJSON.trim() )
+            // })
+            // .refine(Array.isArray, { message: "El valor prices no tiene un formato adecuado." })
+            // .refine(val => (val.length > 0), { message: "Debe ingresar al menos un precio de venta." })
+            // .default("[]"),
             recipes: z
                 .array(z.object({
                     units: z
@@ -63,6 +63,19 @@ module.exports = class ValidateProduct {
                     item_id: z
                         .any()
                         .refine((val) => this.isValidObjectId(val), { message: "El identificador del producto en la receta no es valido." })
+                }))
+                .default([])
+                .optional(),
+            variant_recipes: z
+                .array(z.object({
+                    name: z.string({ message: "El nombre de la variante es requerido." })
+                        .trim()
+                        .min(2, { message: "El nombre de la variante debe tener al menos 2 caracteres." }),
+                    items: z.array(z.any().refine((val) => this.isValidObjectId(val), { 
+                        message: "Uno o más IDs de productos en la variante no son válidos." 
+                    }))
+                        .default([])
+                        .optional()
                 }))
                 .default([])
                 .optional(),
@@ -81,11 +94,11 @@ module.exports = class ValidateProduct {
             company_id: z.any().refine((val) => this.isValidObjectId(val))
         })
 
-        if( Boolean(pick) === true ){ // Selecciona los campos que quiero validar
+        if (Boolean(pick) === true) { // Selecciona los campos que quiero validar
             schema = schema.pick(pick)
         }
 
-        if( Boolean(omit) === true ){ // Omite los campos que no quiero validar
+        if (Boolean(omit) === true) { // Omite los campos que no quiero validar
             schema = schema.omit(omit)
         }
 
@@ -95,26 +108,26 @@ module.exports = class ValidateProduct {
                     if (price.sale_price < cost) {
                         ctx.addIssue({
                             code: z.ZodIssueCode.custom,
-                            message: `El precio de venta no puede ser inferior al precio de costo en el Precio-${(index+1)}.`,
+                            message: `El precio de venta no puede ser inferior al precio de costo en el Precio-${(index + 1)}.`,
                             path: ['prices', index, 'sale_price'],
                         });
                     }
                     price.sale_price = this.round(price.sale_price)
                     price.profit = this.round((price.sale_price - cost));
-                    price.percentage = cost ? this.round(((price.profit/price.sale_price)*100)) : 0;
+                    price.percentage = cost ? this.round(((price.profit / price.sale_price) * 100)) : 0;
                 });
 
-                if( typeof isCompound !== 'boolean' ){
+                if (typeof isCompound !== 'boolean') {
                     ctx.addIssue({
                         code: z.ZodIssueCode.custom,
                         message: `No fue posible identificar el tipo del producto, selecciona si es compuesto o simple.`,
                         path: ['isCompound'],
                     });
                 }
-            
-                if( isCompound === true ){
-                    const valid_recipes = (recipes??[]).filter((recipe) => (Boolean(recipe?.item_id) === true) && (Boolean(recipe?.units) === true))
-                    if( ((valid_recipes?.length??0) <= 0) ){
+
+                if (isCompound === true) {
+                    const valid_recipes = (recipes ?? []).filter((recipe) => (Boolean(recipe?.item_id) === true) && (Boolean(recipe?.units) === true))
+                    if (((valid_recipes?.length ?? 0) <= 0)) {
                         ctx.addIssue({
                             code: z.ZodIssueCode.custom,
                             message: `No se encontró una receta valida para continuar el proceso.`,
@@ -123,17 +136,17 @@ module.exports = class ValidateProduct {
                     }
 
                     recipes.forEach((recipe, index) => {
-                        if ( this.isValidObjectId(recipe.item_id) === false ) {
+                        if (this.isValidObjectId(recipe.item_id) === false) {
                             ctx.addIssue({
                                 code: z.ZodIssueCode.custom,
-                                message: `El identificador del item no es valido en la posición ${(index+1)} de la lista de receta.`,
+                                message: `El identificador del item no es valido en la posición ${(index + 1)} de la lista de receta.`,
                                 path: ['recipes', index, 'item_id'],
                             });
                         }
-                        if ( typeof recipe.units !== 'number' || (recipe.units <= 0) ) {
+                        if (typeof recipe.units !== 'number' || (recipe.units <= 0)) {
                             ctx.addIssue({
                                 code: z.ZodIssueCode.custom,
-                                message: `Las unidades deben ser un valor numérico mayor a 0 en la posición ${(index+1)} de la lista de receta.`,
+                                message: `Las unidades deben ser un valor numérico mayor a 0 en la posición ${(index + 1)} de la lista de receta.`,
                                 path: ['recipes', index, 'item_id'],
                             });
                         }
@@ -143,21 +156,30 @@ module.exports = class ValidateProduct {
 
             })
             .transform((data) => {
-                if( data.isCompound === false ){
+                if (data.isCompound === false) {
                     data.recipes = []
                 }
-                if( data.isCompound === true ){
+                if (data.isCompound === true) {
                     data.recipes = data.recipes?.filter((recipe) => (Boolean(recipe?.item_id) === true) && (Boolean(recipe?.units) === true))
+                }
+
+                if (Array.isArray(data.variant_recipes)) {
+                    data.variant_recipes = data.variant_recipes
+                        .filter(variant => variant.name && typeof variant.name === 'string' && variant.name.trim().length >= 2)
+                        .map(variant => ({
+                            ...variant,
+                            name: variant.name.trim()
+                        }));
                 }
                 return data
             })
     }
 
-    validateSchema(payload, config){
+    validateSchema(payload, config) {
         try {
             const result = this.schema(config).safeParse(payload)
             const { success, error, data } = result
-            if( success === false ) throw new this.HttpError( error.issues.map(err => err.message).join(', ') , 400, 'VALIDATION_ERROR')
+            if (success === false) throw new this.HttpError(error.issues.map(err => err.message).join(', '), 400, 'VALIDATION_ERROR')
             return data
         } catch (error) {
             throw error

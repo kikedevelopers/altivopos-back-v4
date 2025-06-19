@@ -40,6 +40,15 @@ module.exports = class FindProducts {
                 path: 'recipes.item_id',
                 select: { name: 1, stock: 1 }
             })
+            .populate({
+                path: 'variant_recipes',
+                select: { name: 1, _id: 1, items: 1 },
+                match: { isArchived: false },
+                populate: {
+                    path: 'items',
+                    select: { name: 1, _id: 1, skucode: 1 }
+                }
+            })
             .lean()
 
         if( (product?.isCompound === true) && ((product?.recipes??[]).length > 0) ) {
@@ -78,6 +87,15 @@ module.exports = class FindProducts {
                 path: 'packaging',
                 select: { name: 1, value: 1, _id: 1 },
                 match: { isArchived: false }
+            })
+            .populate({
+                path: 'variant_recipes',
+                select: { name: 1, _id: 1, items: 1 },
+                match: { isArchived: false },
+                populate: {
+                    path: 'items',
+                    select: { name: 1, _id: 1, skucode: 1 }
+                }
             })
             .lean()
 

@@ -1,3 +1,5 @@
+const SaveVariantRecipe = require('./SaveVariantRecipe');
+
 module.exports = class SaveProduct {
     // Dependencias privadas usando campos privados de clase (ES2022)
     #model_product = require('../../../database/models/Product');
@@ -6,12 +8,12 @@ module.exports = class SaveProduct {
     #HttpError = require('../../../classes/HttpError');
     #Files = require('../../../classes/Files');
     #getEnv = require('../../../utils/getEnv');
-    
+
     // Constantes para validaciones
     #MAX_IMAGE_SIZE = 1024 * 1024; // 1MB por imagen
     #MAX_IMAGES = 5; // Máximo 5 imágenes por producto
-    
-    constructor() {}
+
+    constructor() { }
 
     /**
      * Valida si un nombre de producto ya existe para una compañía
@@ -21,12 +23,12 @@ module.exports = class SaveProduct {
      */
     async #validateProductName(name, company_id) {
         if (!name || !company_id) return false;
-        
-        const existingProduct = await this.#model_product.findOne({ 
-            name, 
-            company: company_id 
+
+        const existingProduct = await this.#model_product.findOne({
+            name,
+            company: company_id
         }, { _id: 1 }).lean();
-        
+
         return !!existingProduct;
     }
 
@@ -37,29 +39,29 @@ module.exports = class SaveProduct {
      */
     #validateImages(files) {
         if (!Array.isArray(files) || files.length === 0) return;
-        
+
         // Verificar cantidad máxima de imágenes
         if (files.length > this.#MAX_IMAGES) {
             throw new this.#HttpError(`No se pueden subir más de ${this.#MAX_IMAGES} imágenes por producto.`, 400, 'MAX_IMAGES_EXCEEDED');
         }
-        
+
         // Verificar tamaño de cada imagen
         const oversizedFiles = files.filter(file => {
             // Si el archivo tiene buffer, usamos su longitud, sino verificamos size
             const fileSize = file.buffer ? file.buffer.length : (file.size || 0);
             return fileSize > this.#MAX_IMAGE_SIZE;
         });
-        
+
         if (oversizedFiles.length > 0) {
             throw new this.#HttpError('Cada imagen no debe superar 1MB de tamaño.', 400, 'MAX_FILE_SIZE_EXCEEDED');
         }
-        
+
         // Verificar tamaño total
         const totalSize = files.reduce((sum, file) => {
             const fileSize = file.buffer ? file.buffer.length : (file.size || 0);
             return sum + fileSize;
         }, 0);
-        
+
         if (totalSize > this.#MAX_IMAGES * this.#MAX_IMAGE_SIZE) {
             throw new this.#HttpError('El tamaño total de las imágenes no debe superar 5MB.', 400, 'MAX_TOTAL_SIZE_EXCEEDED');
         }
@@ -72,18 +74,18 @@ module.exports = class SaveProduct {
      */
     async #processImages({ files, company_id, product_id }) {
         if (!Array.isArray(files) || files.length === 0) return { success: true, data: [] };
-        
+
         // Validar imágenes
         this.#validateImages(files);
-        
+
         // Preparamos las imágenes para procesamiento en batch
         const fileModelsPromises = files.map(async (file, index) => {
             const fileModel = await this.#Files.createFileModel(file);
-            
+
             // Generar nombre único con índice para preservar orden
             return {
                 ...fileModel,
-                filename: `${(index+1)}_${fileModel.filename}`,
+                filename: `${(index + 1)}_${fileModel.filename}`,
                 metadata: {
                     file_real_name: file.filename,
                     company: company_id,
@@ -93,14 +95,14 @@ module.exports = class SaveProduct {
                 }
             };
         });
-        
+
         // Procesamos todas las imágenes en paralelo
         const fileModels = await Promise.all(fileModelsPromises);
-        
+
         // Creamos una instancia de Files y guardamos en batch
         const bucketFs = new this.#Files();
         const results = await bucketFs.saveMany(fileModels);
-        
+
         // Verificamos resultados
         const successfulUploads = results.filter(r => r.status === 'fulfilled').map(r => ({
             _id: r.value._id,
@@ -109,13 +111,13 @@ module.exports = class SaveProduct {
             thumbnail: `/${r.value._id}/thumbnail`, // URL para thumbnail
             metadata: r.value.metadata || {}
         }));
-        
+
         const failedUploads = results.filter(r => r.status === 'rejected');
-        
+
         if (failedUploads.length > 0 && successfulUploads.length === 0) {
             throw new this.#HttpError('Error al subir las imágenes.', 500, 'IMAGE_UPLOAD_ERROR');
         }
-        
+
         return {
             success: failedUploads.length === 0,
             data: successfulUploads,
@@ -131,61 +133,99 @@ module.exports = class SaveProduct {
     async exec(payload = {}) {
         let fileIds = [];
         let session = null;
-        
+
         try {
             // Extraer datos del payload
-            const { 
-                name, description, stock, min_stock, skucode, barcode, 
-                cost, prices, consecutive, recipes, isCompound, files, 
-                company_id, category, packaging 
+            const {
+                name, description, stock, min_stock, skucode, barcode,
+                cost, prices, consecutive, recipes, isCompound, files,
+                company_id, category, packaging, variant_recipes = []
             } = (payload || {});
-            
+
             // Validar nombre único de producto por compañía
             const productExists = await this.#validateProductName(name, company_id);
             if (productExists) {
                 throw new this.#HttpError(`Ya existe un producto con el nombre "${name}" en esta compañía.`, 400, 'DUPLICATE_PRODUCT_NAME');
             }
-            
-            // Iniciar transacción solo si hay archivos o es necesario
-            const useTransaction = Array.isArray(files) && files.length > 0;
-            
+
+            // Iniciar transacción si hay archivos o variantes de recetas
+            const useTransaction = (Array.isArray(files) && files.length > 0) || 
+                                 (Array.isArray(variant_recipes) && variant_recipes.length > 0);
+
             if (useTransaction) {
                 session = await this.#mongoose.startSession();
                 session.startTransaction();
             }
-            
+
             // Crear producto (usando operación atómica)
             const productData = {
-                name, consecutive, description, stock, min_stock, 
-                skucode, barcode, cost, prices, recipes, 
+                name, consecutive, description, stock, min_stock,
+                skucode, barcode, cost, prices, recipes,
                 category, isCompound, company: company_id, packaging
             };
-            
-            const result = useTransaction 
+
+            const result = useTransaction
                 ? await this.#model_product.create([productData], { session })
                 : await this.#model_product.create(productData);
-            
+
             // Extraer producto creado
             const product = useTransaction ? (result || [])[0] : result;
-            
+
             if (!this.#isValidObjectId(product?._id)) {
                 throw new this.#HttpError('Error al registrar el producto.', 500, 'PRODUCT_CREATION_ERROR');
             }
-            
+
+            // Procesar variantes de recetas si existen
+            if (Array.isArray(variant_recipes) && variant_recipes.length > 0) {
+                try {
+                    // Preparar las variantes con la referencia al producto
+                    const variantsToSave = variant_recipes.map(variant => ({
+                        name: variant.name,
+                        company: company_id,
+                        // Agregar el producto actual como producto principal
+                        product: product._id,
+                        // Si se proporcionan items, usarlos y agregar el producto actual
+                        // Si no, usar solo el producto actual
+                        items: Array.isArray(variant.items) && variant.items.length > 0 
+                            ? [...variant.items, product._id] 
+                            : [product._id]
+                    }));
+
+                    // Guardar las variantes usando la clase SaveVariantRecipe
+                    const saveVariantRecipe = new SaveVariantRecipe();
+                    const savedVariants = await saveVariantRecipe.saveMany(variantsToSave, { session });
+
+                    // Extraer IDs de las variantes guardadas
+                    const variantIds = savedVariants.map(variant => variant._id);
+
+                    // Actualizar el producto con las referencias a las variantes
+                    await this.#model_product.updateOne(
+                        { _id: product._id },
+                        { $set: { variant_recipes: variantIds } },
+                        useTransaction ? { session } : {}
+                    );
+
+                    // Actualizar el producto en memoria
+                    product.variant_recipes = variantIds;
+                } catch (variantError) {
+                    throw new this.#HttpError(`Error al guardar las variantes de recetas: ${variantError.message}`, 500, 'VARIANT_SAVE_ERROR');
+                }
+            }
+
             // Procesar imágenes si existen
             if (Array.isArray(files) && files.length > 0) {
-                const imageResult = await this.#processImages({ 
-                    company_id, 
-                    files, 
-                    product_id: product._id 
+                const imageResult = await this.#processImages({
+                    company_id,
+                    files,
+                    product_id: product._id
                 });
-                
+
                 const { success, data } = imageResult;
-                
+
                 if (success) {
                     // Extraer datos importantes de las imágenes
                     fileIds = data.map(file => file._id);
-                    
+
                     // Guardar referencias optimizadas en el producto
                     const imageReferences = data.map(file => ({
                         _id: file._id.toString(),
@@ -193,14 +233,14 @@ module.exports = class SaveProduct {
                         thumbnail: file.thumbnail,
                         order: file.metadata?.index || 0
                     }));
-                    
+
                     // Actualizar producto con referencias a imágenes
                     await this.#model_product.updateOne(
-                        { _id: product._id }, 
-                        { $set: { images: imageReferences } }, 
+                        { _id: product._id },
+                        { $set: { images: imageReferences } },
                         useTransaction ? { session } : {}
                     );
-                    
+
                     // Actualizar el producto en memoria
                     product.images = imageReferences;
                 } else {
@@ -209,20 +249,20 @@ module.exports = class SaveProduct {
                     throw new this.#HttpError('Error al registrar las imágenes del producto.', 500, 'IMAGE_PROCESSING_ERROR');
                 }
             }
-            
+
             // Confirmar transacción si se está usando
             if (useTransaction) {
                 await session.commitTransaction();
             }
-            
+
             return product;
-            
+
         } catch (error) {
             // Rollback: Abortar transacción si existe
             if (session) {
                 await session.abortTransaction();
             }
-            
+
             // Eliminar archivos subidos en caso de error
             if (fileIds.length > 0) {
                 try {
@@ -232,9 +272,9 @@ module.exports = class SaveProduct {
                     console.error('Error al limpiar archivos:', cleanupError);
                 }
             }
-            
+
             throw error;
-            
+
         } finally {
             // Cerrar sesión si se abrió
             if (session) {

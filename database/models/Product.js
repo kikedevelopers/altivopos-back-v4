@@ -48,6 +48,10 @@ const schema = new mongoose.Schema({
             type: Number,
         }
     }],
+    variant_recipes: [{
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'VariantRecipe',
+    }],
     isCompound: {
         type: Boolean,
         required: true,
