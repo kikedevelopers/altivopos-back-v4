@@ -42,7 +42,7 @@ module.exports = class FindProducts {
             })
             .populate({
                 path: 'variant_recipes',
-                select: { name: 1, _id: 1, items: 1 },
+                select: { name: 1, _id: 1, items: 1, product: 1 },
                 match: { isArchived: false },
                 populate: {
                     path: 'items',
@@ -90,7 +90,7 @@ module.exports = class FindProducts {
             })
             .populate({
                 path: 'variant_recipes',
-                select: { name: 1, _id: 1, items: 1 },
+                select: { name: 1, _id: 1, items: 1, product: 1 },
                 match: { isArchived: false },
                 populate: {
                     path: 'items',

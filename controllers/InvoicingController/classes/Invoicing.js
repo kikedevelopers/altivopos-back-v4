@@ -5,6 +5,7 @@ module.exports = class Invoicing {
 
     static async invoiceDetails(payload, config){
         const InvoiceModel = require('../../../database/models/Invoices')
+        const VariantRecipeModel = require('../../../database/models/VariantRecipes')
         const Validation = require('../../../classes/Validation')
         const HttpError = require('../../../classes/HttpError')
         const mongoose = require('mongoose')
@@ -56,7 +57,7 @@ module.exports = class Invoicing {
             .lean()
 
             if( mongoose.isValidObjectId(invoice?._id) === false ) throw new HttpError("No se encontró una factura.", 400)
-console.log(invoice?.customer?._id)
+
             if( mongoose.isValidObjectId(invoice?.customer?._id) === false ){ // Añadir consumidor final si no tiene cliente
                 invoice.customer = {
                     name: "CONSUMIDOR FINAL",
@@ -84,14 +85,67 @@ console.log(invoice?.customer?._id)
                 invoice.balance = calculatedBalance
             }
 
+            // Recolectar todos los IDs de recetas variantes de todas las líneas de factura
+            const variantRecipeIds = [];
+            if (invoice && invoice.invoice_lines && invoice.invoice_lines.length > 0) {
+                invoice.invoice_lines.forEach(line => {
+                    if (line.recipe && line.recipe.length > 0) {
+                        line.recipe.forEach(recipe => {
+                            if (recipe._id) {
+                                variantRecipeIds.push(recipe._id);
+                            }
+                        });
+                    }
+                });
+            }
+
+            // Si hay IDs de recetas variantes, buscarlas con sus items populados
+            if (variantRecipeIds.length > 0) {
+                // Asegurarnos de que estamos usando ObjectId para la búsqueda
+                const objectIdRecipeIds = variantRecipeIds.map(id => {
+                    try {
+                        return mongoose.Types.ObjectId(id);
+                    } catch (e) {
+                        console.log('Error convirtiendo ID:', id, e.message);
+                        return id; // Devolver el ID original si no se puede convertir
+                    }
+                });
+                
+                const variantRecipes = await VariantRecipeModel.find({
+                    _id: { $in: objectIdRecipeIds }
+                })
+                .populate({
+                    path: 'items',
+                    select: { name: 1, _id: 1 }
+                })
+                .select({ _id: 1, name: 1, items: 1 })
+                .lean();
+                
+                // Verificar que los items se estén cargando correctamente
+                console.log('Variant Recipes con items:', JSON.stringify(variantRecipes, null, 2))
+
+                // Crear un mapa para acceso rápido
+                const recipeMap = {};
+                variantRecipes.forEach(recipe => {
+                    recipeMap[recipe._id] = recipe;
+                });
+
+                // Agregar la información completa de las recetas variantes a las líneas de factura
+                invoice.invoice_lines.forEach(line => {
+                    if (line.recipe && line.recipe.length > 0) {
+                        line.variant_recipes = line.recipe.map(recipe => {
+                            return recipeMap[recipe._id] || recipe;
+                        });
+                    }
+                });
+            }
+            
             await redis.set(REDIS_KEY_INVOICE_DATA, invoice, 300) // 5 minutos
+
 
             return invoice
         } catch (error) {
             throw error
-        }finally{
-            // Descomentar solo para pruebas
-            // await redis.delete(REDIS_KEY_INVOICE_DATA)
         }
     }
     
