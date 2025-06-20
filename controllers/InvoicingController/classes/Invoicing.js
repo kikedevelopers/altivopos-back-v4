@@ -120,9 +120,6 @@ module.exports = class Invoicing {
                 })
                 .select({ _id: 1, name: 1, items: 1 })
                 .lean();
-                
-                // Verificar que los items se estén cargando correctamente
-                console.log('Variant Recipes con items:', JSON.stringify(variantRecipes, null, 2))
 
                 // Crear un mapa para acceso rápido
                 const recipeMap = {};
