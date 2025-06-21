@@ -1,4 +1,5 @@
 const { FSBucket } = require('../../../database/FSBucket')
+const Redis = require('../../../classes/Redis')
 
 module.exports = class BulkProducts {
     constructor(){
@@ -159,6 +160,16 @@ module.exports = class BulkProducts {
             const bulkWrite = await this.bulkWrite(bulkOps)
             const buffer = Buffer.from(data, "base64");
             this.storeFileInRegistry({buffer, company_id, user})
+
+            // Limpiar el caché de productos en Redis para asegurar que se obtengan datos actualizados
+            try {
+                const cacheKey = `${company_id}:pos_products`;
+                await Redis.delete(cacheKey);
+                console.log(`Caché eliminado: ${cacheKey} después de carga masiva de productos`);
+            } catch (cacheError) {
+                console.error('Error al limpiar el caché de productos:', cacheError);
+                // No lanzamos el error para no interrumpir el flujo principal
+            }
 
             console.log(bulkWrite)
         } catch (error) {

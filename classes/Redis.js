@@ -94,6 +94,31 @@ class Redis {
             return null;
         }
     }
+
+    /**
+     * Elimina todas las claves que coincidan con un patrón
+     * @param {string} pattern - Patrón de claves a eliminar (ej: 'prefix:*')
+     * @returns {boolean} - true si se eliminaron claves, false si hubo error
+     */
+    static async deletePattern(pattern) {
+        try {
+            // Buscar todas las claves que coincidan con el patrón
+            const keys = await redisClient.keys(pattern);
+            
+            if (keys.length > 0) {
+                // Eliminar todas las claves encontradas
+                await redisClient.del(keys);
+                console.log(`Se eliminaron ${keys.length} claves con el patrón [${pattern}]`);
+            } else {
+                console.log(`No se encontraron claves con el patrón [${pattern}]`);
+            }
+            
+            return true;
+        } catch (error) {
+            console.error(`Error al eliminar claves con patrón [${pattern}]:`, error);
+            return false;
+        }
+    }
 }
 
 module.exports = Redis;

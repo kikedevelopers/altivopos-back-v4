@@ -8,6 +8,7 @@ module.exports = class SaveProduct {
     #HttpError = require('../../../classes/HttpError');
     #Files = require('../../../classes/Files');
     #getEnv = require('../../../utils/getEnv');
+    #Redis = require('../../../classes/Redis');
 
     // Constantes para validaciones
     #MAX_IMAGE_SIZE = 1024 * 1024; // 1MB por imagen
@@ -253,6 +254,16 @@ module.exports = class SaveProduct {
             // Confirmar transacción si se está usando
             if (useTransaction) {
                 await session.commitTransaction();
+            }
+
+            // Limpiar el caché de productos en Redis para asegurar que se obtengan datos actualizados
+            try {
+                const cacheKey = `${company_id}:pos_products`;
+                await this.#Redis.delete(cacheKey);
+                console.log(`Caché eliminado: ${cacheKey} después de guardar producto ${product._id}`);
+            } catch (cacheError) {
+                console.error('Error al limpiar el caché de productos:', cacheError);
+                // No lanzamos el error para no interrumpir el flujo principal
             }
 
             return product;
