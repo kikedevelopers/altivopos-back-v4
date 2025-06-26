@@ -3,6 +3,7 @@ const HttpError = require('../../../classes/HttpError')
 module.exports = class Session {
     constructor() {
         this.user_model = require('../../../database/models/Users'),
+        this.employee_model = require('../../../database/models/Employees'),
         this.pass = require('../../../utils/Password')
         this.token = require('../../../utils/Token')
     }
@@ -35,20 +36,60 @@ module.exports = class Session {
         try {
             const { success, data, error } = await this.validateSchema(payload)
             if( !success ) throw new HttpError( error.issues.map(err => err.message).join(', ') , 400, 'VALIDATION_ERROR')
-    
-            const { email, password } = data
-            const user = await this.user_model.findOne({ email }).select({ name: 1, last_name: 1, user_type: 1, password: 1 }).lean()
-            if( !user ) throw new HttpError('El correo electrónico no se encuentra registrado.', 401, 'UNAUTHORIZED')
-            
-            const pass = await this.pass.compare(password, user?.password)
-            if( !pass ) throw new HttpError('La contraseña es incorrecta.', 401, 'UNAUTHORIZED')
-            const { user_type, _id, name, last_name } = (user || {})
 
-            const token = await this.token.create({ user_id: _id, user_type })
+            const { email, password } = data
+
+            // Primero buscamos en el modelo de usuarios
+            let user = await this.user_model.findOne({ email }).select({ name: 1, last_name: 1, user_type: 1, password: 1 }).lean()
+            let isEmployee = false
+
+            // Si no encontramos un usuario, buscamos en el modelo de empleados
+            if (!user) {
+                const employee = await this.employee_model.findOne({ 
+                    email, 
+                    allow_login: true, // Solo empleados con permiso de login
+                    status: 'active',  // Solo empleados activos
+                    isArchived: false  // Solo empleados no archivados
+                }).select({ 
+                    name: 1, 
+                    last_name: 1, 
+                    password: 1, 
+                    type_user: 1,
+                    roles: 1,
+                    company: 1
+                }).lean()
+                
+                if (employee) {
+                    user = employee
+                    isEmployee = true
+                } else {
+                    throw new HttpError('El correo electrónico no se encuentra registrado o no tiene permisos de acceso.', 401, 'UNAUTHORIZED')
+                }
+            }
+            
+            // Verificamos la contraseña
+            const pass = await this.pass.compare(password, user?.password)
+            if (!pass) throw new HttpError('La contraseña es incorrecta.', 401, 'UNAUTHORIZED')
+
+            // Extraemos los datos necesarios según el tipo de usuario
+            const { _id, name, last_name } = user
+            const user_type = isEmployee ? user.type_user : user.user_type
+            
+            // Creamos el token con datos adicionales para empleados
+            const tokenData = { user_id: _id, user_type }
+            if (isEmployee) {
+                tokenData.is_employee = true
+                tokenData.company_id = user.company
+                tokenData.roles = user.roles
+            }
+            
+            const token = await this.token.create(tokenData)
 
             return {
                 full_name: `${name} ${last_name}`,
                 token,
+                user_type,
+                is_employee: isEmployee
             }
         } catch (error) {
             throw error

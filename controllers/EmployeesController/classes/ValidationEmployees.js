@@ -76,7 +76,46 @@ module.exports = class ValidationEmployees {
                     invalid_type_error: "El número de teléfono debe ser un texto."
                 })
                 .trim()
-                .min(1, { message: "El número de teléfono es requerido." })
+                .min(1, { message: "El número de teléfono es requerido." }),
+            roles: z.string({ 
+                    required_error: "El rol es requerido.",
+                    invalid_type_error: "El rol debe ser un texto."
+                })
+                .trim()
+                .min(1, { message: "El rol es requerido." })
+                .refine(value => this.mongoose.Types.ObjectId.isValid(value), { 
+                    message: "El identificador del rol no es válido." 
+                }),
+            allow_login: z.boolean({ 
+                    required_error: "El permiso de login es requerido.",
+                    invalid_type_error: "El permiso de login debe ser un booleano."
+                })
+                .default(false),
+            password: z.union([
+                z.string()
+                  .trim()
+                  .min(6, { message: "La contraseña debe tener al menos 6 caracteres." }),
+                z.string().length(0),
+                z.null()
+            ])
+            .superRefine((val, ctx) => {
+                // Obtenemos el valor de allow_login directamente del objeto que se está validando
+                const data = ctx.parent;
+                
+                // Si data no existe o no tiene la propiedad allow_login, no validamos
+                if (!data) return true;
+                
+                // Si allow_login es true, la contraseña es requerida
+                if (data.allow_login === true && (!val || val === "" || val === null)) {
+                    ctx.addIssue({
+                        code: z.ZodIssueCode.custom,
+                        message: "La contraseña es requerida cuando se permite el inicio de sesión.",
+                        path: ["password"]
+                    });
+                    return false;
+                }
+                return true;
+            })
         })
     }
 

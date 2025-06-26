@@ -52,6 +52,15 @@ let Schema = new mongoose.Schema({
         default: 0,
         min: 0
     },
+    roles: {
+        type: mongoose.Schema.Types.ObjectId,
+        required: true,
+        ref: 'Roles'
+    },
+    allow_login: {
+        type: Boolean,
+        default: false
+    }
 
 }, { timestamps: true, versionKey: false, collection: 'employees' });
 

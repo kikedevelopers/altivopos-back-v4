@@ -12,7 +12,6 @@ module.exports = class SincTableState {
  * @returns {Promise<number>} - Número de mesas actualizadas
  */
 async syncTableStatesWithBulkWrite({company_id}) {
-    console.log("🚀 ~ file: SyncTableState.js:15 ~ company_id:", company_id)
     if ((this.#isValidObjectId(company_id) === false)) throw new this.#HttpError("El identificador del negocio es requerido.", 400, 'VALIDATION_ERROR')
     
     const Invoice = require('../../../../../database/models/Invoices');

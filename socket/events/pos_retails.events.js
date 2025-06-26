@@ -13,7 +13,16 @@ module.exports = ({ socket, io, user_type }) => {
     const COMPANY_ID = socket_context?.company?._id
     const COMPANY_ROOM_NAME = `${COMPANY_ID}`
 
-    const invoice_stream = InvoiceModel.watch([], { fullDocument: 'updateLookup' });
+    // Filtrar streams por compañía para reducir la carga
+    let invoice_stream = null;
+    
+    if (COMPANY_ID) {
+        invoice_stream = InvoiceModel.watch([
+            { $match: { 'fullDocument.company': COMPANY_ID } }
+        ], { fullDocument: 'updateLookup' });
+        
+        console.log(`Stream retail inicializado para compañía ${COMPANY_ID}, socket ${socket.id}`);
+    }
 
     socket.on('get_order_list', async () => {
         const dayjs = require("dayjs");
@@ -85,7 +94,7 @@ module.exports = ({ socket, io, user_type }) => {
                     code: "UPDATE_ORDER_LIST",
                     message: "Actualizar listas de pedidos."
                 });
-            }, 500); // 500ms de debounce
+            }, 2000); // Aumentado a 2000ms para reducir la frecuencia de emisiones
             
             debouncedRetailEmits.set(companyId, debouncedFn);
         }
@@ -94,46 +103,55 @@ module.exports = ({ socket, io, user_type }) => {
     };
 
     // Streams Events
-    invoice_stream.on('change', async (change) => {
-        const dayjs = require("dayjs");
-        try {
-            const isValidObjectId = require('mongoose').isValidObjectId
-            const { fullDocument, operationType } = (change || {})
-            if( ["insert", "update"].includes(operationType) ){
-                const { company, invoice_type, createdAt } = (fullDocument || {})
+    if (invoice_stream) {
+        invoice_stream.on('change', async (change) => {
+            const dayjs = require("dayjs");
+            try {
+                const isValidObjectId = require('mongoose').isValidObjectId
+                const { fullDocument, operationType } = (change || {})
+                if( ["insert", "update"].includes(operationType) ){
+                    const { company, invoice_type, createdAt } = (fullDocument || {})
 
-                const resend_invoice_data = [
-                    ((invoice_type === "order") || (invoice_type === "remission")),
-                    isValidObjectId(company),
-                    (dayjs(createdAt).format("DD-MM-YYYY") === dayjs().format("DD-MM-YYYY"))
-                ].every((condition) => (condition === true))
+                    const resend_invoice_data = [
+                        ((invoice_type === "order") || (invoice_type === "remission")),
+                        isValidObjectId(company),
+                        (dayjs(createdAt).format("DD-MM-YYYY") === dayjs().format("DD-MM-YYYY"))
+                    ].every((condition) => (condition === true))
 
-                if( (resend_invoice_data === true) ){
-                    // Usar un debounce adicional a nivel de stream para evitar múltiples emisiones
-                    // cuando se producen varios eventos de cambio en un corto período de tiempo
-                    const companyId = company.toString();
-                    const companyRoomName = `${companyId}`;
-                    
-                    if (!retailStreamEvents.has(companyId)) {
-                        console.log(`Configurando debounce de stream retail para compañía ${companyId}`);
+                    if( (resend_invoice_data === true) ){
+                        // Usar un debounce adicional a nivel de stream para evitar múltiples emisiones
+                        // cuando se producen varios eventos de cambio en un corto período de tiempo
+                        const companyId = company.toString();
+                        const companyRoomName = `${companyId}`;
                         
-                        retailStreamEvents.set(companyId, debounce(() => {
-                            console.log(`Ejecutando debounced stream retail para compañía ${companyId}`);
-                            // Usar la función debounced para esta compañía
-                            const debouncedEmit = getOrCreateDebouncedEmit(companyId);
-                            debouncedEmit(companyRoomName);
-                        }, 1000)); // 1000ms de debounce para el stream (más largo que el debounce de emisión)
+                        if (!retailStreamEvents.has(companyId)) {
+                            console.log(`Configurando debounce de stream retail para compañía ${companyId}`);
+                            
+                            retailStreamEvents.set(companyId, debounce(() => {
+                                console.log(`Ejecutando debounced stream retail para compañía ${companyId}`);
+                                // Usar la función debounced para esta compañía
+                                const debouncedEmit = getOrCreateDebouncedEmit(companyId);
+                                debouncedEmit(companyRoomName);
+                            }, 3000)); // Aumentado a 3000ms para el stream (más largo que el debounce de emisión)
+                        }
+                        
+                        // Llamar a la función debounced del stream
+                        const debouncedStreamHandler = retailStreamEvents.get(companyId);
+                        debouncedStreamHandler();
                     }
-                    
-                    // Llamar a la función debounced del stream
-                    const debouncedStreamHandler = retailStreamEvents.get(companyId);
-                    debouncedStreamHandler();
                 }
+            } catch (error) {
+                console.error("Error en el stream de invoices (retail):", error);
+                // No lanzar el error para evitar que el stream se detenga
             }
-        } catch (error) {
-            console.error("Error en el stream de invoices (retail):", error);
-            // No lanzar el error para evitar que el stream se detenga
-        }
-    })
+        });
+    }
 
+    // Cerrar streams al desconectar el socket para liberar recursos
+    socket.on('disconnect', () => {
+        if (invoice_stream) {
+            invoice_stream.close();
+            console.log(`Stream de retail cerrado para socket ${socket.id}`);
+        }
+    });
 }

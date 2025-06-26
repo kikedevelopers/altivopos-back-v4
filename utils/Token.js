@@ -1,20 +1,36 @@
 const jwt = require('jsonwebtoken')
 
 module.exports = {
-    create: async ({ user_id, user_type }) => {
+    create: async (payload) => {
         try {
             const dayjs = require('dayjs')
             const getEnv = require('../utils/getEnv')
             const SECRET_KEY = getEnv("SECRET_KEY")
+            
+            // Extraemos los datos del payload
+            const { user_id, user_type, ...extraData } = payload
+            
+            // Configuración de expiración según el tipo de usuario
             const expiresIn = {
                 development: dayjs().add(1, 'year').diff(dayjs(), 'seconds'), // Usuario especial de desarrollo
                 admin: dayjs().add(1, 'week').diff(dayjs(), 'seconds'),
-                user: dayjs().endOf('day').diff(dayjs(), 'seconds')
+                user: dayjs().endOf('day').diff(dayjs(), 'seconds'),
+                employee: dayjs().add(12, 'hours').diff(dayjs(), 'seconds'), // Empleado regular
+                cashier: dayjs().add(12, 'hours').diff(dayjs(), 'seconds')   // Cajero
             }
-
-            const token = jwt.sign({
+            
+            // Si no existe una configuración específica para el tipo de usuario, usamos la de usuario regular
+            const tokenExpiration = expiresIn[user_type] || expiresIn.user
+            
+            // Creamos el payload del token
+            const tokenPayload = {
                 user_id,
-            }, SECRET_KEY, { expiresIn: expiresIn[user_type] })
+                user_type,
+                ...extraData
+            }
+            
+            // Firmamos el token
+            const token = jwt.sign(tokenPayload, SECRET_KEY, { expiresIn: tokenExpiration })
 
             return token
         } catch (error) {
