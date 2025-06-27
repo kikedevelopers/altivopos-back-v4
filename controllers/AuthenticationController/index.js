@@ -17,5 +17,13 @@ module.exports = {
         } catch (error) {
             throw error
         }
+    },
+    EndSession: async (payload) => {
+        try {
+            const session = new Session()
+            return await session.logout(payload)
+        } catch (error) {
+            throw error
+        }
     }
 }

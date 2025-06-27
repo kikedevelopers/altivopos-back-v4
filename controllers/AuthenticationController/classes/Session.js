@@ -94,7 +94,23 @@ module.exports = class Session {
         } catch (error) {
             throw error
         }
+    }
     
-        
+    async logout(payload) {
+        try {
+            const { user_id } = payload
+            if (!user_id) throw new HttpError('El identificador del usuario es requerido.', 400, 'VALIDATION_ERROR')
+            
+            // En un sistema con manejo de tokens en base de datos, aquí invalidaríamos el token
+            // Como usamos JWT sin estado, simplemente retornamos éxito
+            // El frontend se encargará de eliminar el token de las cookies
+            
+            return {
+                success: true,
+                message: 'Sesión cerrada exitosamente'
+            }
+        } catch (error) {
+            throw error
+        }
     }
 }
