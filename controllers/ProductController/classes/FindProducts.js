@@ -20,6 +20,25 @@ module.exports = class FindProducts {
 
         const product = await this.model_product.find(QUERY)
             .select(select)
+            .populate({
+                path: 'variant_recipes',
+                select: { name: 1, _id: 1, items: 1, product: 1 },
+                match: { isArchived: false },
+                populate: {
+                    path: 'items',
+                    select: { name: 1, _id: 1, skucode: 1 }
+                }
+            })
+            .populate({
+                path: 'packaging',
+                select: { name: 1, value: 1, _id: 1 },
+                match: { isArchived: false }
+            })
+            .populate({
+                path: 'category',
+                select: { name: 1, _id: 1 },
+                match: { isArchived: false }
+            })
             .lean()
 
         if( (product?.isCompound === true) && ((product?.recipes??[]).length > 0) ) {
@@ -48,6 +67,16 @@ module.exports = class FindProducts {
                     path: 'items',
                     select: { name: 1, _id: 1, skucode: 1 }
                 }
+            })
+            .populate({
+                path: 'category',
+                select: { name: 1, _id: 1 },
+                match: { isArchived: false }
+            })
+            .populate({
+                path: 'packaging',
+                select: { name: 1, value: 1, _id: 1 },
+                match: { isArchived: false }
             })
             .lean()
 
@@ -80,7 +109,7 @@ module.exports = class FindProducts {
             })
             .populate({
                 path: 'category',
-                select: { name: 1, stock: 1 },
+                select: { name: 1, _id: 1 },
                 match: { isArchived: false }
             })
             .populate({
@@ -94,7 +123,7 @@ module.exports = class FindProducts {
                 match: { isArchived: false },
                 populate: {
                     path: 'items',
-                    select: { name: 1, _id: 1, skucode: 1 }
+                    select: { name: 1, _id: 1 }
                 }
             })
             .lean()
