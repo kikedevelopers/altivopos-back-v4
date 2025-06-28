@@ -55,7 +55,19 @@ module.exports = class SaveOrder {
             if( this.#isValidObjectId(order_id) === false ) throw new this.#HttpError("El identificador del pedido es requerido.", 400, 'VALIDATION_ERROR')
     
             invoice_lines = invoice_lines.map((line) => {
+                // Asegurarse de que recipe exista y tenga la estructura correcta
                 if (!line.recipe) line.recipe = [];
+                
+                // Asegurarse de que cada elemento de recipe tenga la propiedad items
+                if (line.recipe && Array.isArray(line.recipe)) {
+                    line.recipe = line.recipe.map(recipeItem => {
+                        // Si no tiene items o no es un array, inicializarlo como array vacío
+                        if (!recipeItem.items || !Array.isArray(recipeItem.items)) {
+                            recipeItem.items = [];
+                        }
+                        return recipeItem;
+                    });
+                }
                 
                 return {
                     ...line,

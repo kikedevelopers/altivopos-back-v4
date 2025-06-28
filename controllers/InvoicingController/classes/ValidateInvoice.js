@@ -26,7 +26,11 @@ module.exports = class ValidateInvoice {
                 recipe: z.array(
                     z.object({
                         _id: z.string({ message: "El ID del producto de receta es requerido." }),
-                        name: z.string({ message: "El nombre del producto de receta es requerido." })
+                        name: z.string({ message: "El nombre del producto de receta es requerido." }),
+                        items: z.array(z.object({
+                            _id: z.string({ message: "El ID del producto de receta es requerido." }),
+                            name: z.string({ message: "El nombre del producto de receta es requerido." })
+                        })).optional().default([]),
                     })
                 ).optional().default([]),
 

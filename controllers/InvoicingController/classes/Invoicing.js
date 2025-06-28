@@ -84,58 +84,7 @@ module.exports = class Invoicing {
                 // Actualizar el balance en el objeto de respuesta
                 invoice.balance = calculatedBalance
             }
-
-            // Recolectar todos los IDs de recetas variantes de todas las líneas de factura
-            const variantRecipeIds = [];
-            if (invoice && invoice.invoice_lines && invoice.invoice_lines.length > 0) {
-                invoice.invoice_lines.forEach(line => {
-                    if (line.recipe && line.recipe.length > 0) {
-                        line.recipe.forEach(recipe => {
-                            if (recipe._id) {
-                                variantRecipeIds.push(recipe._id);
-                            }
-                        });
-                    }
-                });
-            }
-
-            // Si hay IDs de recetas variantes, buscarlas con sus items populados
-            if (variantRecipeIds.length > 0) {
-                // Asegurarnos de que estamos usando ObjectId para la búsqueda
-                const objectIdRecipeIds = variantRecipeIds.map(id => {
-                    try {
-                        return mongoose.Types.ObjectId(id);
-                    } catch (e) {
-                        console.log('Error convirtiendo ID:', id, e.message);
-                        return id; // Devolver el ID original si no se puede convertir
-                    }
-                });
-                
-                const variantRecipes = await VariantRecipeModel.find({
-                    _id: { $in: objectIdRecipeIds }
-                })
-                .populate({
-                    path: 'items',
-                    select: { name: 1, _id: 1 }
-                })
-                .select({ _id: 1, name: 1, items: 1 })
-                .lean();
-
-                // Crear un mapa para acceso rápido
-                const recipeMap = {};
-                variantRecipes.forEach(recipe => {
-                    recipeMap[recipe._id] = recipe;
-                });
-
-                // Agregar la información completa de las recetas variantes a las líneas de factura
-                invoice.invoice_lines.forEach(line => {
-                    if (line.recipe && line.recipe.length > 0) {
-                        line.variant_recipes = line.recipe.map(recipe => {
-                            return recipeMap[recipe._id] || recipe;
-                        });
-                    }
-                });
-            }
+          
             
             await redis.set(REDIS_KEY_INVOICE_DATA, invoice, 300) // 5 minutos
 

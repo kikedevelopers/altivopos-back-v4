@@ -84,7 +84,11 @@ const schema = new mongoose.Schema({
     recipe: {
         type: [{
             _id: String,
-            name: String
+            name: String,
+            items: [{
+                _id: String,
+                name: String
+            }]
         }],
         default: [],
     },

@@ -9,8 +9,6 @@ module.exports = class FindOrders {
     #HttpError = require('../../../../../classes/HttpError')
     #dayjs = require('dayjs')
 
-    #variant_recipe_models = require('../../../../../database/models/VariantRecipes')
-
     async one({ company_id, order_id }){
         try {
             const company_oid = this.#company_oid(company_id)
@@ -31,48 +29,6 @@ module.exports = class FindOrders {
                 })
                 .select({ updatedAt: 0, company: 0 })
                 .lean()
-
-            // Recolectar todos los IDs de recetas variantes de todas las líneas de factura
-            const variantRecipeIds = [];
-            if (order && order.invoice_lines && order.invoice_lines.length > 0) {
-                order.invoice_lines.forEach(line => {
-                    if (line.recipe && line.recipe.length > 0) {
-                        line.recipe.forEach(recipe => {
-                            if (recipe._id) {
-                                variantRecipeIds.push(recipe._id);
-                            }
-                        });
-                    }
-                });
-            }
-
-            // Si hay IDs de recetas variantes, buscarlas con sus items populados
-            if (variantRecipeIds.length > 0) {
-                const variantRecipes = await this.#variant_recipe_models.find({
-                    _id: { $in: variantRecipeIds }
-                })
-                .populate({
-                    path: 'items',
-                    select: { name: 1, _id: 1 }
-                })
-                .select({ _id: 1, name: 1, items: 1 })
-                .lean();
-
-                // Crear un mapa para acceso rápido
-                const recipeMap = {};
-                variantRecipes.forEach(recipe => {
-                    recipeMap[recipe._id] = recipe;
-                });
-
-                // Agregar la información completa de las recetas variantes a las líneas de factura
-                order.invoice_lines.forEach(line => {
-                    if (line.recipe && line.recipe.length > 0) {
-                        line.variant_recipes = line.recipe.map(recipe => {
-                            return recipeMap[recipe._id] || recipe;
-                        });
-                    }
-                });
-            }
 
             return order
         } catch (error) {
