@@ -140,7 +140,6 @@ module.exports = class AddRemissionPayment {
         const redis_payment_channel = await this.#redis.get(REDIS_KEY_PAYMENT_CHANNEL)
 
         if( (redis_payment_channel !== null) ){
-            console.timeEnd("Get payment channel")
             return redis_payment_channel
         }
 
@@ -149,13 +148,39 @@ module.exports = class AddRemissionPayment {
             "consignment": require('../../../../database/models/Bank')
         }
 
-        const payment_channel_model = models[value]
+        let payment_channel_model = models[value]
+        let payment_channel_data = null
 
         if( (payment_channel_model === undefined) || (payment_channel_model === null) ) throw new Error("Modelo del medio de pago no disponible")
 
-        const payment_channel_data = await payment_channel_model.findById(payment_channel_id).lean()
+        // Primero intentamos buscar en el modelo principal (Users para cash)
+        try {
+            payment_channel_data = await payment_channel_model.findById(payment_channel_id).lean()
+        } catch (error) {
+            console.error("Error al buscar en modelo principal:", error.message)
+        }
 
-        if( (payment_channel_data === undefined) || (payment_channel_data === null) ) throw new Error("Medio de pago no encontrado")
+        // Si no se encuentra en el modelo principal y es un pago en efectivo, intentamos en Employees
+        if (!payment_channel_data && value === "cash") {
+            try {
+                console.log("Buscando usuario en modelo Employees...")
+                const EmployeesModel = require('../../../../database/models/Employees')
+                payment_channel_data = await EmployeesModel.findById(payment_channel_id).lean()
+                
+                if (payment_channel_data) {
+                    console.log("Usuario encontrado en modelo Employees")
+                    // Ahora podemos usar Employees como ref_model ya que está en los enums
+                    payment_channel_model = EmployeesModel
+                }
+            } catch (empError) {
+                console.error("Error al buscar en Employees:", empError.message)
+            }
+        }
+
+        // Si no se encuentra el usuario en ningún modelo, lanzar error
+        if( (payment_channel_data === undefined) || (payment_channel_data === null) ) {
+            throw new Error("Medio de pago no encontrado")
+        }
         
         const result = {
             payment_channel: {

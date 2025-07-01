@@ -11,14 +11,14 @@ module.exports = class SaveHulier {
             const new_haulier = await this.#saveHaulier(payload);
             return new_haulier;
         } catch (error) {
-            throw new HttpError(500, error.message);
+            throw new HttpError(error.message, 500);
         }
     }
 
     async #validate(payload) {
         const { company_id, name } = payload;
         if (!company_id || !name) {
-            throw new HttpError(400, "Company ID and name are required");
+            throw new HttpError("Company ID and name are required", 400);
         }
     }
 

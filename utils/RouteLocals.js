@@ -8,6 +8,8 @@ const routeLocals = (request) => {
             user_id: user._id,
             company_id: company._id,
             apidian_token: (company?.apidian_token),
+            is_employee: user?.is_employee || false,
+            user_type: user?.user_type || 'development',
             user,
             company,
             redis_cache_key

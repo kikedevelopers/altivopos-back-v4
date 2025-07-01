@@ -22,14 +22,15 @@ router.get('/PosCompanyInfo', async (req, res) => {
 
 router.get('/PosUserInfo', async (req, res) => {
     try {
-        const { user_id } = routeLocals(req)
-        const resp = await InvoicingController.posUserInfo({ user_id })
+        const { user_id, is_employee, user_type } = routeLocals(req)
+        const resp = await InvoicingController.posUserInfo({ user_id, is_employee, user_type })
 
         res.status(201).json(SuccessResponse({
             message: `Información del usuario obtenida exitosamente.`,
             payload: resp
         }))
     } catch (error) {
+        console.error('Error en ruta PosUserInfo:', error)
         throw error
     }
 })

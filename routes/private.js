@@ -18,7 +18,8 @@ const privates = [
     require('./purchase'),
     require('./hulier'),
     require('./employee'),
-    require('./roles')
+    require('./roles'),
+    require('./daily_cash_close')
 ]
 
 for( let private of privates ){

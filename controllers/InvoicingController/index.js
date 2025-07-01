@@ -35,7 +35,7 @@ module.exports = {
                 .select({ _id: 0, updatedAt: 0, apidian_token: 0 })
                 .lean()
 
-            if (!company) throw new HttpError(404, "No se encontró el negocio.")
+            if (!company) throw new HttpError("No se encontró el negocio.", 404)
 
             const company_config = await CompanyConfig.findOne({ company: company_oid })
                 .select({ _id: 0, updatedAt: 0, company: 0 })
@@ -45,7 +45,7 @@ module.exports = {
                 })
                 .lean()
 
-            if (!company_config) throw new HttpError(404, "No se encontró la configuración del negocio.")
+            if (!company_config) throw new HttpError("No se encontró la configuración del negocio.", 404)
 
             return {
                 ...company,
@@ -57,24 +57,47 @@ module.exports = {
     },
     posUserInfo: async (payload) => {
         const Users = require('../../database/models/Users')
+        const Employees = require('../../database/models/Employees')
         const Validation = require('../../classes/Validation')
         const HttpError = require('../../classes/HttpError')
 
         try {
-            const { user_id } = (payload || {})
+            const { user_id, is_employee } = (payload || {})
             const user_oid = Validation.oid(user_id, "El identificador del usuario no es válido.")
-            const user = await Users.findOne({ _id: user_oid })
-                .select({ _id: 0, createdAt: 0, updatedAt: 0, company: 0, password: 0 })
-                .lean()
+            
+            // Determinar en qué colección buscar según el tipo de usuario
+            let user = null;
+            
+            // Si sabemos explícitamente que es un empleado
+            if (is_employee) {
+                user = await Employees.findOne({ _id: user_oid })
+                    .select({ createdAt: 0, updatedAt: 0, password: 0 })
+                    .lean()
+            } else {
+                // Primero intentamos buscar en usuarios regulares
+                user = await Users.findOne({ _id: user_oid })
+                    .select({ createdAt: 0, updatedAt: 0, company: 0, password: 0 })
+                    .lean()
+                
+                // Si no encontramos, buscamos en empleados
+                if (!user) {
+                    user = await Employees.findOne({ _id: user_oid })
+                        .select({ createdAt: 0, updatedAt: 0, password: 0 })
+                        .lean()
+                }
+            }
 
-            if (!user) throw new HttpError(404, "No se encontró el usuario.")
+            if (!user) throw new HttpError("No se encontró el usuario.", 404)
 
-            user.full_name = `${user.name} ${(user?.last_name || "")}`.trim()
+            // Asegurarse de que el nombre completo esté formateado correctamente
+            user.full_name = `${user.name} ${(user?.last_name || "")}`
 
             return {
                 ...user,
+                is_employee: is_employee || false
             }
         } catch (error) {
+            console.error('Error en posUserInfo:', error)
             throw error
         }
     },

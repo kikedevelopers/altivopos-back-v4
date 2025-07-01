@@ -26,7 +26,7 @@ const schema = new mongoose.Schema({
     ref_model: {
         type: String,
         trim: true,
-        enum: [require('./Users').modelName, 'Bank', require('./Customer').modelName]
+        enum: [require('./Users').modelName, 'Bank', require('./Customer').modelName, require('./Employees').modelName]
     },
     payment_channel: {
         _id: {
