@@ -27,30 +27,6 @@ router.post('/SaveDailyCashClose', async (req, res) => {
 })
 
 /**
- * Ruta para actualizar un cierre de caja diario existente
- */
-router.post('/SaveDailyCashClose/:daily_cash_close_id', async (req, res) => {
-    try {
-        const { user, company_id } = routeLocals(req)
-        const { daily_cash_close_id } = req.params
-
-        const resp = await DailyCashCloseController.SaveDailyCashClose({
-            user,
-            company_id,
-            daily_cash_close_id
-        })
-
-        res.status(200).json(SuccessResponse({
-            message: 'Cierre diario actualizado exitosamente.',
-            payload: resp
-        }))
-
-    } catch (error) {
-        throw error
-    }
-})
-
-/**
  * Ruta para obtener el último cierre de caja diario
  */
 router.get('/GetDailyCashClose', async (req, res) => {

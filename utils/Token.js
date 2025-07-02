@@ -46,8 +46,13 @@ module.exports = {
 
             return isValid
         } catch (error) {
-            if( (error.message === "jwt malformed") ) throw { message: "El token no tiene un formato valido." }
-            throw error
+            if (error.message === "jwt malformed") {
+                throw { message: "El token no tiene un formato valido.", status: 401, code: 'INVALID_TOKEN' }
+            } else if (error.name === "TokenExpiredError") {
+                throw { message: "El token ha expirado.", status: 401, code: 'TOKEN_EXPIRED' }
+            } else {
+                throw error
+            }
         }
     }
     

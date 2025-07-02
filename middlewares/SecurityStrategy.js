@@ -45,6 +45,22 @@ const securityStrategy = async (req, res, next) => {
         next()
     } catch (error) {
         console.error('Error en middleware de seguridad:', error)
+        
+        // Manejar errores específicos de autenticación
+        if (error.code === 'TOKEN_EXPIRED') {
+            return res.status(401).json({
+                success: false,
+                message: 'Su sesión ha expirado. Por favor, inicie sesión nuevamente.',
+                code: 'TOKEN_EXPIRED'
+            })
+        } else if (error.status === 401 || error.code === 'INVALID_TOKEN' || error.code === 'UNAUTHORIZED') {
+            return res.status(401).json({
+                success: false,
+                message: error.message || 'No autorizado',
+                code: error.code || 'UNAUTHORIZED'
+            })
+        }
+        
         next(error)
     }
 }
