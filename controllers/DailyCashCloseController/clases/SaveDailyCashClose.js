@@ -4,23 +4,23 @@ const HttpError = require('../../../classes/HttpError')
 
 module.exports = class SaveDailyCashClose {
     constructor() {
-       this.daily_cash_close_model = require('../../../database/models/DailyCashClose')
-       this.invoices_model = require('../../../database/models/Invoices')
-       this.purchases_model = require('../../../database/models/Purchases')
-       this.variable_expense_model = require('../../../database/models/VariableExpense')
-       this.invoice_payments_model = require('../../../database/models/InvoicePayments')
-       this.purchase_payments_model = require('../../../database/models/PurchasePayments')
-       
-       // Configurar fechas para filtrar transacciones del día actual
-       this.today = new Date()
-       this.today.setHours(0, 0, 0, 0)
-       
-       this.tomorrow = new Date(this.today)
-       this.tomorrow.setDate(this.tomorrow.getDate() + 1)
-       
-       console.log(`Fecha inicio: ${this.today.toISOString()}, Fecha fin: ${this.tomorrow.toISOString()}`)
-       
-       this.transactions = []
+        this.daily_cash_close_model = require('../../../database/models/DailyCashClose')
+        this.invoices_model = require('../../../database/models/Invoices')
+        this.purchases_model = require('../../../database/models/Purchases')
+        this.variable_expense_model = require('../../../database/models/VariableExpense')
+        this.invoice_payments_model = require('../../../database/models/InvoicePayments')
+        this.purchase_payments_model = require('../../../database/models/PurchasePayments')
+
+        // Configurar fechas para filtrar transacciones del día actual
+        this.today = new Date()
+        this.today.setHours(0, 0, 0, 0)
+
+        this.tomorrow = new Date(this.today)
+        this.tomorrow.setDate(this.tomorrow.getDate() + 1)
+
+        console.log(`Fecha inicio: ${this.today.toISOString()}, Fecha fin: ${this.tomorrow.toISOString()}`)
+
+        this.transactions = []
     }
 
     /**
@@ -34,17 +34,20 @@ module.exports = class SaveDailyCashClose {
                 throw new HttpError('El ID de la compañía no es válido.', 400)
             }
 
+            // Verificar si el usuario tiene cierres pendientes de días anteriores
+            await this.validatePendingClosures(user._id, company_id, daily_cash_close_id)
+
             // Si es una actualización, verificar que el cierre exista
             if (daily_cash_close_id) {
                 if (!isValidObjectId(daily_cash_close_id)) {
                     throw new HttpError('El ID del cierre de caja no es válido.', 400)
                 }
-                
+
                 const existingClosure = await this.daily_cash_close_model.findOne({
                     _id: daily_cash_close_id,
                     company: company_id
                 })
-                
+
                 if (!existingClosure) {
                     throw new HttpError('El cierre de caja no existe.', 404)
                 }
@@ -52,19 +55,19 @@ module.exports = class SaveDailyCashClose {
 
             // Recopilar datos para el cierre de caja
             console.log('Iniciando recopilación de datos para el cierre de caja...')
-            await this.collectCashSales(company_id)
-            await this.collectConsignmentSales(company_id)
-            await this.collectCreditSales(company_id)
-            await this.collectCreditPayments(company_id)
-            await this.collectPreviousCreditPayments(company_id)
-            await this.collectPurchasePayments(company_id)
-            await this.collectVariableExpenses(company_id)
-            
+            await this.collectCashSales(company_id, user._id)
+            await this.collectConsignmentSales(company_id, user._id)
+            await this.collectCreditSales(company_id, user._id)
+            await this.collectCreditPayments(company_id, user._id)
+            await this.collectPreviousCreditPayments(company_id, user._id)
+            await this.collectPurchasePayments(company_id, user._id)
+            await this.collectVariableExpenses(company_id, user._id)
+
             console.log('Transacciones recopiladas:', JSON.stringify(this.transactions, null, 2))
 
             // Crear o actualizar el cierre de caja
             let dailyCashClose
-            
+
             if (daily_cash_close_id) {
                 // Actualizar cierre existente
                 dailyCashClose = await this.daily_cash_close_model.findOneAndUpdate(
@@ -101,13 +104,15 @@ module.exports = class SaveDailyCashClose {
     /**
      * Recopila las ventas en efectivo del día
      * @param {String} company_id - ID de la compañía
+     * @param {String} user_id - ID del usuario
      */
-    async collectCashSales(company_id) {
+    async collectCashSales(company_id, user_id) {
         // Buscar pagos de facturas en efectivo del día actual, excluyendo pagos a facturas a crédito
         const cashPayments = await this.invoice_payments_model.aggregate([
             {
                 $match: {
                     company: new mongoose.Types.ObjectId(company_id),
+                    'registered_by._id': new mongoose.Types.ObjectId(user_id),
                     createdAt: { $gte: this.today, $lt: this.tomorrow },
                     'means_of_payment.name': 'Efectivo',
                     isArchived: false
@@ -142,12 +147,12 @@ module.exports = class SaveDailyCashClose {
                 }
             }
         ])
-        
+
         console.log(`Pagos en efectivo encontrados (excluyendo créditos): ${cashPayments.length}`)
 
         if (cashPayments.length > 0) {
             const total = cashPayments.reduce((sum, payment) => sum + payment.amount, 0)
-            
+
             this.transactions.push({
                 closure_of: 'cash_sales',
                 total,
@@ -177,21 +182,23 @@ module.exports = class SaveDailyCashClose {
     /**
      * Recopila las ventas en consignación del día
      * @param {String} company_id - ID de la compañía
+     * @param {String} user_id - ID del usuario
      */
-    async collectConsignmentSales(company_id) {
+    async collectConsignmentSales(company_id, user_id) {
         // Buscar pagos de facturas en consignación del día actual
         const consignmentPayments = await this.invoice_payments_model.find({
             company: company_id,
+            'registered_by._id': new mongoose.Types.ObjectId(user_id),
             createdAt: { $gte: this.today, $lt: this.tomorrow },
             'means_of_payment.name': 'Consignación',  // Nombre exacto según el documento
             isArchived: false
         }).populate('invoice_id', 'invoice_number remission_number order_number customer')
-        
+
         console.log(`Pagos en consignación encontrados: ${consignmentPayments.length}`)
 
         if (consignmentPayments.length > 0) {
             const total = consignmentPayments.reduce((sum, payment) => sum + payment.amount, 0)
-            
+
             this.transactions.push({
                 closure_of: 'consignment_sales',
                 total,
@@ -221,13 +228,15 @@ module.exports = class SaveDailyCashClose {
     /**
      * Recopila las ventas a crédito del día
      * @param {String} company_id - ID de la compañía
+     * @param {String} user_id - ID del usuario
      */
-    async collectCreditSales(company_id) {
+    async collectCreditSales(company_id, user_id) {
         // Buscar facturas a crédito creadas hoy
         const creditInvoices = await this.invoices_model.aggregate([
             {
                 $match: {
                     company: new mongoose.Types.ObjectId(company_id),
+                    'created_by._id': new mongoose.Types.ObjectId(user_id),
                     createdAt: { $gte: this.today, $lt: this.tomorrow },
                     'credit_info.is_credit': true,
                     isArchived: false
@@ -248,12 +257,12 @@ module.exports = class SaveDailyCashClose {
                 }
             }
         ])
-        
+
         console.log(`Facturas a crédito encontradas: ${creditInvoices.length}`)
 
         if (creditInvoices.length > 0) {
             const total = creditInvoices.reduce((sum, invoice) => sum + invoice.total, 0)
-            
+
             this.transactions.push({
                 closure_of: 'credit_sales',
                 total,
@@ -280,13 +289,15 @@ module.exports = class SaveDailyCashClose {
     /**
      * Recopila los abonos a créditos del día actual
      * @param {String} company_id - ID de la compañía
+     * @param {String} user_id - ID del usuario
      */
-    async collectCreditPayments(company_id) {
+    async collectCreditPayments(company_id, user_id) {
         // Buscar pagos a facturas a crédito donde la factura fue creada hoy
         const todayCreditPayments = await this.invoice_payments_model.aggregate([
             {
                 $match: {
                     company: new mongoose.Types.ObjectId(company_id),
+                    'registered_by._id': new mongoose.Types.ObjectId(user_id),
                     createdAt: { $gte: this.today, $lt: this.tomorrow },
                     isArchived: false
                 }
@@ -323,12 +334,12 @@ module.exports = class SaveDailyCashClose {
                 }
             }
         ])
-        
+
         console.log(`Pagos a crédito del día encontrados: ${todayCreditPayments.length}`)
 
         if (todayCreditPayments.length > 0) {
             const total = todayCreditPayments.reduce((sum, payment) => sum + payment.amount, 0)
-            
+
             this.transactions.push({
                 closure_of: 'credit_payments',
                 total,
@@ -359,13 +370,15 @@ module.exports = class SaveDailyCashClose {
     /**
      * Recopila los abonos a créditos de días anteriores
      * @param {String} company_id - ID de la compañía
+     * @param {String} user_id - ID del usuario
      */
-    async collectPreviousCreditPayments(company_id) {
+    async collectPreviousCreditPayments(company_id, user_id) {
         // Buscar pagos a facturas a crédito donde la factura fue creada antes de hoy
         const previousCreditPayments = await this.invoice_payments_model.aggregate([
             {
                 $match: {
                     company: new mongoose.Types.ObjectId(company_id),
+                    'registered_by._id': new mongoose.Types.ObjectId(user_id),
                     createdAt: { $gte: this.today, $lt: this.tomorrow },
                     isArchived: false
                 }
@@ -402,12 +415,12 @@ module.exports = class SaveDailyCashClose {
                 }
             }
         ])
-        
+
         console.log(`Pagos a crédito anteriores encontrados: ${previousCreditPayments.length}`)
 
         if (previousCreditPayments.length > 0) {
             const total = previousCreditPayments.reduce((sum, payment) => sum + payment.amount, 0)
-            
+
             this.transactions.push({
                 closure_of: 'previous_credit_payments',
                 total,
@@ -438,28 +451,30 @@ module.exports = class SaveDailyCashClose {
     /**
      * Recopila los abonos a compras del día
      * @param {String} company_id - ID de la compañía
+     * @param {String} user_id - ID del usuario
      */
-    async collectPurchasePayments(company_id) {
+    async collectPurchasePayments(company_id, user_id) {
         // Buscar pagos a compras del día actual
         const purchasePayments = await this.purchase_payments_model.find({
             company: company_id,
+            'registered_by._id': new mongoose.Types.ObjectId(user_id),
             createdAt: { $gte: this.today, $lt: this.tomorrow },
             isArchived: { $ne: true }
         })
-        .populate({
-            path: 'purchase_id',
-            select: 'purchase_number provider',
-            populate: {
-                path: 'provider',
-                select: 'name _id'
-            }
-        })
-        
+            .populate({
+                path: 'purchase_id',
+                select: 'purchase_number provider',
+                populate: {
+                    path: 'provider',
+                    select: 'name _id'
+                }
+            })
+
         console.log(`Pagos a compras encontrados: ${purchasePayments.length}`)
 
         if (purchasePayments.length > 0) {
             const total = purchasePayments.reduce((sum, payment) => sum + payment.amount, 0)
-            
+
             this.transactions.push({
                 closure_of: 'purchase_payments',
                 total,
@@ -488,18 +503,20 @@ module.exports = class SaveDailyCashClose {
     /**
      * Recopila los gastos variables del día
      * @param {String} company_id - ID de la compañía
+     * @param {String} user_id - ID del usuario
      */
-    async collectVariableExpenses(company_id) {
+    async collectVariableExpenses(company_id, user_id) {
         // Buscar gastos variables del día actual
         const variableExpenses = await this.variable_expense_model.find({
             company: company_id,
+            'created_by._id': new mongoose.Types.ObjectId(user_id),
             createdAt: { $gte: this.today, $lt: this.tomorrow },
             isArchived: { $ne: true }
         })
 
         if (variableExpenses.length > 0) {
             const total = variableExpenses.reduce((sum, expense) => sum + expense.amount, 0)
-            
+
             this.transactions.push({
                 closure_of: 'variable_expenses',
                 total,
@@ -523,5 +540,76 @@ module.exports = class SaveDailyCashClose {
                 items: []
             })
         }
+    }
+
+    /**
+ * Valida si el usuario tiene cierres pendientes de días anteriores
+ * @param {String} user_id - ID del usuario
+ * @param {String} company_id - ID de la compañía
+ * @param {String} daily_cash_close_id - ID del cierre actual (si es una actualización)
+ * @throws {HttpError} - Si el usuario tiene cierres pendientes
+ */
+    async validatePendingClosures(user_id, company_id, daily_cash_close_id) {
+        console.log(`Validando cierres pendientes para el usuario ${user_id}...`)
+
+        // Obtener la fecha de ayer
+        const yesterday = new Date(this.today)
+        yesterday.setDate(yesterday.getDate() - 1)
+        yesterday.setHours(0, 0, 0, 0)
+
+        // Verificar si existe un cierre del día anterior para este usuario
+        const yesterdayClose = await this.daily_cash_close_model.findOne({
+            company: company_id,
+            'created_by._id': user_id,
+            date: { $gte: yesterday, $lt: this.today },
+            _id: { $ne: daily_cash_close_id } // Excluir el cierre actual si es una actualización
+        })
+
+        // Si no existe un cierre de ayer, verificar si hay transacciones de ayer que requieran cierre
+        if (!yesterdayClose) {
+            console.log('No se encontró cierre del día anterior, verificando si hay transacciones pendientes...')
+
+            // Verificar si hay facturas creadas ayer por este usuario
+            const yesterdayInvoices = await this.invoices_model.findOne({
+                company: company_id,
+                'created_by._id': user_id,
+                createdAt: { $gte: yesterday, $lt: this.today },
+                isArchived: { $ne: true }
+            })
+
+            // Verificar si hay pagos de facturas registrados ayer por este usuario
+            const yesterdayInvoicePayments = await this.invoice_payments_model.findOne({
+                company: company_id,
+                'registered_by._id': user_id,
+                createdAt: { $gte: yesterday, $lt: this.today },
+                isArchived: { $ne: true }
+            })
+
+            // Verificar si hay pagos de compras registrados ayer por este usuario
+            const yesterdayPurchasePayments = await this.purchase_payments_model.findOne({
+                company: company_id,
+                'registered_by._id': user_id,
+                createdAt: { $gte: yesterday, $lt: this.today },
+                isArchived: { $ne: true }
+            })
+
+            // Verificar si hay gastos variables registrados ayer por este usuario
+            const yesterdayExpenses = await this.variable_expense_model.findOne({
+                company: company_id,
+                'created_by._id': user_id,
+                createdAt: { $gte: yesterday, $lt: this.today },
+                isArchived: { $ne: true }
+            })
+
+            // Si hay alguna transacción de ayer, el usuario debe hacer el cierre de ayer primero
+            if (yesterdayInvoices || yesterdayInvoicePayments || yesterdayPurchasePayments || yesterdayExpenses) {
+                throw new HttpError(
+                    'Debes realizar el cierre del día anterior antes de hacer el cierre de hoy.',
+                    400
+                )
+            }
+        }
+
+        console.log('Validación de cierres pendientes completada.')
     }
 }

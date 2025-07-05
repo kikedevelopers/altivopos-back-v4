@@ -52,7 +52,7 @@ module.exports = class Session {
                     isArchived: false  // Solo empleados no archivados
                 }).select({ 
                     name: 1, 
-                    last_name: 1, 
+                    last_name: 1,  
                     password: 1, 
                     type_user: 1,
                     roles: 1,

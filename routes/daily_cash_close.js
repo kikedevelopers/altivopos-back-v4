@@ -7,7 +7,7 @@ const router = require('express').Router()
 /**
  * Ruta para crear un nuevo cierre de caja diario
  */
-router.post('/SaveDailyCashClose', async (req, res) => {
+router.post('/SaveDailyCashClose', async (req, res) => { 
     try {
         const { user, company_id } = routeLocals(req)
 
@@ -29,7 +29,7 @@ router.post('/SaveDailyCashClose', async (req, res) => {
 /**
  * Ruta para obtener el último cierre de caja diario
  */
-router.get('/GetDailyCashClose', async (req, res) => {
+router.get('/GetLastDailyCashClose', async (req, res) => {
     try {
         const { company_id } = routeLocals(req)
 
