@@ -1,0 +1,170 @@
+const mongoose = require("mongoose");
+
+// Esquema para los cierres individuales incluidos en el cierre total
+const includedCloseSchema = new mongoose.Schema({
+    _id: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'DailyCashClose',
+        required: true
+    },
+    user: {
+        _id: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: 'Users',
+            required: true
+        },
+        name: {
+            type: String,
+            trim: true,
+            required: true
+        }
+    },
+    total_cash_sales: {
+        type: Number,
+        default: 0
+    },
+    total_consignment_sales: {
+        type: Number,
+        default: 0
+    },
+    total_credit_sales: {
+        type: Number,
+        default: 0
+    },
+    total_credit_payments: {
+        type: Number,
+        default: 0
+    },
+    total_previous_credit_payments: {
+        type: Number,
+        default: 0
+    },
+    total_purchase_payments: { 
+        type: Number,
+        default: 0
+    },
+    total_variable_expenses: {
+        type: Number,
+        default: 0
+    },
+    final_cash_balance: {
+        type: Number,
+        default: 0
+    },
+    date: {
+        type: Date,
+        required: true
+    }
+}, { _id: false });
+
+const schema = new mongoose.Schema({
+    company: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'Company',
+        required: true,
+    },
+    created_by: {
+        _id: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: 'Users',
+            required: true
+        },
+        name: {
+            type: String,
+            trim: true,
+            required: true
+        }
+    },
+    date: {
+        type: Date,
+        required: true,
+        default: Date.now
+    },
+    status: {
+        type: String,
+        enum: ['open', 'closed'],
+        default: 'closed'
+    },
+    included_closes: [includedCloseSchema],
+    
+    // Totales consolidados
+    total_cash_sales: {
+        type: Number,
+        default: 0
+    },
+    total_consignment_sales: {
+        type: Number,
+        default: 0
+    },
+    total_credit_sales: {
+        type: Number,
+        default: 0
+    },
+    total_credit_payments: {
+        type: Number,
+        default: 0
+    },
+    total_previous_credit_payments: {
+        type: Number,
+        default: 0
+    },
+    total_purchase_payments: {
+        type: Number,
+        default: 0
+    },
+    total_variable_expenses: {
+        type: Number,
+        default: 0
+    },
+    
+    // Balance final consolidado
+    final_cash_balance: {
+        type: Number,
+        default: 0
+    },
+    
+    // Comentarios adicionales
+    notes: {
+        type: String,
+        trim: true
+    }
+}, { timestamps: true, versionKey: false, collection: 'total_daily_cash_closes' });
+
+// Método para calcular los totales consolidados
+schema.methods.calculateTotals = function() {
+    // Inicializar totales
+    this.total_cash_sales = 0;
+    this.total_consignment_sales = 0;
+    this.total_credit_sales = 0;
+    this.total_credit_payments = 0;
+    this.total_previous_credit_payments = 0;
+    this.total_purchase_payments = 0;
+    this.total_variable_expenses = 0;
+    
+    // Sumar los totales de todos los cierres incluidos
+    this.included_closes.forEach(close => {
+        this.total_cash_sales += close.total_cash_sales || 0;
+        this.total_consignment_sales += close.total_consignment_sales || 0;
+        this.total_credit_sales += close.total_credit_sales || 0;
+        this.total_credit_payments += close.total_credit_payments || 0;
+        this.total_previous_credit_payments += close.total_previous_credit_payments || 0;
+        this.total_purchase_payments += close.total_purchase_payments || 0;
+        this.total_variable_expenses += close.total_variable_expenses || 0;
+    });
+    
+    // Calcular balance final de efectivo consolidado
+    this.final_cash_balance = 
+        this.total_cash_sales + 
+        this.total_credit_payments + 
+        this.total_previous_credit_payments - 
+        this.total_purchase_payments - 
+        this.total_variable_expenses;
+};
+
+// Middleware para calcular totales antes de guardar
+schema.pre('save', function(next) {
+    this.calculateTotals();
+    next();
+});
+
+module.exports = mongoose.model('TotalDailyCashClose', schema);

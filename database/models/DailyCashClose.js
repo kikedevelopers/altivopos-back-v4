@@ -83,7 +83,7 @@ const schema = new mongoose.Schema({
     created_by: {
         _id: {
             type: mongoose.Schema.Types.ObjectId,
-            ref: 'User',
+            ref: 'Users',
             required: true
         },
         name: {
