@@ -4,6 +4,8 @@ const securityStrategy = require('../middlewares/SecurityStrategy');
 const ErrorHandler = require('../middlewares/ErrorHandler');
 const SuccessResponseHandler = require('../middlewares/SuccessResponseHandler');
 
+const { initCronJobs } = require('../cron');
+
 const getEnv = require('../utils/getEnv');
 const public_routes = require('../routes/public');
 const private_routes = require('../routes/private');
@@ -69,6 +71,10 @@ const startServer = async () => {
         HttpServer.listen(PORT, () => {
             console.log(`Aplicación ejecutándose en el ambiente de ${NODE_ENV} en el puerto ${PORT}`);
             console.log(`Servidor GraphQL disponible en http://localhost:${PORT}/graphql`);
+            
+            // Iniciar los cronjobs después de que el servidor esté en funcionamiento
+            initCronJobs();
+            console.log('Cronjobs inicializados correctamente');
         });
     } catch (error) {
         console.error('Error al iniciar el servidor:', error);

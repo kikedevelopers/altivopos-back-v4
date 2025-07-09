@@ -7,6 +7,7 @@ module.exports = class SaveTotalDailyCashClose {
        
        this.total_daily_cash_close_model = require('../../../database/models/TotalDailyCashClose')
        this.daily_cash_close_model = require('../../../database/models/DailyCashClose')
+       this.movement_model = require('../../../database/models/Movement')
        
        // Configurar fechas para filtrar cierres del día actual
        this.today = new Date()
@@ -20,11 +21,17 @@ module.exports = class SaveTotalDailyCashClose {
 
     /**
      * Ejecuta el proceso de guardar un cierre total del día
-     * @param {Object} payload - Datos para el cierre total
-     * @returns {Promise<Object>} - Cierre total guardado
+     * @param {Object} params - Parámetros para el cierre
+     * @param {string} params.company_id - ID de la compañía
+     * @param {string} params.user_id - ID del usuario que realiza el cierre (puede ser null si es automático)
+     * @param {string} params.user_name - Nombre del usuario o sistema que realiza el cierre
+     * @param {string} params.total_daily_cash_close_id - ID del cierre total (opcional, para actualización)
+     * @returns {Promise<Object>} - Objeto con el resultado del cierre
      */
-    async exec({ user, company_id, total_daily_cash_close_id }) {
+    async exec(params) {
         try {
+            const { company_id, user_id, user_name = 'Sistema Automático', total_daily_cash_close_id } = params
+
             if (!isValidObjectId(company_id)) {
                 throw new HttpError('El ID de la compañía no es válido.', 400)
             }
@@ -87,8 +94,8 @@ module.exports = class SaveTotalDailyCashClose {
                     return {
                         _id: close._id,
                         user: {
-                            _id: user._id,
-                            name: user.full_name || user.name
+                            _id: user_id || '000000000000000000000000', // ID ficticio para sistema
+                            name: user_name || 'Sistema'
                         },
                         total_cash_sales: close.total_cash_sales,
                         total_consignment_sales: close.total_consignment_sales,
@@ -118,18 +125,161 @@ module.exports = class SaveTotalDailyCashClose {
                 }
             })
             
+            // Obtener información del usuario que realiza el cierre
+            let userName = user_name
+            
+            // Si hay un ID de usuario, obtener su información
+            if (user_id) {
+                this.user_model = require('../../../database/models/User')
+                const user = await this.user_model.findById(user_id).select('name')
+                if (!user) {
+                    throw new HttpError('Usuario no encontrado', 404)
+                }
+                userName = user.name
+            }
+            
+            // Obtener los traslados (transfers) del día con información de origen y destino
+            const transfers = await this.movement_model.aggregate([
+                {
+                    $match: {
+                        company: new mongoose.Types.ObjectId(company_id),
+                        movement_type: 'transfer',
+                        createdAt: { $gte: this.today, $lt: this.tomorrow },
+                        isArchived: false
+                    }
+                },
+                // Lookup para obtener información del origen
+                {
+                    $lookup: {
+                        from: "companies",
+                        localField: "source",
+                        foreignField: "_id",
+                        as: "source_company"
+                    }
+                },
+                {
+                    $lookup: {
+                        from: "pockets",
+                        localField: "source",
+                        foreignField: "_id",
+                        as: "source_pocket"
+                    }
+                },
+                {
+                    $lookup: {
+                        from: "banks",
+                        localField: "source",
+                        foreignField: "_id",
+                        as: "source_bank"
+                    }
+                },
+                // Lookup para obtener información del destino
+                {
+                    $lookup: {
+                        from: "companies",
+                        localField: "target",
+                        foreignField: "_id",
+                        as: "target_company"
+                    }
+                },
+                {
+                    $lookup: {
+                        from: "pockets",
+                        localField: "target",
+                        foreignField: "_id",
+                        as: "target_pocket"
+                    }
+                },
+                {
+                    $lookup: {
+                        from: "banks",
+                        localField: "target",
+                        foreignField: "_id",
+                        as: "target_bank"
+                    }
+                },
+                // Proyección para formatear la respuesta
+                {
+                    $project: {
+                        _id: 1,
+                        amount: 1,
+                        created_by: 1,
+                        createdAt: 1,
+                        source: 1,
+                        source_entity: 1,
+                        target: 1,
+                        target_entity: 1,
+                        source_name: {
+                            $cond: [
+                                { $gt: [{ $size: "$source_company" }, 0] },
+                                { $arrayElemAt: ["$source_company.name", 0] },
+                                { $cond: [
+                                    { $gt: [{ $size: "$source_pocket" }, 0] },
+                                    { $arrayElemAt: ["$source_pocket.name", 0] },
+                                    { $cond: [
+                                        { $gt: [{ $size: "$source_bank" }, 0] },
+                                        { $arrayElemAt: ["$source_bank.name", 0] },
+                                        "Desconocido"
+                                    ]}
+                                ]}
+                            ]
+                        },
+                        target_name: {
+                            $cond: [
+                                { $gt: [{ $size: "$target_company" }, 0] },
+                                { $arrayElemAt: ["$target_company.name", 0] },
+                                { $cond: [
+                                    { $gt: [{ $size: "$target_pocket" }, 0] },
+                                    { $arrayElemAt: ["$target_pocket.name", 0] },
+                                    { $cond: [
+                                        { $gt: [{ $size: "$target_bank" }, 0] },
+                                        { $arrayElemAt: ["$target_bank.name", 0] },
+                                        "Desconocido"
+                                    ]}
+                                ]}
+                            ]
+                        }
+                    }
+                }
+            ])
+            
+            // Formatear los detalles de las transferencias para guardarlos
+            const transfer_details = transfers.map(transfer => ({
+                _id: transfer._id,
+                amount: transfer.amount,
+                source: {
+                    _id: transfer.source,
+                    name: transfer.source_name,
+                    entity: transfer.source_entity
+                },
+                target: {
+                    _id: transfer.target,
+                    name: transfer.target_name,
+                    entity: transfer.target_entity
+                },
+                created_by: transfer.created_by,
+                createdAt: transfer.createdAt
+            }))
+            
+            // Calcular el total de traslados
+            const total_transfers = transfers.reduce((sum, transfer) => sum + (transfer.amount || 0), 0)
+            console.log(`Total de traslados del día: ${total_transfers}, Cantidad: ${transfers.length}`)
+            
             // Crear o actualizar el cierre total
             let totalDailyClose
             
+            // Datos para el cierre total
             const totalDailyCloseData = {
                 company: company_id,
                 created_by: {
-                    _id: user._id,
-                    name: user.name
+                    _id: user_id || '000000000000000000000000', // ID ficticio para sistema
+                    name: userName
                 },
                 date: new Date(),
                 status: 'closed',
-                included_closes
+                included_closes,
+                total_transfers, // Agregar el total de traslados al cierre
+                transfer_details // Agregar los detalles de las transferencias
             }
             
             if (total_daily_cash_close_id) {

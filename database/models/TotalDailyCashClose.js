@@ -1,5 +1,61 @@
 const mongoose = require("mongoose");
 
+// Esquema para los detalles de transferencias
+const transferDetailSchema = new mongoose.Schema({
+    _id: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'Movement',
+        required: true
+    },
+    amount: {
+        type: Number,
+        required: true
+    },
+    source: {
+        _id: {
+            type: mongoose.Schema.Types.ObjectId,
+            required: true
+        },
+        name: {
+            type: String,
+            required: true
+        },
+        entity: {
+            type: String,
+            required: true
+        }
+    },
+    target: {
+        _id: {
+            type: mongoose.Schema.Types.ObjectId,
+            required: true
+        },
+        name: {
+            type: String,
+            required: true
+        },
+        entity: {
+            type: String,
+            required: true
+        }
+    },
+    created_by: {
+        _id: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: 'Users',
+            required: true
+        },
+        name: {
+            type: String,
+            required: true
+        }
+    },
+    createdAt: {
+        type: Date,
+        required: true
+    }
+}, { _id: false });
+
 // Esquema para los cierres individuales incluidos en el cierre total
 const includedCloseSchema = new mongoose.Schema({
     _id: {
@@ -116,6 +172,11 @@ const schema = new mongoose.Schema({
         type: Number,
         default: 0
     },
+    total_transfers: {
+        type: Number,
+        default: 0
+    },
+    transfer_details: [transferDetailSchema],
     
     // Balance final consolidado
     final_cash_balance: {
@@ -140,6 +201,7 @@ schema.methods.calculateTotals = function() {
     this.total_previous_credit_payments = 0;
     this.total_purchase_payments = 0;
     this.total_variable_expenses = 0;
+    this.total_transfers = this.total_transfers || 0; // Mantener el valor si ya fue establecido externamente
     
     // Sumar los totales de todos los cierres incluidos
     this.included_closes.forEach(close => {
@@ -153,6 +215,8 @@ schema.methods.calculateTotals = function() {
     });
     
     // Calcular balance final de efectivo consolidado
+    // Las transferencias NO se incluyen en el balance final porque son movimientos entre cuentas
+    // y no representan entradas o salidas de efectivo del sistema
     this.final_cash_balance = 
         this.total_cash_sales + 
         this.total_credit_payments + 

@@ -10,7 +10,6 @@ const router = require('express').Router()
 router.post('/SaveTotalDailyCashClose', async (req, res) => { 
     try {
         const { user, company_id } = routeLocals(req)
-        console.log("🚀 ~ file: total_daily_cash_close.js:13 ~ user:", user)
 
         const resp = await TotalDailyCashCloseController.SaveTotalDailyCashClose({
             user,
