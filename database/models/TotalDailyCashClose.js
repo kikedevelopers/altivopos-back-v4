@@ -1,5 +1,78 @@
 const mongoose = require("mongoose");
 
+// Esquema para los detalles de inventario
+const inventoryDetailSchema = new mongoose.Schema({
+    product: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'Product',
+        required: true
+    },
+    product_name: {
+        type: String,
+        required: true
+    },
+    initial_stock: {
+        type: Number,
+        default: 0
+    },
+    final_stock: {
+        type: Number,
+        default: 0
+    },
+    sales_quantity: {
+        type: Number,
+        default: 0
+    },
+    purchases_quantity: {
+        type: Number,
+        default: 0
+    },
+    cost: {
+        type: Number,
+        default: 0
+    },
+    sales_value: {
+        type: Number,
+        default: 0
+    },
+    purchases_value: {
+        type: Number,
+        default: 0
+    },
+    profit: {
+        type: Number,
+        default: 0
+    }
+}, { _id: false });
+
+// Esquema para el resumen de inventario
+const inventorySummarySchema = new mongoose.Schema({
+    initial_value: {
+        type: Number,
+        default: 0
+    },
+    final_value: {
+        type: Number,
+        default: 0
+    },
+    sales_value: {
+        type: Number,
+        default: 0
+    },
+    purchases_value: {
+        type: Number,
+        default: 0
+    },
+    cost_value: {
+        type: Number,
+        default: 0
+    },
+    profit_value: {
+        type: Number,
+        default: 0
+    }
+}, { _id: false });
+
 // Esquema para los detalles de transferencias
 const transferDetailSchema = new mongoose.Schema({
     _id: {
@@ -188,7 +261,14 @@ const schema = new mongoose.Schema({
     notes: {
         type: String,
         trim: true
-    }
+    },
+    
+    // Datos de inventario
+    inventory_summary: {
+        type: inventorySummarySchema,
+        default: () => ({})
+    },
+    inventory_details: [inventoryDetailSchema]
 }, { timestamps: true, versionKey: false, collection: 'total_daily_cash_closes' });
 
 // Método para calcular los totales consolidados

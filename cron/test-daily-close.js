@@ -29,10 +29,58 @@ async function executeTotalDailyCashClose(company_id) {
         });
         
         console.log(`Cierre total diario ejecutado correctamente para la compañía ${company_id}`);
-        console.log('Resultado:', JSON.stringify(result, null, 2));
+        
+        // Mostrar información resumida del resultado
+        console.log('Resultado del cierre total:');
+        console.log('- ID:', result._id);
+        console.log('- Fecha:', result.date);
+        console.log('- Estado:', result.status);
+        console.log('- Cierres incluidos:', result.included_closes ? result.included_closes.length : 0);
+        console.log('- Transferencias:', result.transfer_details ? result.transfer_details.length : 0);
+        
+        // Mostrar información detallada del inventario
+        if (result.inventory_summary) {
+            console.log('\nRESUMEN DE INVENTARIO:');
+            console.log('===============================');
+            console.log(`Valor inicial: $${result.inventory_summary.initial_value.toFixed(2)}`);
+            console.log(`Valor final: $${result.inventory_summary.final_value.toFixed(2)}`);
+            console.log(`Ventas: $${result.inventory_summary.sales_value.toFixed(2)}`);
+            console.log(`Compras: $${result.inventory_summary.purchases_value.toFixed(2)}`);
+            console.log(`Costo: $${result.inventory_summary.cost_value.toFixed(2)}`);
+            console.log(`Ganancia: $${result.inventory_summary.profit_value.toFixed(2)}`);
+            console.log(`Variación de inventario: $${(result.inventory_summary.final_value - result.inventory_summary.initial_value).toFixed(2)}`);
+        } else {
+            console.log('\nNo hay datos de inventario disponibles');
+        }
+        
+        // Mostrar los primeros 5 productos del inventario (si existen)
+        if (result.inventory_details && result.inventory_details.length > 0) {
+            console.log('\nDETALLES DE INVENTARIO (primeros 5 productos):');
+            console.log('===============================');
+            const productsToShow = Math.min(5, result.inventory_details.length);
+            
+            for (let i = 0; i < productsToShow; i++) {
+                const product = result.inventory_details[i];
+                console.log(`\nProducto: ${product.product_name}`);
+                console.log(`- Stock inicial: ${product.initial_stock}`);
+                console.log(`- Stock final: ${product.final_stock}`);
+                console.log(`- Ventas: ${product.sales_quantity} unidades ($${product.sales_value.toFixed(2)})`);
+                console.log(`- Compras: ${product.purchases_quantity} unidades ($${product.purchases_value.toFixed(2)})`);
+                console.log(`- Costo unitario: $${product.cost.toFixed(2)}`);
+                console.log(`- Ganancia: $${product.profit.toFixed(2)}`);
+            }
+            
+            if (result.inventory_details.length > 5) {
+                console.log(`\n... y ${result.inventory_details.length - 5} productos más.`);
+            }
+        }
+        
         return true;
     } catch (error) {
         console.error(`Error al ejecutar cierre total diario para compañía ${company_id}:`, error.message);
+        if (error.stack) {
+            console.error('Stack trace:', error.stack);
+        }
         return false;
     }
 }
