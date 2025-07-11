@@ -20,7 +20,8 @@ const privates = [
     require('./employee'),
     require('./roles'),
     require('./daily_cash_close'),
-    require('./total_daily_cash_close')
+    require('./total_daily_cash_close'),
+    require('./close_inventory')
 ]
 
 for( let private of privates ){
