@@ -47,11 +47,6 @@ module.exports = class AddRemissionPayment {
             // Recalcular el balance correctamente como total - totalPayments
             const new_balance = Math.max(0, total - total_payments)
             
-            // Verificar si hay una discrepancia significativa entre el balance calculado y el almacenado
-            if (Math.abs(new_balance - (balance-amount)) > 0.01) {
-                console.log(`Corrigiendo discrepancia en el balance: Balance actual ${balance}, Nuevo balance recalculado ${new_balance}, Diferencia ${balance-amount-new_balance}`)
-            }
-
             const registered_by = {
                 _id: user._id,
                 name: `${(user?.name || "")} ${(user?.last_name || "")}`.trim()
@@ -163,12 +158,10 @@ module.exports = class AddRemissionPayment {
         // Si no se encuentra en el modelo principal y es un pago en efectivo, intentamos en Employees
         if (!payment_channel_data && value === "cash") {
             try {
-                console.log("Buscando usuario en modelo Employees...")
                 const EmployeesModel = require('../../../../database/models/Employees')
                 payment_channel_data = await EmployeesModel.findById(payment_channel_id).lean()
                 
                 if (payment_channel_data) {
-                    console.log("Usuario encontrado en modelo Employees")
                     // Ahora podemos usar Employees como ref_model ya que está en los enums
                     payment_channel_model = EmployeesModel
                 }

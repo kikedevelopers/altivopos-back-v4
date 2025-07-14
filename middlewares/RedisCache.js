@@ -21,7 +21,6 @@ const redisCache = (keyPrefix, getCustomKey = null) => {
             const cachedData = await Redis.get(key);
 
             if (cachedData) {
-                console.log(`Datos obtenidos de caché: ${key}`);
                 return res.status(201).json(SuccessResponse({
                     message: `Datos obtenidos de caché: ${key}`,
                     payload: cachedData

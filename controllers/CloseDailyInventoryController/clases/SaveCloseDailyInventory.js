@@ -21,8 +21,6 @@ module.exports = class SaveCloseDailyInventory {
         // Configurar fecha de ayer para obtener el inventario inicial
         this.yesterday = new Date(this.today)
         this.yesterday.setDate(this.yesterday.getDate() - 1)
-        
-        console.log(`Fecha inicio: ${this.today.toISOString()}, Fecha fin: ${this.tomorrow.toISOString()}`)
     }
 
     /**
@@ -32,12 +30,11 @@ module.exports = class SaveCloseDailyInventory {
      */
     async calculateInventoryData(company_id) {
         try {
-            console.log('Calculando datos de inventario...');
             
-            // 1. Obtener el cierre de inventario del día anterior para tener el inventario inicial
+            // 1. Obtener el cierre de inventario más reciente anterior a hoy para tener el inventario inicial
             const previousClose = await this.close_daily_inventory_model.findOne({
                 company: company_id,
-                date: { $gte: this.yesterday, $lt: this.today }
+                date: { $lt: this.today }
             }).sort({ date: -1 }).limit(1);
             
             // 2. Obtener todas las facturas del día
@@ -48,14 +45,11 @@ module.exports = class SaveCloseDailyInventory {
             }).select('_id');
             
             const invoiceIds = invoices.map(inv => inv._id);
-            console.log(`Se encontraron ${invoiceIds.length} facturas del día.`);
             
             // 3. Obtener todas las líneas de factura del día
             const invoiceLines = await this.invoice_line_model.find({
                 invoice_id: { $in: invoiceIds }
             });
-            
-            console.log(`Se encontraron ${invoiceLines.length} líneas de factura.`);
             
             // 4. Obtener todas las compras del día
             const purchases = await this.purchase_model.find({
@@ -65,15 +59,12 @@ module.exports = class SaveCloseDailyInventory {
             }).select('_id');
             
             const purchaseIds = purchases.map(p => p._id);
-            console.log(`Se encontraron ${purchaseIds.length} compras del día.`);
             
             // 5. Obtener todas las líneas de compra del día
             const purchaseLines = await this.purchase_line_model.find({
                 invoice_id: { $in: purchaseIds }
             });
-            
-            console.log(`Se encontraron ${purchaseLines.length} líneas de compra.`);
-            
+
             // 6. Crear un conjunto de IDs de productos involucrados en transacciones
             const transactionProductIds = new Set();
             
@@ -90,48 +81,57 @@ module.exports = class SaveCloseDailyInventory {
                     transactionProductIds.add(line.item_id.toString());
                 }
             }
-            
-            console.log(`Se encontraron ${transactionProductIds.size} productos involucrados en transacciones.`);
-            
             // 7. Obtener todos los productos de la compañía para el cálculo del inventario inicial
             const products = await this.product_model.find({
                 company: company_id,
                 isArchived: false
             }).select('_id name stock cost prices');
             
-            console.log(`Se obtuvieron ${products.length} productos de la base de datos.`);
-            
             // 8. Crear un mapa para almacenar los datos de inventario por producto
             const inventoryMap = new Map();
             
-            // 9. Inicializar el mapa con todos los productos
-            for (const product of products) {
-                inventoryMap.set(product._id.toString(), {
-                    product: product._id,
-                    product_name: product.name,
-                    initial_stock: product.stock, // Esto será actualizado si hay cierre anterior
-                    final_stock: product.stock,
-                    sales_quantity: 0,
-                    purchases_quantity: 0,
-                    cost: product.cost,
-                    sales_value: 0,
-                    purchases_value: 0,
-                    profit: 0
-                });
+            // 9. Determinar si hay cierre anterior para usar como base
+            let previousInventoryTotal = 0;
+            let previousProductMap = new Map();
+            
+            if (previousClose && previousClose.inventory_details && previousClose.inventory_details.length > 0) {
+                console.log(`Usando inventario final del cierre anterior (${previousClose.date}) como inventario inicial`);
+                
+                // Crear un mapa con los datos del cierre anterior para acceso rápido
+                for (const detail of previousClose.inventory_details) {
+                    previousProductMap.set(detail.product.toString(), {
+                        final_stock: detail.final_stock,
+                        cost: detail.cost
+                    });
+                }
+                
+                // Guardar el total del inventario final anterior
+                previousInventoryTotal = previousClose.final_inventory;
             }
             
-            // 10. Si hay cierre anterior, actualizar el inventario inicial con esos datos
-            if (previousClose && previousClose.inventory_details && previousClose.inventory_details.length > 0) {
-                console.log('Usando datos de inventario del cierre anterior');
+            // 10. Inicializar el mapa con todos los productos
+            for (const product of products) {
+                const productId = product._id.toString();
+                const previousData = previousProductMap.get(productId);
                 
-                for (const detail of previousClose.inventory_details) {
-                    const productId = detail.product.toString();
-                    if (inventoryMap.has(productId)) {
-                        const productData = inventoryMap.get(productId);
-                        productData.initial_stock = detail.final_stock;
-                        productData.final_stock = detail.final_stock; // Inicializar el stock final con el inicial
-                    }
-                }
+                // Si el producto existía en el cierre anterior, usar ese stock como inicial
+                // Si no, usar el stock actual pero marcar como nuevo producto
+                const initialStock = previousData ? previousData.final_stock : product.stock;
+                const productCost = product.cost; // Usar el costo actual del producto
+                
+                inventoryMap.set(productId, {
+                    product: product._id,
+                    product_name: product.name,
+                    initial_stock: initialStock,
+                    final_stock: initialStock, // Inicializar el stock final con el inicial
+                    sales_quantity: 0,
+                    purchases_quantity: 0,
+                    cost: productCost,
+                    sales_value: 0,
+                    purchases_value: 0,
+                    profit: 0,
+                    is_new_product: previousData ? false : true
+                });
             }
             
             // 11. Procesar las ventas
@@ -149,7 +149,6 @@ module.exports = class SaveCloseDailyInventory {
                         const costValue = quantity * productData.cost;
                         productData.profit += ((line.item_totals ? line.item_totals.total : line.total) || 0) - costValue;
                         
-                        console.log(`Producto vendido: ${productData.product_name}, cantidad: ${quantity}, stock final: ${productData.final_stock}`);
                     }
                 }
             }
@@ -165,7 +164,6 @@ module.exports = class SaveCloseDailyInventory {
                         productData.purchases_value += (line.item_totals ? line.item_totals.total : line.total) || 0;
                         productData.final_stock += quantity;
                         
-                        console.log(`Producto comprado: ${productData.product_name}, cantidad comprada: ${quantity}, stock final: ${productData.final_stock}`);
                     }
                 }
             }
@@ -179,8 +177,6 @@ module.exports = class SaveCloseDailyInventory {
                            detail.initial_stock > 0;
                 });
             
-            console.log(`Se filtró de ${inventoryMap.size} a ${inventoryDetails.length} productos con movimientos o stock.`);
-            
             // 14. Calcular totales para el resumen
             let initialInventory = 0;
             let finalInventory = 0;
@@ -189,8 +185,18 @@ module.exports = class SaveCloseDailyInventory {
             let profitTotal = 0;
             let purchasesTotal = 0;
             
+            // Si tenemos un cierre anterior, usar su valor final como nuestro inicial
+            if (previousClose && previousInventoryTotal > 0) {
+                initialInventory = previousInventoryTotal;
+            } else {
+                // Si no hay cierre anterior, calcular el inicial basado en los productos
+                for (const detail of inventoryDetails) {
+                    initialInventory += detail.initial_stock * detail.cost;
+                }
+            }
+            
+            // Calcular el resto de los totales normalmente
             for (const detail of inventoryDetails) {
-                initialInventory += detail.initial_stock * detail.cost;
                 finalInventory += detail.final_stock * detail.cost;
                 salesTotal += detail.sales_value;
                 costTotal += detail.sales_quantity * detail.cost;
@@ -198,7 +204,6 @@ module.exports = class SaveCloseDailyInventory {
                 purchasesTotal += detail.purchases_value;
             }
             
-            console.log('Cálculo de inventario completado.');
             return {
                 initial_inventory: initialInventory,
                 final_inventory: finalInventory,
@@ -264,13 +269,36 @@ module.exports = class SaveCloseDailyInventory {
                 inventory_details: inventoryData.inventory_details
             }
             
+            // Obtener el cierre anterior para verificar consistencia
+            const previousCloseForVerification = await this.close_daily_inventory_model.findOne({
+                company: company_id,
+                date: { $lt: this.today }
+            }).sort({ date: -1 }).limit(1);
+            
+            // Verificar si el inventario inicial coincide con el final del cierre anterior
+            if (previousCloseForVerification && Math.abs(previousCloseForVerification.final_inventory - inventoryData.initial_inventory) > 0.01) {
+                console.warn(`ADVERTENCIA: El inventario inicial calculado (${inventoryData.initial_inventory}) ` +
+                           `no coincide exactamente con el inventario final del cierre anterior (${previousCloseForVerification.final_inventory})`);
+                
+                // Forzar que el inventario inicial sea exactamente igual al final del cierre anterior
+                closeData.initial_inventory = previousCloseForVerification.final_inventory;
+            }
+            
             // Guardar el cierre en la base de datos
             const newClose = await this.close_daily_inventory_model.create(closeData)
+            
+            // Invalidar caché de inventario para asegurar datos actualizados
+            const Redis = require('../../../classes/Redis')
+            await Redis.deletePattern(`${company_id}:inventory_*`)
             
             return newClose
         } catch (error) {
             console.error('Error al guardar cierre diario de inventario:', error)
-            throw error instanceof HttpError ? error : new HttpError(500, 'Error al guardar cierre diario de inventario: ' + error.message)
+            if (error instanceof HttpError) {
+                throw error;
+            } else {
+                throw new HttpError(500, 'Error al guardar cierre diario de inventario: ' + error.message);
+            }
         }
     }
 }

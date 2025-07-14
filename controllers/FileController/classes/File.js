@@ -83,7 +83,6 @@ module.exports = class File {
                 const cachedData = this.#cache.get(cacheKey);
                 // Verificar si el caché sigue siendo válido
                 if (Date.now() - cachedData.timestamp < this.#CACHE_EXPIRY) {
-                    console.log(`[Cache hit] Miniatura: ${image_id}`);
                     res.set({
                         'Content-Type': cachedData.contentType,
                         'Content-Disposition': `inline; filename="${cachedData.filename}"`,

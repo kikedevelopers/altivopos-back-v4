@@ -73,7 +73,6 @@ module.exports = class Invoicing {
             
             // Verificar si hay una discrepancia entre el balance calculado y el almacenado
             if (Math.abs(calculatedBalance - invoice.balance) > 0.01) {
-                console.log(`Corrigiendo discrepancia en el balance para factura ${invoice_id}: Balance almacenado ${invoice.balance}, Balance recalculado ${calculatedBalance}`)
                 
                 // Actualizar el balance en la base de datos
                 await InvoiceModel.updateOne(

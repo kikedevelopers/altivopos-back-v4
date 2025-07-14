@@ -14,7 +14,6 @@ module.exports = class Order {
     }
 
     async closeOrder(payload, config){
-        console.log("🚀 ~ file: index.js:17 ~ payload:", payload)
         const CloseOrder = require('./CloseOrder')
         const { REDIS_KEY_ORDER_DATA="" } = (config || {})
 

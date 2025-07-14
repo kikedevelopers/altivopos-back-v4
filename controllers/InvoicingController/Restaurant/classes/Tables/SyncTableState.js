@@ -82,7 +82,6 @@ async syncTableStatesWithBulkWrite({company_id}) {
         // Ejecutar operaciones de bulkWrite si hay alguna
         if (bulkOperations.length > 0) {
             const result = await this.#model_table.bulkWrite(bulkOperations);
-            console.log(`${bulkOperations.length} mesas actualizadas con bulkWrite`);
             return bulkOperations.length;
         }
         

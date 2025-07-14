@@ -18,8 +18,6 @@ module.exports = class SaveDailyCashClose {
         this.tomorrow = new Date(this.today)
         this.tomorrow.setDate(this.tomorrow.getDate() + 1)
 
-        console.log(`Fecha inicio: ${this.today.toISOString()}, Fecha fin: ${this.tomorrow.toISOString()}`)
-
         this.transactions = []
     }
 
@@ -54,7 +52,6 @@ module.exports = class SaveDailyCashClose {
             }
 
             // Recopilar datos para el cierre de caja
-            console.log('Iniciando recopilación de datos para el cierre de caja...')
             await this.collectCashSales(company_id, user._id)
             await this.collectConsignmentSales(company_id, user._id)
             await this.collectCreditSales(company_id, user._id)
@@ -63,13 +60,9 @@ module.exports = class SaveDailyCashClose {
             await this.collectPurchasePayments(company_id, user._id)
             await this.collectVariableExpenses(company_id, user._id)
 
-            console.log('Transacciones recopiladas:', JSON.stringify(this.transactions, null, 2))
-
-            // Crear o actualizar el cierre de caja
             let dailyCashClose
 
             if (daily_cash_close_id) {
-                // Actualizar cierre existente
                 dailyCashClose = await this.daily_cash_close_model.findOneAndUpdate(
                     { _id: daily_cash_close_id, company: company_id },
                     {
@@ -148,8 +141,6 @@ module.exports = class SaveDailyCashClose {
             }
         ])
 
-        console.log(`Pagos en efectivo encontrados (excluyendo créditos): ${cashPayments.length}`)
-
         if (cashPayments.length > 0) {
             const total = cashPayments.reduce((sum, payment) => sum + payment.amount, 0)
 
@@ -193,8 +184,6 @@ module.exports = class SaveDailyCashClose {
             'means_of_payment.name': 'Consignación',  // Nombre exacto según el documento
             isArchived: false
         }).populate('invoice_id', 'invoice_number remission_number order_number customer')
-
-        console.log(`Pagos en consignación encontrados: ${consignmentPayments.length}`)
 
         if (consignmentPayments.length > 0) {
             const total = consignmentPayments.reduce((sum, payment) => sum + payment.amount, 0)
@@ -257,8 +246,6 @@ module.exports = class SaveDailyCashClose {
                 }
             }
         ])
-
-        console.log(`Facturas a crédito encontradas: ${creditInvoices.length}`)
 
         if (creditInvoices.length > 0) {
             const total = creditInvoices.reduce((sum, invoice) => sum + invoice.total, 0)
@@ -334,8 +321,6 @@ module.exports = class SaveDailyCashClose {
                 }
             }
         ])
-
-        console.log(`Pagos a crédito del día encontrados: ${todayCreditPayments.length}`)
 
         if (todayCreditPayments.length > 0) {
             const total = todayCreditPayments.reduce((sum, payment) => sum + payment.amount, 0)
@@ -416,8 +401,6 @@ module.exports = class SaveDailyCashClose {
             }
         ])
 
-        console.log(`Pagos a crédito anteriores encontrados: ${previousCreditPayments.length}`)
-
         if (previousCreditPayments.length > 0) {
             const total = previousCreditPayments.reduce((sum, payment) => sum + payment.amount, 0)
 
@@ -469,8 +452,6 @@ module.exports = class SaveDailyCashClose {
                     select: 'name _id'
                 }
             })
-
-        console.log(`Pagos a compras encontrados: ${purchasePayments.length}`)
 
         if (purchasePayments.length > 0) {
             const total = purchasePayments.reduce((sum, payment) => sum + payment.amount, 0)
@@ -550,7 +531,6 @@ module.exports = class SaveDailyCashClose {
  * @throws {HttpError} - Si el usuario tiene cierres pendientes
  */
     async validatePendingClosures(user_id, company_id, daily_cash_close_id) {
-        console.log(`Validando cierres pendientes para el usuario ${user_id}...`)
 
         // Obtener la fecha de ayer
         const yesterday = new Date(this.today)
@@ -567,7 +547,6 @@ module.exports = class SaveDailyCashClose {
 
         // Si no existe un cierre de ayer, verificar si hay transacciones de ayer que requieran cierre
         if (!yesterdayClose) {
-            console.log('No se encontró cierre del día anterior, verificando si hay transacciones pendientes...')
 
             // Verificar si hay facturas creadas ayer por este usuario
             const yesterdayInvoices = await this.invoices_model.findOne({
@@ -609,7 +588,5 @@ module.exports = class SaveDailyCashClose {
                 )
             }
         }
-
-        console.log('Validación de cierres pendientes completada.')
     }
 }

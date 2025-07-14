@@ -72,12 +72,10 @@ module.exports = {
 
             return new Promise((resolve, reject) => {
                 uploadStream.on('finish', () => {
-                    console.log("El archivo se ha subido correctamente.")
                     resolve(uploadStream?.gridFSFile)
                 })
 
                 uploadStream.on('error', async (err) => {
-                    console.log("Error al subir el archivo.")
                     if( session ) {
                         await session.abortTransaction();
                         await session.endSession();

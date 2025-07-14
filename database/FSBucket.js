@@ -12,7 +12,6 @@ const initializeGridFS = () => {
         bucket = new GridFSBucket(connection.db, {
             bucketName: 'uploads', // Nombre del bucket
         });
-        console.log('GridFSBucket inicializado');
     });
 }
 

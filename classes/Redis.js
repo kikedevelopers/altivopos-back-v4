@@ -108,9 +108,6 @@ class Redis {
             if (keys.length > 0) {
                 // Eliminar todas las claves encontradas
                 await redisClient.del(keys);
-                console.log(`Se eliminaron ${keys.length} claves con el patrón [${pattern}]`);
-            } else {
-                console.log(`No se encontraron claves con el patrón [${pattern}]`);
             }
             
             return true;

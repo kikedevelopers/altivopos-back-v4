@@ -29,7 +29,6 @@ module.exports = class ElectronicSaleInvoice extends ElectronicBillingCompanyInf
 
     async #sendInvoice(invoice) {
         try {
-            console.log("invoice___>", invoice)
             const response = await this.#axios.post(`${this.HOST_FACELECT}/invoice`, invoice, {
                 headers: {
                     'Authorization': `Bearer ${this.company_apidian_token}`
@@ -38,8 +37,6 @@ module.exports = class ElectronicSaleInvoice extends ElectronicBillingCompanyInf
             const electronic_invoice = (response.data || {})
             const response_dian = (electronic_invoice?.ResponseDian?.Envelope?.Body || {})
             const { IsValid="" } = (response_dian?.SendBillSyncResponse?.SendBillSyncResult || {})
-            console.log("------>", response_dian?.SendBillSyncResponse)
-            console.log("------>", response_dian?.SendBillSyncResponse?.SendBillSyncResult)
             if( IsValid === "true" ){
                 const { cufe="", QRStr="", urlinvoicexml="" } = (electronic_invoice || {})
                 

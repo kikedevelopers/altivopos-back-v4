@@ -44,7 +44,6 @@ module.exports = class DeleteCloseDailyInventory {
                 const Redis = require('../../../classes/Redis')
                 // Usar el método estático deletePattern en lugar de crear una instancia
                 await Redis.deletePattern(`${company_id}:inventory_*`)
-                console.log('Caché de inventario invalidado')
             } catch (redisError) {
                 console.error('Error al invalidar caché de inventario:', redisError)
                 // No interrumpir el flujo principal si hay error en Redis

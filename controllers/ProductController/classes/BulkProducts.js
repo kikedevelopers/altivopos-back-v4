@@ -165,13 +165,10 @@ module.exports = class BulkProducts {
             try {
                 const cacheKey = `${company_id}:pos_products`;
                 await Redis.delete(cacheKey);
-                console.log(`Caché eliminado: ${cacheKey} después de carga masiva de productos`);
             } catch (cacheError) {
                 console.error('Error al limpiar el caché de productos:', cacheError);
-                // No lanzamos el error para no interrumpir el flujo principal
             }
 
-            console.log(bulkWrite)
         } catch (error) {
             throw error
         }

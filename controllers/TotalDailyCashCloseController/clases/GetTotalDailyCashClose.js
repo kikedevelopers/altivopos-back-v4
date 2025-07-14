@@ -34,7 +34,6 @@ module.exports = class GetTotalDailyCashClose {
                 const cachedData = await this.Redis.get(cacheKey)
                 
                 if (cachedData) {
-                    console.log('Cierre total obtenido desde caché')
                     return cachedData // Ya está en formato JSON
                 }
                 
@@ -57,7 +56,6 @@ module.exports = class GetTotalDailyCashClose {
                 const cachedData = await this.Redis.get(cacheKey)
                 
                 if (cachedData) {
-                    console.log('Último cierre total obtenido desde caché')
                     return cachedData // Ya está en formato JSON
                 }
                 
@@ -122,7 +120,6 @@ module.exports = class GetTotalDailyCashClose {
             const cachedData = await this.Redis.get(cacheKey)
             
             if (cachedData) {
-                console.log('Listado de cierres totales obtenido desde caché')
                 return cachedData // Ya está en formato JSON
             }
             

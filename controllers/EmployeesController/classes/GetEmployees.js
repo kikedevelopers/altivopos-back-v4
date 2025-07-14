@@ -26,11 +26,6 @@ module.exports = class GetEmployees {
         try {
             if( this.mongoose_types.ObjectId.isValid(employee_id) === false ) throw new HttpError('El identificador del cliente no es valido.', 400, 'INVALID_ID')
             if( this.mongoose_types.ObjectId.isValid(company_id) === false ) throw new HttpError('El identificador del negocio no es valido.', 400, 'INVALID_ID')
-            
-            console.log({
-                _id: employee_id,
-                company: company_id,
-            })
 
             const employee = await this.employee_model.findOne({
                 _id: employee_id,

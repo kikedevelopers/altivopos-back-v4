@@ -24,8 +24,6 @@ module.exports = class SaveTotalDailyCashClose {
        // Configurar fecha de ayer para obtener el inventario inicial
        this.yesterday = new Date(this.today)
        this.yesterday.setDate(this.yesterday.getDate() - 1)
-       
-       console.log(`Fecha inicio: ${this.today.toISOString()}, Fecha fin: ${this.tomorrow.toISOString()}`)
     }
 
     /**
@@ -35,8 +33,6 @@ module.exports = class SaveTotalDailyCashClose {
      */
     async calculateInventoryData(company_id) {
         try {
-            console.log('Calculando datos de inventario...');
-            
             // 1. Obtener el cierre total del día anterior para tener el inventario inicial
             const previousClose = await this.total_daily_cash_close_model.findOne({
                 company: company_id,
@@ -53,14 +49,13 @@ module.exports = class SaveTotalDailyCashClose {
             // Para el inventario, procesamos TODAS las facturas, incluyendo las de crédito
             // ya que los productos salen físicamente del inventario aunque el pago sea diferido
             const invoiceIds = invoices.map(inv => inv._id);
-            console.log(`Se encontraron ${invoiceIds.length} facturas del día (incluyendo ventas a crédito).`);
             
             // 3. Obtener todas las líneas de factura del día
             const invoiceLines = await this.invoice_line_model.find({
                 invoice_id: { $in: invoiceIds }
             });
             
-            console.log(`Se encontraron ${invoiceLines.length} líneas de factura.`);
+            
             
             // 4. Obtener todas las compras del día
             const purchases = await this.purchase_model.find({
@@ -70,14 +65,13 @@ module.exports = class SaveTotalDailyCashClose {
             }).select('_id');
             
             const purchaseIds = purchases.map(p => p._id);
-            console.log(`Se encontraron ${purchaseIds.length} compras del día.`);
             
             // 5. Obtener todas las líneas de compra del día
             const purchaseLines = await this.purchase_line_model.find({
                 invoice_id: { $in: purchaseIds }
             });
             
-            console.log(`Se encontraron ${purchaseLines.length} líneas de compra.`);
+            
             
             // 6. Crear un conjunto de IDs de productos involucrados en transacciones
             const transactionProductIds = new Set();
@@ -111,7 +105,7 @@ module.exports = class SaveTotalDailyCashClose {
                 }
             }
             
-            console.log(`Se encontraron ${transactionProductIds.size} productos involucrados en transacciones.`);
+            
             
             // 7. Obtener solo los productos involucrados en transacciones
             const productIds = Array.from(transactionProductIds);
@@ -121,7 +115,7 @@ module.exports = class SaveTotalDailyCashClose {
                 isArchived: false
             }).select('_id name stock cost prices');
             
-            console.log(`Se obtuvieron ${products.length} productos de la base de datos.`);
+            
             
             // 8. Crear un mapa para almacenar los datos de inventario por producto
             const inventoryMap = new Map();
@@ -144,7 +138,6 @@ module.exports = class SaveTotalDailyCashClose {
             
             // 10. Si hay cierre anterior, actualizar el inventario inicial con esos datos
             if (previousClose && previousClose.inventory_details && previousClose.inventory_details.length > 0) {
-                console.log('Usando datos de inventario del cierre anterior');
                 
                 for (const detail of previousClose.inventory_details) {
                     const productId = detail.product.toString();
@@ -170,7 +163,6 @@ module.exports = class SaveTotalDailyCashClose {
                         const costValue = quantity * productData.cost;
                         productData.profit += ((line.item_totals ? line.item_totals.total : line.total) || 0) - costValue;
                         
-                        console.log(`Producto vendido: ${productData.product_name}, cantidad: ${quantity}, stock final: ${productData.final_stock}`);
                     }
                 }
                 
@@ -189,8 +181,6 @@ module.exports = class SaveTotalDailyCashClose {
                         productData.purchases_value += (line.item_totals ? line.item_totals.total : line.total) || 0;
                         productData.final_stock += quantity;
                         
-                        // Registrar en el log para depuración
-                        console.log(`Producto comprado: ${productData.product_name}, cantidad comprada: ${quantity}, stock final: ${productData.final_stock}`);
                     }
                 }
             }
@@ -204,7 +194,7 @@ module.exports = class SaveTotalDailyCashClose {
                            detail.initial_stock !== detail.final_stock;
                 });
             
-            console.log(`Se filtró de ${inventoryMap.size} a ${inventoryDetails.length} productos con movimientos.`);
+            
             
             // 14. Calcular totales para el resumen
             const inventorySummary = {
@@ -226,7 +216,7 @@ module.exports = class SaveTotalDailyCashClose {
                 inventorySummary.profit_value += detail.profit;
             }
             
-            console.log('Cálculo de inventario completado.');
+            
             return {
                 inventory_summary: inventorySummary,
                 inventory_details: inventoryDetails
@@ -304,18 +294,13 @@ module.exports = class SaveTotalDailyCashClose {
                 throw new HttpError('No hay cierres individuales para consolidar en el día actual.', 400)
             }
             
-            console.log(`Se encontraron ${dailyCloses.length} cierres individuales para consolidar.`)
             
-            // Imprimir los cierres para depuración
-            console.log('Cierres encontrados:', JSON.stringify(dailyCloses.map(c => ({ 
-                id: c._id, 
-                created_by: c.created_by 
-            })), null, 2));
+            
+            
             
             // Preparar los cierres individuales para incluirlos en el cierre total
             const included_closes = dailyCloses.map((close, index) => {
-                console.log(`Procesando cierre #${index + 1}:`, close._id?.toString());
-                console.log('created_by:', close.created_by);
+                
                 
                 // Asegurarse de que created_by existe y tiene la estructura correcta
                 if (!close.created_by || !close.created_by._id) {
@@ -493,20 +478,11 @@ module.exports = class SaveTotalDailyCashClose {
             
             // Calcular el total de traslados
             const total_transfers = transfers.reduce((sum, transfer) => sum + (transfer.amount || 0), 0)
-            console.log(`Total de traslados del día: ${total_transfers}, Cantidad: ${transfers.length}`)
+            
             
             // Calcular datos de inventario
-            console.log('Calculando datos de inventario para el cierre total...');
+            
             const inventoryData = await this.calculateInventoryData(company_id);
-            console.log('Datos de inventario obtenidos:', {
-                'Valor inicial': inventoryData.inventory_summary.initial_value,
-                'Valor final': inventoryData.inventory_summary.final_value,
-                'Ventas': inventoryData.inventory_summary.sales_value,
-                'Compras': inventoryData.inventory_summary.purchases_value,
-                'Costo': inventoryData.inventory_summary.cost_value,
-                'Ganancia': inventoryData.inventory_summary.profit_value,
-                'Productos': inventoryData.inventory_details.length
-            });
             
             // Crear o actualizar el cierre total
             let totalDailyClose
@@ -534,11 +510,11 @@ module.exports = class SaveTotalDailyCashClose {
                     totalDailyCloseData,
                     { new: true }
                 )
-                console.log(`Cierre total actualizado: ${totalDailyClose._id}`)
+                
             } else {
                 // Crear nuevo cierre
                 totalDailyClose = await this.total_daily_cash_close_model.create(totalDailyCloseData)
-                console.log(`Nuevo cierre total creado: ${totalDailyClose._id}`)
+                
             }
             
             // Invalidar el caché de Redis para asegurar que los datos estén actualizados
@@ -548,7 +524,7 @@ module.exports = class SaveTotalDailyCashClose {
                 await Redis.deletePattern(`total_daily_cash_close_${company_id}:*`)
                 // También invalidar caché de productos ya que el inventario ha cambiado
                 await Redis.deletePattern(`${company_id}:pos_products`)
-                console.log('Caché de cierres totales y productos invalidado correctamente')
+                
             } catch (redisError) {
                 console.error('Error al invalidar el caché de Redis:', redisError)
                 // No lanzamos el error para no interrumpir el flujo principal

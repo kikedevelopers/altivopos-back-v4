@@ -22,13 +22,11 @@ router.post('/Restaurant/SaveOrder{/:order_id}', async (req, res) => {
         // Limpiar caché de mesas para forzar una recarga fresca
         const tablesCacheKey = `${company_id}:pos_tables`
         await Redis.delete(tablesCacheKey)
-        console.log(`Caché eliminado: ${tablesCacheKey} después de guardar/actualizar orden`)
         
         // Limpiar caché de facturas relacionadas con esta compañía
         // Como no tenemos un invoice_id específico, limpiamos usando un patrón
         const invoicePattern = `invoice_data_${company_id}:*`
         await Redis.deletePattern(invoicePattern)
-        console.log(`Caché eliminado con patrón: ${invoicePattern} después de guardar/actualizar orden`)
 
         res.status(201).json(SuccessResponse({
             message: Boolean(order_id) ? `El pedido se actualizo exitosamente #P-${resp['order_number']}..` : `El pedido se registro exitosamente #P-${resp['order_number']}.`,
@@ -65,13 +63,11 @@ router.post('/Restaurant/CloseOrder/:order_id', async (req, res) => {
         // Limpiar caché de mesas para forzar una recarga fresca
         const tablesCacheKey = `${company_id}:pos_tables`
         await Redis.delete(tablesCacheKey)
-        console.log(`Caché eliminado: ${tablesCacheKey} después de cerrar orden`)
         
         // Limpiar caché de facturas relacionadas con esta compañía
         // Como no tenemos un invoice_id específico, limpiamos usando un patrón
         const invoicePattern = `invoice_data_${company_id}:*`
         await Redis.deletePattern(invoicePattern)
-        console.log(`Caché eliminado con patrón: ${invoicePattern} después de cerrar orden`)
 
         res.status(201).json(SuccessResponse({
             message: "",
@@ -93,7 +89,6 @@ router.post('/SaveTable{/:table_id}', async (req, res) => {
         const Redis = require('../classes/Redis')
         const cacheKey = `${company_id}:pos_tables`
         await Redis.delete(cacheKey)
-        console.log(`Cache limpiada para: ${cacheKey}`)
 
         res.status(201).json(SuccessResponse({
             message: Boolean(table_id) ? `Mesa actualizada exitosamente.` : `Mesa guardada exitosamente.`,

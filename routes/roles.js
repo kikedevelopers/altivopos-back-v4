@@ -9,7 +9,6 @@ router.post('/SaveRole{/:role_id}', async (req, res) => {
         const body = req.body
         const { role_id } = req.params
         const { user, company_id } = routeLocals(req)
-        console.log("🚀 ~ file: roles.js:12 ~ company_id:", company_id)
 
         const resp = await RoleController.SaveRole({
             ...body,
