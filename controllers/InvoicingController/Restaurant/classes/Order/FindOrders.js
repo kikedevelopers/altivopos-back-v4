@@ -62,6 +62,34 @@ module.exports = class FindOrders {
         }
     }
 
+    async getRemissionById({ company_id, order_id }){
+        try {
+            const company_oid = this.#company_oid(company_id)
+            const order_oid = this.#order_oid(order_id)
+
+            const invoice = await this.#invoice_models.findOne({ _id: order_oid, company: company_oid, invoice_type: "remission" })
+                .populate({
+                    path: 'invoice_lines',
+                    select: { invoice_id: 0, company: 0, createdAt: 0, updatedAt: 0 }
+                })
+                .populate({
+                    path: 'table',
+                    select: { name: 1 }
+                })
+                .populate({
+                    path: 'customer',
+                    select: { name: 1, email: 1, phone_number: 1, address: 1, business_name: 1 }
+                })
+                .select({ updatedAt: 0, company: 0 })
+                .lean()
+
+            return invoice
+            
+        } catch (error) {
+            throw error
+        }
+    }
+
     #company_oid(company_id){
         const company_oid = company_id || this.company_id
         if( (this.#isValidObjectId(company_oid) === false) ){
@@ -77,4 +105,6 @@ module.exports = class FindOrders {
         }
         return order_oid
     }
+
+
 }

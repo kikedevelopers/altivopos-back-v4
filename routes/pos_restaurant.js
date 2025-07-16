@@ -53,6 +53,22 @@ router.get('/Restaurant/GetOrder/:order_id', async (req, res) => {
     }
 })
 
+router.get('/Restaurant/GetRemissionById/:order_id', async (req, res) => { 
+    try {
+        const body = req.body
+        const { order_id } = req.params
+        const { user, company_id } = routeLocals(req)
+        const resp = await RestaurantController.getRemissionById({ ...body, order_id, user, company_id })
+
+        res.status(201).json(SuccessResponse({
+            message: "Remisión obtenida exitosamente.",
+            payload: resp
+        }))
+    } catch (error) {
+        throw error
+    }
+})
+
 router.post('/Restaurant/CloseOrder/:order_id', async (req, res) => {
     try {
         const body = req.body

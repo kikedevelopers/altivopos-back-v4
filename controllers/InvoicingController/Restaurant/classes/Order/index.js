@@ -28,6 +28,12 @@ module.exports = class Order {
         return await findOrder.one(payload)
     }
 
+    static async getRemissionById(payload){
+        const FindOrders = require('./FindOrders')
+        const findOrder = new FindOrders({})
+        return await findOrder.getRemissionById(payload)
+    }
+
     static async getRestaurantOrders(payload){
         const FindOrders = require('./FindOrders')
         const findOrder = new FindOrders({})

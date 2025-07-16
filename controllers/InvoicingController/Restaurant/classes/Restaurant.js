@@ -108,6 +108,15 @@ module.exports = class Restaurant {
         }
     }
 
+    static async getRemissionById(payload) {
+        try {
+            const Order = require('./Order')
+            return await Order.getRemissionById(payload)
+        } catch (error) {
+            throw error
+        }
+    }
+
     static async findAllTables(payload) {
         try {
             const Table = require('./Tables')

@@ -29,6 +29,13 @@ module.exports = {
             throw error
         }
     },
+    getRemissionById: async (payload) => {
+        try {
+            return await Restaurant.getRemissionById(payload)
+        } catch (error) {
+            throw error
+        }
+    },
 
     // Mesas
     saveTable: async (payload) => {
