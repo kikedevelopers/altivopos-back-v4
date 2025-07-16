@@ -52,3 +52,10 @@ Thumbs.db
 pnpm-lock.yaml
 logs/
 backups/
+
+# Docker
+
+docker-compose.yml
+Dockerfile
+README-docker.md
+setup-docker.sh
