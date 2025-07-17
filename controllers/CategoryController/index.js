@@ -23,4 +23,11 @@ module.exports = {
             throw error
         }
     },
+    ChangeStatusCategory: async (payload) => {
+        try {
+            return await new Category().changeStatus(payload)
+        } catch (error) {
+            throw error
+        }
+    },
 }

@@ -57,4 +57,12 @@ module.exports = class Category {
         return await findCategory.pos(payload)
     }
 
+    async changeStatus(payload){
+        const ChangeStatusCategory = require("./ChangeStatusCategory")
+
+        const changeStatusCategory = new ChangeStatusCategory()
+
+        return await changeStatusCategory.exec(payload)
+    }
+
 }

@@ -26,6 +26,25 @@ router.post('/SaveCategory{/:category_id}', async (req, res) => {
         throw error
     }
 })
+router.post('/ChangeStatusCategory/:category_id', async (req, res) => {
+    try {
+        const { user, company_id } = routeLocals(req)
+        const { category_id } = req.params
+
+        const resp = await CategoryController.ChangeStatusCategory({
+            category_id,
+            user,
+            company_id
+        })
+
+        res.status(201).json(SuccessResponse({
+            message: 'Categoría actualizada exitosamente.',
+            payload: resp
+        }))
+    } catch (error) {
+        throw error
+    }
+})
 
 router.get('/GetCategories', async (req, res) => {
     try {
