@@ -35,6 +35,32 @@ module.exports = class FindCategory {
         }
     }
 
+    
+    async allCategoriesByCompany({ company_id }){
+        try {
+            const compony_oid = this.#company_oid(company_id);
+
+            const categories = await this.category_model.find({
+                    company: compony_oid
+                })
+                .select({ updatedAt: 0, company: 0 })
+                .sort({ createdAt: -1 })
+                .lean()
+
+            if( categories.length >= 1 ){
+                const categories_ids = categories.map((category) => (category?._id) )
+                const products = await this.#model_product.find({ company: compony_oid, category: { $in: categories_ids }, isArchived: false }).select({ category: 1 }).lean()
+                categories.forEach((category) => {
+                    category.products_length = products.filter((product) => product.category.equals(category._id) ).length
+                })
+            }
+
+            return categories
+        } catch (error) {
+            throw error
+        }
+    }
+
     async one({ category_id, company_id }){
         try {
             const compony_oid = this.#company_oid(company_id);

@@ -16,6 +16,13 @@ module.exports = {
             throw error
         }
     },
+    GetCategoriesByCompany: async (payload) => {
+        try {
+            return await new Category().getAllCategoriesByCompany(payload)
+        } catch (error) {
+            throw error
+        }
+    },
     GetCategory: async (payload) => {
         try {
             return await new Category().getOne(payload)

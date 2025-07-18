@@ -37,6 +37,16 @@ module.exports = class Category {
         return await findCategory.all(payload)
     }
 
+    async getAllCategoriesByCompany(payload){
+        const FindCategory = require("./FindCategory")
+
+        const findCategory = new FindCategory({
+            category_model: this.category_model,
+        })
+
+        return await findCategory.allCategoriesByCompany(payload)
+    }
+
     async getOne(payload){
         const FindCategory = require("./FindCategory")
 

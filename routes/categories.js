@@ -62,6 +62,21 @@ router.get('/GetCategories', async (req, res) => {
     }
 })
 
+router.get('/GetCategoriesByCompany', async (req, res) => {
+    try {
+        const { user, company_id } = routeLocals(req)
+
+        const resp = await CategoryController.GetCategoriesByCompany({ user, company_id })
+
+        res.status(201).json(SuccessResponse({
+            message: 'Lista de categorías obtenida exitosamente.',
+            payload: resp
+        }))
+    } catch (error) {
+        throw error
+    }
+})
+
 router.get('/GetCategory/:category_id', async (req, res) => {
     try {
         const { user, company_id } = routeLocals(req)
