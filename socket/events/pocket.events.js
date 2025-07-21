@@ -49,7 +49,7 @@ module.exports = ({ socket, io, user_type }) => {
     })
 
     // Streams Events
-    pocket_stream.on('change', async (change) => {
+    /* pocket_stream.on('change', async (change) => {
         try {
             const isValidObjectId = require('mongoose').isValidObjectId
             const { fullDocument, operationType } = (change || {})
@@ -66,9 +66,9 @@ module.exports = ({ socket, io, user_type }) => {
         } catch (error) {
             throw error
         }
-    })
+    }) */
     
-    movement_stream.on('change', async (change) => {
+    /* movement_stream.on('change', async (change) => {
         try {
             const isValidObjectId = require('mongoose').isValidObjectId
             const { fullDocument, operationType } = (change || {})
@@ -85,6 +85,6 @@ module.exports = ({ socket, io, user_type }) => {
         } catch (error) {
             throw error
         }
-    })
+    }) */
 
 }
