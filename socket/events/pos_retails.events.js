@@ -16,13 +16,13 @@ module.exports = ({ socket, io, user_type }) => {
     // Filtrar streams por compañía para reducir la carga
     let invoice_stream = null;
     
-   /*  if (COMPANY_ID) {
+    if (COMPANY_ID) {
         invoice_stream = InvoiceModel.watch([
             { $match: { 'fullDocument.company': COMPANY_ID } }
         ], { fullDocument: 'updateLookup' });
         
         console.log(`Stream retail inicializado para compañía ${COMPANY_ID}, socket ${socket.id}`);
-    } */
+    }
 
     socket.on('get_order_list', async () => {
         const dayjs = require("dayjs");
@@ -103,7 +103,7 @@ module.exports = ({ socket, io, user_type }) => {
     };
 
     // Streams Events
-   /*  if (invoice_stream) {
+    if (invoice_stream) {
         invoice_stream.on('change', async (change) => {
             const dayjs = require("dayjs");
             try {
@@ -145,7 +145,7 @@ module.exports = ({ socket, io, user_type }) => {
                 // No lanzar el error para evitar que el stream se detenga
             }
         });
-    } */
+    }
 
     // Cerrar streams al desconectar el socket para liberar recursos
     socket.on('disconnect', () => {
