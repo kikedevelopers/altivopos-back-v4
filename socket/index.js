@@ -46,6 +46,19 @@ module.exports = (io) => {
         socket.join(`${company_id}`)
         console.log(`Nuevo cliente conectado ${socket.id}, en la sala ${company_id} tipo - ${user_type}`);
 
+        // Inicializar los streams de MongoDB antes de registrar los eventos
+        try {
+            const MongoStreams = require('./streams/MongoStreams');
+            console.log(`[socket/index] Inicializando streams para cliente ${socket.id}`);
+            // Forzar la inicialización de los streams antes de registrar los eventos
+            MongoStreams.getPocketStream();
+            MongoStreams.getMovementStream();
+            MongoStreams.getBankStream();
+            console.log(`[socket/index] Streams inicializados correctamente para cliente ${socket.id}`);
+        } catch (error) {
+            console.error(`[socket/index] Error al inicializar streams:`, error);
+        }
+
         sessionEvents({ io, socket, user_type }) // Eventos de la session del usuario.
         posEvents({ io, socket, user_type }) // Eventos del punto de venta.
         posRetailsEvents({ io, socket, user_type }) // Eventos del punto de venta retail.

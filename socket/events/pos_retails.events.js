@@ -1,157 +1,223 @@
 const emit = require("../emit");
 const InvoiceModel = require('../../database/models/Invoices');
-const debounce = require('../debounce');
-
-// Mapa para almacenar funciones debounced por compañía
-const debouncedRetailEmits = new Map();
-
-// Mapa para agrupar eventos de cambio por compañía
-const retailStreamEvents = new Map();
+const Redis = require('../../classes/Redis');
 
 module.exports = ({ socket, io, user_type }) => {
     const socket_context = (socket?.locals || {})
     const COMPANY_ID = socket_context?.company?._id
     const COMPANY_ROOM_NAME = `${COMPANY_ID}`
-
-    // Filtrar streams por compañía para reducir la carga
-    let invoice_stream = null;
     
-    if (COMPANY_ID) {
-        invoice_stream = InvoiceModel.watch([
-            { $match: { 'fullDocument.company': COMPANY_ID } }
-        ], { fullDocument: 'updateLookup' });
-        
-        console.log(`Stream retail inicializado para compañía ${COMPANY_ID}, socket ${socket.id}`);
-    }
-
-    socket.on('get_order_list', async () => {
+    // Función para obtener órdenes del día actual
+    const getRetailOrders = async (companyId) => {
         const dayjs = require("dayjs");
-        try {
-            const init_date = dayjs().startOf("day").toDate()
-            const end_date = dayjs().endOf("day").toDate()
+        const init_date = dayjs().startOf("day").toDate()
+        const end_date = dayjs().endOf("day").toDate()
 
-            const orders = await InvoiceModel.find({
-                company: COMPANY_ID,
-                invoice_type: "order",
-                createdAt: {
-                    $gte: init_date,
-                    $lte: end_date,
-                }
-            })
-            .populate({
-                path: "customer",
-                select: { name: 1 }
-            })
-            .populate({
-                path: "table",
-                select: { name: 1, _id: 1 }
-            })
-            .sort({ createdAt: -1 })
-            .select({ invoice_type: 1, order_number: 1, total: 1, balance: 1, created_by: 1, createdAt: 1 })
-            .lean()
-
-            socket.emit("retail_order_list", orders);
-        } catch (error) {
-            throw error
-        }
-    })
-    
-    socket.on('get_remission_list', async () => {
-        const dayjs = require("dayjs");
-        try {
-            const init_date = dayjs().startOf("day").toDate()
-            const end_date = dayjs().endOf("day").toDate()
-
-            const remissions = await InvoiceModel.find({
-                company: COMPANY_ID,
-                invoice_type: "remission",
-                createdAt: {
-                    $gte: init_date,
-                    $lte: end_date,
-                }
-            })
-            .populate({
-                path: "customer",
-                select: { name: 1 }
-            })
-            .sort({ remission_number: -1 })
-            .select({ invoice_type: 1, electronic_document: 1, remission_number: 1, total: 1, balance: 1, created_by: 1, createdAt: 1 })
-            .lean()
-
-            socket.emit("retail_remission_list", remissions);
-        } catch (error) {
-            throw error
-        }
-    })
-
-    // Función para obtener o crear una función debounced para una compañía específica
-    const getOrCreateDebouncedEmit = (companyId) => {
-        if (!debouncedRetailEmits.has(companyId)) {
-            // Crear una nueva función debounced para esta compañía
-            const debouncedFn = debounce((companyRoomName) => {
-                console.log(`Debounced emit re_request_data para compañía ${companyId}`);
-                io.to(companyRoomName).emit("re_request_data", {
-                    code: "UPDATE_ORDER_LIST",
-                    message: "Actualizar listas de pedidos."
-                });
-            }, 2000); // Aumentado a 2000ms para reducir la frecuencia de emisiones
-            
-            debouncedRetailEmits.set(companyId, debouncedFn);
-        }
-        
-        return debouncedRetailEmits.get(companyId);
+        return await InvoiceModel.find({
+            company: companyId,
+            invoice_type: "order",
+            createdAt: {
+                $gte: init_date,
+                $lte: end_date,
+            }
+        })
+        .populate({
+            path: "customer",
+            select: { name: 1 }
+        })
+        .sort({ createdAt: -1 })
+        .select({ invoice_type: 1, order_number: 1, total: 1, balance: 1, created_by: 1, createdAt: 1 })
+        .lean()
     };
 
-    // Streams Events
-    if (invoice_stream) {
-        invoice_stream.on('change', async (change) => {
-            const dayjs = require("dayjs");
-            try {
-                const isValidObjectId = require('mongoose').isValidObjectId
-                const { fullDocument, operationType } = (change || {})
-                if( ["insert", "update"].includes(operationType) ){
-                    const { company, invoice_type, createdAt } = (fullDocument || {})
+    // Función para obtener remisiones del día actual
+    const getRetailRemissions = async (companyId) => {
+        const dayjs = require("dayjs");
+        const init_date = dayjs().startOf("day").toDate()
+        const end_date = dayjs().endOf("day").toDate()
 
-                    const resend_invoice_data = [
-                        ((invoice_type === "order") || (invoice_type === "remission")),
-                        isValidObjectId(company),
-                        (dayjs(createdAt).format("DD-MM-YYYY") === dayjs().format("DD-MM-YYYY"))
-                    ].every((condition) => (condition === true))
-
-                    if( (resend_invoice_data === true) ){
-                        // Usar un debounce adicional a nivel de stream para evitar múltiples emisiones
-                        // cuando se producen varios eventos de cambio en un corto período de tiempo
-                        const companyId = company.toString();
-                        const companyRoomName = `${companyId}`;
-                        
-                        if (!retailStreamEvents.has(companyId)) {
-                            console.log(`Configurando debounce de stream retail para compañía ${companyId}`);
-                            
-                            retailStreamEvents.set(companyId, debounce(() => {
-                                console.log(`Ejecutando debounced stream retail para compañía ${companyId}`);
-                                // Usar la función debounced para esta compañía
-                                const debouncedEmit = getOrCreateDebouncedEmit(companyId);
-                                debouncedEmit(companyRoomName);
-                            }, 3000)); // Aumentado a 3000ms para el stream (más largo que el debounce de emisión)
-                        }
-                        
-                        // Llamar a la función debounced del stream
-                        const debouncedStreamHandler = retailStreamEvents.get(companyId);
-                        debouncedStreamHandler();
-                    }
-                }
-            } catch (error) {
-                console.error("Error en el stream de invoices (retail):", error);
-                // No lanzar el error para evitar que el stream se detenga
+        return await InvoiceModel.find({
+            company: companyId,
+            invoice_type: "remission",
+            createdAt: {
+                $gte: init_date,
+                $lte: end_date,
             }
-        });
-    }
+        })
+        .populate({
+            path: "customer",
+            select: { name: 1 }
+        })
+        .sort({ remission_number: -1 })
+        .select({ invoice_type: 1, electronic_document: 1, remission_number: 1, total: 1, balance: 1, created_by: 1, createdAt: 1 })
+        .lean()
+    };
+    
+    // Nota: Ya no necesitamos emitir pos:update_invoice_data porque ahora enviamos directamente los datos actualizados
+    
+    console.log(`Socket retail inicializado para compañía ${COMPANY_ID}, socket ${socket.id}`);
 
-    // Cerrar streams al desconectar el socket para liberar recursos
-    socket.on('disconnect', () => {
-        if (invoice_stream) {
-            invoice_stream.close();
-            console.log(`Stream de retail cerrado para socket ${socket.id}`);
+    // Evento para solicitar órdenes de retail
+    const handleGetOrders = async () => {
+        try {
+            const orders = await getRetailOrders(COMPANY_ID);
+            socket.emit("retail_order_list", orders);
+            console.log(`Enviadas ${orders.length} órdenes retail al socket ${socket.id}`);
+        } catch (error) {
+            console.error('Error al solicitar órdenes retail:', error);
+            socket.emit("retail_order_list", []);
         }
+    };
+
+    socket.on('get_order_list', handleGetOrders);
+    socket.on('pos:get_orders', handleGetOrders);
+
+    // Evento para solicitar remisiones de retail
+    const handleGetRemissions = async () => {
+        try {
+            const remissions = await getRetailRemissions(COMPANY_ID);
+            socket.emit("retail_remission_list", remissions);
+            console.log(`Enviadas ${remissions.length} remisiones retail al socket ${socket.id}`);
+        } catch (error) {
+            console.error('Error al solicitar remisiones retail:', error);
+            socket.emit("retail_remission_list", []);
+        }
+    };
+
+    socket.on('get_remission_list', handleGetRemissions);
+    socket.on('pos:get_remissions', handleGetRemissions);
+
+    // Eventos para guardar órdenes de retail
+    socket.on('pos:save_retail_order', async (payload) => {
+        try {
+            if (!payload || !COMPANY_ID) {
+                socket.emit('pos:retail_order_saved', { 
+                    success: false, 
+                    message: 'Datos de orden inválidos o compañía no identificada' 
+                });
+                return;
+            }
+            
+            // Importar la clase Order para manejar la lógica de guardar
+            const Order = require('../../controllers/InvoicingController/Retail/classes/Order');
+            
+            // Instanciar la clase Order y luego llamar al método save
+            const order = new Order();
+            const result = await order.save(payload);
+            
+            // Limpiar caché Redis para forzar recarga de datos frescos
+            await Redis.del(`${COMPANY_ID}:pos_retail_orders`);
+            console.log(`Caché eliminado: ${COMPANY_ID}:pos_retail_orders para obtener órdenes actualizadas`);
+            
+            // Obtener órdenes actualizadas y enviarlas a todos los clientes en la sala
+            const updatedOrders = await getRetailOrders(COMPANY_ID);
+            io.to(COMPANY_ROOM_NAME).emit("retail_order_list", updatedOrders);
+            console.log(`Enviadas ${updatedOrders.length} órdenes retail actualizadas a todos los clientes`);
+            
+            // Responder al cliente que realizó la acción
+            socket.emit('pos:retail_order_saved', { 
+                success: true, 
+                message: 'Orden guardada correctamente',
+                order: result
+            });
+            
+        } catch (error) {
+            console.error('Error al guardar orden retail:', error);
+            socket.emit('pos:retail_order_saved', { 
+                success: false, 
+                message: error.message || 'Error al guardar la orden' 
+            });
+        }
+    });
+    
+    // Eventos para cerrar órdenes de retail
+    socket.on('pos:close_retail_order', async (payload) => {
+        try {
+            if (!payload || !COMPANY_ID) {
+                socket.emit('pos:retail_order_closed', { 
+                    success: false, 
+                    message: 'Datos de orden inválidos o compañía no identificada' 
+                });
+                return;
+            }
+            
+            // Importar la clase Order para manejar la lógica de cerrar
+            const Order = require('../../controllers/InvoicingController/Retail/classes/Order');
+            
+            // Instanciar la clase Order y luego llamar al método closeOrder
+            const order = new Order();
+            const result = await order.closeOrder(payload, { REDIS_KEY_ORDER_DATA: `${COMPANY_ID}:pos_retail_orders` });
+            
+            // Limpiar caché Redis para forzar recarga de datos frescos
+            await Redis.del(`${COMPANY_ID}:pos_retail_orders`);
+            console.log(`Caché eliminado: ${COMPANY_ID}:pos_retail_orders para obtener órdenes actualizadas`);
+            
+            // Obtener órdenes actualizadas y enviarlas a todos los clientes en la sala
+            const updatedOrders = await getRetailOrders(COMPANY_ID);
+            io.to(COMPANY_ROOM_NAME).emit("retail_order_list", updatedOrders);
+            console.log(`Enviadas ${updatedOrders.length} órdenes retail actualizadas a todos los clientes`);
+            
+            // Responder al cliente que realizó la acción
+            socket.emit('pos:retail_order_closed', { 
+                success: true, 
+                message: 'Orden cerrada correctamente',
+                order: result
+            });
+            
+        } catch (error) {
+            console.error('Error al cerrar orden retail:', error);
+            socket.emit('pos:retail_order_closed', { 
+                success: false, 
+                message: error.message || 'Error al cerrar la orden' 
+            });
+        }
+    });
+    
+    // Eventos para guardar remisiones de retail
+    socket.on('pos:save_retail_remission', async (payload) => {
+        try {
+            if (!payload || !COMPANY_ID) {
+                socket.emit('pos:retail_remission_saved', { 
+                    success: false, 
+                    message: 'Datos de remisión inválidos o compañía no identificada' 
+                });
+                return;
+            }
+            
+            // Importar la clase Remission para manejar la lógica de guardar
+            const Remission = require('../../controllers/InvoicingController/Retail/classes/Remission');
+            
+            // Instanciar la clase Remission y luego llamar al método save
+            const remission = new Remission();
+            const result = await remission.save(payload);
+            
+            // Limpiar caché Redis para forzar recarga de datos frescos
+            await Redis.del(`${COMPANY_ID}:pos_remissions`);
+            console.log(`Caché eliminado: ${COMPANY_ID}:pos_remissions para obtener remisiones actualizadas`);
+            
+            // Obtener remisiones actualizadas y enviarlas a todos los clientes en la sala
+            const updatedRemissions = await getRetailRemissions(COMPANY_ID);
+            io.to(COMPANY_ROOM_NAME).emit("retail_remission_list", updatedRemissions);
+            console.log(`Enviadas ${updatedRemissions.length} remisiones retail actualizadas a todos los clientes`);
+            
+            // Responder al cliente que realizó la acción
+            socket.emit('pos:retail_remission_saved', { 
+                success: true, 
+                message: 'Remisión guardada correctamente',
+                remission: result
+            });
+            
+        } catch (error) {
+            console.error('Error al guardar remisión retail:', error);
+            socket.emit('pos:retail_remission_saved', { 
+                success: false, 
+                message: error.message || 'Error al guardar la remisión' 
+            });
+        }
+    });
+
+    // Limpiar recursos al desconectar el socket
+    socket.on('disconnect', () => {
+        console.log(`Socket retail desconectado: ${socket.id}`);
     });
 }

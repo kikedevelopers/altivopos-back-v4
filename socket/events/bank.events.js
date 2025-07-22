@@ -1,4 +1,6 @@
 const emit = require("../emit");
+const MongoStreams = require('../streams/MongoStreams');
+const isValidObjectId = require('mongoose').isValidObjectId;
 const Bank = require('../../database/models/Bank');
 const Movement = require('../../database/models/Movement');
 
@@ -9,9 +11,9 @@ module.exports = ({ socket, io, user_type }) => {
     const ROOM_NAME = `${COMPANY_ID}`
     // const USER_ID = (locals?.user?._id || null)
 
-    const bank_stream = Bank.watch([], { fullDocument: 'updateLookup' });
-    const movement_stream = Movement.watch([], { fullDocument: 'updateLookup' });
-
+    // Nota: No necesitamos obtener los streams directamente aquí
+    // ya que el patrón Singleton se encarga de su gestión internamente
+    
     socket.on('bank:get_banks', async () => {
         try {
             const FinancialManagement = require("../../controllers/FinancialManagementController/classes/FinancialManagement");
@@ -49,43 +51,70 @@ module.exports = ({ socket, io, user_type }) => {
         }
     })
 
-    // Streams Events
-    bank_stream.on('change', async (change) => {
-        try {
-            const isValidObjectId = require('mongoose').isValidObjectId
-            const { fullDocument, operationType } = (change || {})
-            if( ["insert", "update"].includes(operationType) ){
-                const { company } = (fullDocument || {})
-
-                if( (isValidObjectId(company) === true) ){
-                    io.to(ROOM_NAME).emit('bank:update_banks_data', {
-                        code: "BANK_DATA_UPDATED",
-                        message: "Actualizar información."
-                    })
+    // Registrar listeners para los streams usando el patrón Singleton
+    if (COMPANY_ID && isValidObjectId(COMPANY_ID)) {
+        
+        // Registrar listener para el stream de Bank
+        const bankListener = async (change) => {
+            try {
+                const { fullDocument, operationType, documentKey } = (change || {})
+                
+                if (["insert", "update"].includes(operationType)) {
+                    const { company } = (fullDocument || {})
+                    
+                    if (company && company.toString() === COMPANY_ID.toString()) {
+                        io.to(ROOM_NAME).emit('bank:update_banks_data', {
+                            code: "BANK_DATA_UPDATED",
+                            message: "Actualizar información."
+                        })
+                        io.to(ROOM_NAME).emit('bank:update_banks_data', {
+                            code: "BANK_DATA_UPDATED",
+                            message: "Actualizar información."
+                        })
+                    }
                 }
+            } catch (error) {
+                console.error("Error en bank listener:", error)
             }
-        } catch (error) {
-            throw error
-        }
-    })
-
-    movement_stream.on('change', async (change) => {
-        try {
-            const isValidObjectId = require('mongoose').isValidObjectId
-            const { fullDocument, operationType } = (change || {})
-            if( ["insert", "update"].includes(operationType) ){
-                const { company } = (fullDocument || {})
-
-                if( (isValidObjectId(company) === true) ){
-                    io.to(ROOM_NAME).emit('bank:update_banks_data', {
-                        code: "BANK_DATA_UPDATED",
-                        message: "Actualizar información."
-                    })
+        };
+        
+        // Registrar listener para el stream de movimientos
+        const movementListener = async (change) => {
+            try {
+                const { fullDocument, operationType, documentKey } = (change || {})
+                
+                if (["insert", "update"].includes(operationType)) {
+                    const { company } = (fullDocument || {})
+                    
+                    if (company && company.toString() === COMPANY_ID.toString()) {
+                        io.to(ROOM_NAME).emit('bank:update_banks_data', {
+                            code: "BANK_DATA_UPDATED",
+                            message: "Actualizar información."
+                        })
+                        io.to(ROOM_NAME).emit('bank:update_banks_data', {
+                            code: "BANK_DATA_UPDATED",
+                            message: "Actualizar información."
+                        })
+                    }
                 }
+            } catch (error) {
+                console.error("Error en bank movement listener:", error)
             }
+        };
+        
+        // Registrar los listeners en el Singleton
+        try {
+            MongoStreams.registerBankListener(COMPANY_ID, 'bank', bankListener);
+            MongoStreams.registerMovementListener(COMPANY_ID, 'bank', movementListener);
         } catch (error) {
-            throw error
+            console.error(`[bank.events] Error al registrar listeners:`, error);
         }
-    })
+        
+        // Limpiar listeners cuando el socket se desconecta
+        socket.on('disconnect', () => {
+            MongoStreams.removeBankListener(COMPANY_ID, 'bank');
+            MongoStreams.removeMovementListener(COMPANY_ID, 'bank');
+        });
+    }
 
 }

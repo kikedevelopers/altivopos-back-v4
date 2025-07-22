@@ -1,6 +1,6 @@
 const emit = require("../emit");
-const Pocket = require('../../database/models/Pocket');
-const Movement = require('../../database/models/Movement');
+const MongoStreams = require('../streams/MongoStreams');
+const isValidObjectId = require('mongoose').isValidObjectId;
 
 module.exports = ({ socket, io, user_type }) => {
     const locals = (socket?.locals || {})
@@ -9,8 +9,8 @@ module.exports = ({ socket, io, user_type }) => {
     const ROOM_NAME = `${COMPANY_ID}`
     // const USER_ID = (locals?.user?._id || null)
 
-    const pocket_stream = Pocket.watch([], { fullDocument: 'updateLookup' });
-    const movement_stream = Movement.watch([], { fullDocument: 'updateLookup' });
+    // Nota: No necesitamos obtener los streams directamente aquí
+    // ya que el patrón Singleton se encarga de su gestión internamente
 
     socket.on('financial_management:get_company_capital_data', async () => {
         try {
@@ -35,25 +35,42 @@ module.exports = ({ socket, io, user_type }) => {
         }
     })
 
-    // Streams Events
-    
-    movement_stream.on('change', async (change) => {
-        try {
-            const isValidObjectId = require('mongoose').isValidObjectId
-            const { fullDocument, operationType } = (change || {})
-            if( ["insert", "update"].includes(operationType) ){
-                const { company } = (fullDocument || {})
+    // Registrar listeners para los streams usando el patrón Singleton
+    if (COMPANY_ID && isValidObjectId(COMPANY_ID)) {
+        
+        
+        // Definir el listener para el stream de movimientos
+        const movementListener = async (change) => {
+            try {
+                const { fullDocument, operationType, documentKey } = (change || {})
 
-                if( (isValidObjectId(company) === true) ){
-                    io.to(ROOM_NAME).emit('financial_management:update_company_movements_data', {
-                        code: "COMPANY_MOVEMENTS_UPDATED",
-                        message: "Actualizar información."
-                    })
+                
+                if (["insert", "update", "replace"].includes(operationType) && fullDocument) {
+                    const { company } = fullDocument;
+                    
+                    if (company && company.toString() === COMPANY_ID.toString()) {
+                        io.to(ROOM_NAME).emit('financial_management:update_company_movements_data', {
+                            code: "COMPANY_MOVEMENTS_UPDATED",
+                            message: "Actualizar información."
+                        });
+                    }
                 }
+            } catch (error) {
+                console.error("[financial_management] Error en financial management listener:", error);
             }
+        };
+        
+        // Registrar el listener en el Singleton con manejo de errores
+        try {
+            MongoStreams.registerMovementListener(COMPANY_ID, 'financial_management', movementListener);
+            
+            // Limpiar listeners cuando el socket se desconecta
+            socket.on('disconnect', () => {
+                MongoStreams.removeMovementListener(COMPANY_ID, 'financial_management');
+            });
         } catch (error) {
-            throw error
+            console.error(`[financial_management] Error al registrar listener:`, error);
         }
-    })
+    }
 
 }
