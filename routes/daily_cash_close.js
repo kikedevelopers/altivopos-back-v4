@@ -10,10 +10,12 @@ const router = require('express').Router()
 router.post('/SaveDailyCashClose', async (req, res) => { 
     try {
         const { user, company_id } = routeLocals(req)
+        const { date } = req.body
 
         const resp = await DailyCashCloseController.SaveDailyCashClose({
             user,
-            company_id
+            company_id,
+            date
         })
 
         res.status(201).json(SuccessResponse({

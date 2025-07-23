@@ -88,17 +88,38 @@ module.exports = class GetDailyCashClose {
                 query.status = filters.status
             }
 
+            // Manejo de filtros de fecha
             if (filters.start_date && filters.end_date) {
-                const startDate = new Date(filters.start_date)
-                const endDate = new Date(filters.end_date)
-                
-                // Asegurar que las fechas son válidas
-                if (!isNaN(startDate.getTime()) && !isNaN(endDate.getTime())) {
-                    query.date = {
-                        $gte: startDate,
-                        $lte: endDate
+                try {
+                    // Convertir las fechas a objetos Date y ajustar las horas
+                    const startDate = new Date(filters.start_date)
+                    startDate.setHours(0, 0, 0, 0)
+                    
+                    const endDate = new Date(filters.end_date)
+                    endDate.setHours(23, 59, 59, 999) // Establecer al final del día
+                    
+                    // Asegurar que las fechas son válidas
+                    if (!isNaN(startDate.getTime()) && !isNaN(endDate.getTime())) {
+                        // Usar $gte (mayor o igual que) para la fecha de inicio
+                        // y $lte (menor o igual que) para la fecha de fin
+                        query.date = {
+                            $gte: startDate,
+                            $lte: endDate
+                        }
+                        
+                        console.log('Filtro de fechas aplicado:', {
+                            start_date: startDate.toISOString(),
+                            end_date: endDate.toISOString(),
+                            query: JSON.stringify(query)
+                        })
+                    } else {
+                        console.log('Fechas inválidas:', { start_date: filters.start_date, end_date: filters.end_date })
                     }
+                } catch (error) {
+                    console.error('Error al procesar fechas:', error)
                 }
+            } else {
+                console.log('No se proporcionaron fechas para filtrar')
             }
 
             // Contar el total de documentos que coinciden con la consulta

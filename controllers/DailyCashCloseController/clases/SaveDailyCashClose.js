@@ -11,26 +11,35 @@ module.exports = class SaveDailyCashClose {
         this.invoice_payments_model = require('../../../database/models/InvoicePayments')
         this.purchase_payments_model = require('../../../database/models/PurchasePayments')
 
-        // Configurar fechas para filtrar transacciones del día actual
-        this.today = new Date()
-        this.today.setHours(0, 0, 0, 0)
-
-        this.tomorrow = new Date(this.today)
-        this.tomorrow.setDate(this.tomorrow.getDate() + 1)
-
         this.transactions = []
     }
 
     /**
      * Ejecuta el proceso de guardar un cierre de caja diario
      * @param {Object} payload - Datos para el cierre de caja
+     * @param {String} payload.company_id - ID de la compañía
+     * @param {String} [payload.daily_cash_close_id] - ID del cierre de caja (para actualización)
+     * @param {String} [payload.date] - Fecha específica para el cierre (formato YYYY-MM-DD)
      * @returns {Promise<Object>} - Cierre de caja guardado
      */
-    async exec({ user, company_id, daily_cash_close_id }) {
+    async exec({ user, company_id, daily_cash_close_id, date }) {
         try {
             if (!isValidObjectId(company_id)) {
                 throw new HttpError('El ID de la compañía no es válido.', 400)
             }
+            
+            // Configurar fechas para filtrar transacciones
+            // Si se proporciona una fecha específica, usarla; de lo contrario, usar la fecha actual
+            const dateString = date || new Date().toISOString().split('T')[0];
+            console.log('Fecha recibida para cierre:', dateString);
+            
+            // Crear fechas sin problemas de zona horaria
+            this.today = new Date(dateString + 'T00:00:00.000Z');
+            this.tomorrow = new Date(dateString + 'T00:00:00.000Z');
+            this.tomorrow.setDate(this.tomorrow.getDate() + 1);
+            
+            console.log('Fecha inicio para filtros:', this.today);
+            console.log('Fecha fin para filtros:', this.tomorrow);
 
             // Verificar si el usuario tiene cierres pendientes de días anteriores
             await this.validatePendingClosures(user._id, company_id, daily_cash_close_id)
@@ -75,13 +84,20 @@ module.exports = class SaveDailyCashClose {
                 )
             } else {
                 // Crear nuevo cierre
+                // Crear una fecha ISO sin ajuste de zona horaria para evitar problemas
+                const dateString = date || new Date().toISOString().split('T')[0];
+                const dateWithoutTimezone = new Date(dateString + 'T12:00:00.000Z');
+                
+                console.log('Fecha para cierre de caja:', dateString);
+                console.log('Fecha formateada para guardar:', dateWithoutTimezone);
+                
                 dailyCashClose = await this.daily_cash_close_model.create({
                     company: company_id,
                     created_by: {
                         _id: user._id,
                         name: user.name
                     },
-                    date: new Date(),
+                    date: dateWithoutTimezone, // Usar fecha sin ajuste de zona horaria
                     status: 'closed',
                     transactions: this.transactions
                 })
@@ -528,12 +544,21 @@ module.exports = class SaveDailyCashClose {
  * @param {String} user_id - ID del usuario
  * @param {String} company_id - ID de la compañía
  * @param {String} daily_cash_close_id - ID del cierre actual (si es una actualización)
- * @throws {HttpError} - Si el usuario tiene cierres pendientes
+ * @throws {HttpError} - Si el usuario tiene cierres pendientes y está intentando crear un cierre para hoy
  */
     async validatePendingClosures(user_id, company_id, daily_cash_close_id) {
+        // Verificar si estamos creando un cierre para una fecha anterior o para hoy
+        // this.today ya debe estar inicializado en el método exec
+        const isCurrentDayClose = this.today && this.today.toDateString() === new Date().toDateString();
+        
+        // Si no es un cierre para el día actual, permitir la creación sin validaciones adicionales
+        // Esto permite crear cierres para fechas anteriores incluso si hay cierres pendientes
+        if (!isCurrentDayClose) {
+            return;
+        }
 
         // Obtener la fecha de ayer
-        const yesterday = new Date(this.today)
+        const yesterday = new Date(new Date())
         yesterday.setDate(yesterday.getDate() - 1)
         yesterday.setHours(0, 0, 0, 0)
 
@@ -541,7 +566,7 @@ module.exports = class SaveDailyCashClose {
         const yesterdayClose = await this.daily_cash_close_model.findOne({
             company: company_id,
             'created_by._id': user_id,
-            date: { $gte: yesterday, $lt: this.today },
+            date: { $gte: yesterday, $lt: new Date().setHours(0, 0, 0, 0) },
             _id: { $ne: daily_cash_close_id } // Excluir el cierre actual si es una actualización
         })
 
@@ -552,7 +577,7 @@ module.exports = class SaveDailyCashClose {
             const yesterdayInvoices = await this.invoices_model.findOne({
                 company: company_id,
                 'created_by._id': user_id,
-                createdAt: { $gte: yesterday, $lt: this.today },
+                createdAt: { $gte: yesterday, $lt: new Date().setHours(0, 0, 0, 0) },
                 isArchived: { $ne: true }
             })
 
@@ -560,7 +585,7 @@ module.exports = class SaveDailyCashClose {
             const yesterdayInvoicePayments = await this.invoice_payments_model.findOne({
                 company: company_id,
                 'registered_by._id': user_id,
-                createdAt: { $gte: yesterday, $lt: this.today },
+                createdAt: { $gte: yesterday, $lt: new Date().setHours(0, 0, 0, 0) },
                 isArchived: { $ne: true }
             })
 
@@ -568,7 +593,7 @@ module.exports = class SaveDailyCashClose {
             const yesterdayPurchasePayments = await this.purchase_payments_model.findOne({
                 company: company_id,
                 'registered_by._id': user_id,
-                createdAt: { $gte: yesterday, $lt: this.today },
+                createdAt: { $gte: yesterday, $lt: new Date().setHours(0, 0, 0, 0) },
                 isArchived: { $ne: true }
             })
 
@@ -576,11 +601,12 @@ module.exports = class SaveDailyCashClose {
             const yesterdayExpenses = await this.variable_expense_model.findOne({
                 company: company_id,
                 'created_by._id': user_id,
-                createdAt: { $gte: yesterday, $lt: this.today },
+                createdAt: { $gte: yesterday, $lt: new Date().setHours(0, 0, 0, 0) },
                 isArchived: { $ne: true }
             })
 
             // Si hay alguna transacción de ayer, el usuario debe hacer el cierre de ayer primero
+            // pero solo si está intentando crear un cierre para hoy
             if (yesterdayInvoices || yesterdayInvoicePayments || yesterdayPurchasePayments || yesterdayExpenses) {
                 throw new HttpError(
                     'Debes realizar el cierre del día anterior antes de hacer el cierre de hoy.',
