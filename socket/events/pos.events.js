@@ -116,9 +116,6 @@ module.exports = ({ socket, io, user_type }) => {
         try {
             const room_name = COMPANY_ID
 
-            // Sincronizar estado de mesas con órdenes activas antes de emitir
-            await Tables.syncTableState({ company_id: COMPANY_ID })
-
             // Obtener las mesas actualizadas
             const tables = await Tables.getPos({ company_id: COMPANY_ID })
 
@@ -188,75 +185,38 @@ module.exports = ({ socket, io, user_type }) => {
         }
     })
 
+
     socket.on('pos:occupy_table', async (payload) => {
         const isValidObjectId = require('mongoose').isValidObjectId
 
         try {
-            const room_name = COMPANY_ID
+            const { company } = (socket?.locals || {})
+            const company_id = (company?._id || "")
             const { table_id } = (payload || {})
 
             if ((isValidObjectId(table_id) === true)) {
-                await TablesModel.updateOne({ _id: table_id, company: COMPANY_ID }, { $set: { state: "busy" } })
-
-                // Eliminar caché de mesas para forzar una recarga fresca
-                const cacheKey = `${COMPANY_ID}:pos_tables`
-                await Redis.delete(cacheKey)
-                console.log(`Caché eliminado: ${cacheKey} después de ocupar mesa ${table_id}`)
-
-                // Sincronizar estado de mesas con órdenes activas
-                const Tables = require("../../controllers/InvoicingController/Restaurant/classes/Tables");
-                await Tables.syncTableState({ company_id: COMPANY_ID })
-
-                // Obtener las mesas actualizadas y emitir a todos los clientes
-                const tables = await Tables.getPos({ company_id: COMPANY_ID })
-
-                emit({
-                    io,
-                    room_name,
-                    user_type,
-                    event_name: 'pos_tables',
-                    payload: tables,
-                })
-                console.log(`Emitido evento pos_tables después de ocupar mesa ${table_id}`)
+                await TablesModel.updateOne({ _id: table_id, company: company_id }, { $set: { state: "busy" } })
             }
+
         } catch (err) {
-            console.error('Error en pos:occupy_table:', err)
+            console.log(err)
         }
     })
 
     socket.on('pos:clear_table', async (payload) => {
         const isValidObjectId = require('mongoose').isValidObjectId
-
+        
         try {
-            const room_name = COMPANY_ID
+            const { company } = (socket?.locals || {})
+            const company_id = (company?._id || "")
             const { table_id } = (payload || {})
 
-            if ((isValidObjectId(table_id) === true)) {
-                await TablesModel.updateOne({ _id: table_id, company: COMPANY_ID }, { $set: { state: "free" } })
-
-                // Eliminar caché de mesas para forzar una recarga fresca
-                const cacheKey = `${COMPANY_ID}:pos_tables`
-                await Redis.delete(cacheKey)
-                console.log(`Caché eliminado: ${cacheKey} después de liberar mesa ${table_id}`)
-
-                // Sincronizar estado de mesas con órdenes activas
-                const Tables = require("../../controllers/InvoicingController/Restaurant/classes/Tables");
-                await Tables.syncTableState({ company_id: COMPANY_ID })
-
-                // Obtener las mesas actualizadas y emitir a todos los clientes
-                const tables = await Tables.getPos({ company_id: COMPANY_ID })
-
-                emit({
-                    io,
-                    room_name,
-                    user_type,
-                    event_name: 'pos_tables',
-                    payload: tables,
-                })
-                console.log(`Emitido evento pos_tables después de liberar mesa ${table_id}`)
+            if( (isValidObjectId(table_id) === true) ){
+                await TablesModel.updateOne({ _id: table_id, company: company_id }, { $set: { state: "free" } })
             }
-        } catch (err) {
-            console.error('Error en pos:clear_table:', err)
+
+        }catch(err){
+            console.log(err)
         }
     })
 
