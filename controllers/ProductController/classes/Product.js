@@ -69,10 +69,20 @@ module.exports = class Product {
     }
     
     async bulkUpload(payload){
-        const BulkProducts = require("./BulkProducts")
-        const bulkProducts = new BulkProducts()
-        const resp = await bulkProducts.exec(payload)
-        return resp
+        try {
+            //Asignar consecutivo
+            const Consecutive = require("../../../classes/Consecutive")
+            const consecutiveInstance = new Consecutive({ mongoose_model: require("../../../database/models/Product") })
+            const consecutive = await consecutiveInstance.assign(payload.company_id)
+            payload.consecutive = consecutive
+            
+            const BulkProducts = require("./BulkProducts")
+            const bulkProducts = new BulkProducts()
+            const resp = await bulkProducts.exec(payload)
+            return resp
+        } catch (error) {
+            throw error
+        }
     }
 
     async getOne(payload){

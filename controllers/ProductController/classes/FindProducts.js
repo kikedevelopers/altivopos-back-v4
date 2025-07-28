@@ -26,7 +26,7 @@ module.exports = class FindProducts {
                 match: { isArchived: false },
                 populate: {
                     path: 'items',
-                    select: { name: 1, _id: 1, skucode: 1 }
+                    select: { name: 1, _id: 1, skucode: 1, barcode: 1 }
                 }
             })
             .populate({
@@ -45,7 +45,6 @@ module.exports = class FindProducts {
             product.recipes = this.formatRecipe(product.recipes)
             product.stock = this.calculateStockByRecipe(product.recipes)
         }
-
         return product
     }
 

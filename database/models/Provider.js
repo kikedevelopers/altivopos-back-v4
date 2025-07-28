@@ -65,7 +65,6 @@ const schema = new mongoose.Schema({
         bank: { 
             type: String,
             trim: true,
-            required: true
         },
         type_of_bank_account: { 
             type: String, 
@@ -74,11 +73,9 @@ const schema = new mongoose.Schema({
         bank_account_number: { 
             type: String, 
             trim: true,
-            required: true 
         },
         bank_agreement_number: { 
             type: String, 
-            trim: true 
         },
     },
    

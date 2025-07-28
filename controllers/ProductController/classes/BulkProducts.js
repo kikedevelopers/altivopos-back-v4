@@ -11,11 +11,14 @@ module.exports = class BulkProducts {
         this.valid_fields = {
             "nombre": "name",
             "descripcion": "description",
+            "categoria": "category",
+            "proveedor": "provider",
             "empaque": "packaging",
             "stock": "stock",
             "stock_minimo": "min_stock",
             "codigo_sku": "skucode",
-            "codigo_de_barra": "barcode",
+            "codigo_de_barras": "barcode", // Corregido de codigo_de_barra a codigo_de_barras
+            "codigo_de_barra": "barcode",  // Mantenemos la versión anterior para compatibilidad
             "costo": "cost",
             "precio_de_venta_1": "sale_price_1",
             "precio_de_venta_2": "sale_price_2",
@@ -34,6 +37,7 @@ module.exports = class BulkProducts {
             pick: { 
                 name: true, 
                 description: true, 
+                category: true, // Agregamos el campo category
                 packaging: true, 
                 stock: true, 
                 min_stock: true, 
@@ -47,6 +51,7 @@ module.exports = class BulkProducts {
         const array_schema = z.array(schema).min(1, { message: "Añade al menos un item a la lista para continuar." })
         const { success, data, error } = array_schema.safeParse(collection)
         if (success === false) throw new this.HttpError(error.issues.map(err => err.message).join(', '), 400, 'VALIDATION_ERROR')
+        
         return data
     }
 
@@ -74,8 +79,6 @@ module.exports = class BulkProducts {
         const price1 = item_object['precio_de_venta_1']
         const price2 = item_object['precio_de_venta_2']
         const price3 = item_object['precio_de_venta_3']
-        
-        console.log("🚀 ~ Precios encontrados:", { price1, price2, price3 })
         
         const baseCost = Number(cost || 0)
         
@@ -105,7 +108,6 @@ module.exports = class BulkProducts {
         let new_collection = []
         if (Array.isArray(collection) && collection.length >= 1) {
             for (let item of collection) {
-                console.log("🚀 ~ Excel item original:", item)
                 let keys = Object.keys(item)
                 let new_object = {}
 
@@ -130,74 +132,136 @@ module.exports = class BulkProducts {
                     }
                 }
 
-                console.log("🚀 ~ new_object antes de procesar precios:", new_object)
-
                 // Procesar precios usando el objeto original y calcular profit/porcentaje
                 const prices = this.normalizePrices(item, item['costo'] || item['cost'])
                 new_object.prices = prices
                 new_object.min_stock = item['stock_minimo'] || item['min_stock']
                 
-                // Asegurar que isCompound tenga valor
+                // Asegurar que los campos skucode y barcode se conserven
+                if (!new_object.skucode && (item['codigo_sku'] || item['skucode'])) {
+                    new_object.skucode = item['codigo_sku'] || item['skucode'] || ""
+                }
+                
+                if (!new_object.barcode && (item['codigo_de_barra'] || item['codigo_de_barras'] || item['barcode'])) {
+                    new_object.barcode = item['codigo_de_barra'] || item['codigo_de_barras'] || item['barcode'] || ""
+                }
+                
                 if (new_object.isCompound === undefined) {
                     const tipoProducto = String(item['tipo_producto'] || '').toLowerCase()
                     new_object.isCompound = tipoProducto === 'compuesto' || tipoProducto === 'true' || tipoProducto === '1'
                 }
 
-                console.log("🚀 ~ precios procesados:", prices)
-                console.log("🚀 ~ new_object final:", new_object)
-
-                // Filtrar productos sin precios
                 if (prices.length === 0) {
-                    console.warn('Producto sin precios:', new_object.name)
-                    continue // Saltar este producto
+                    continue
                 }
 
                 new_collection.push(new_object)
             }
         }
-        console.log("🚀 ~ new_collection final:", new_collection)
         return new_collection
     }
 
     /**
-    * Busca un empaque por nombre y devuelve su ID
-    * @param {string} packagingName - Nombre del empaque a buscar
+    * Busca un empaque por nombre o lo crea si no existe
+    * @param {string} packagingName - Nombre del empaque a buscar o crear
     * @param {string} company_id - ID de la compañía
-    * @returns {Promise<string|null>} - ID del empaque o null si no se encuentra
+    * @param {Object} user - Información del usuario
+    * @returns {Promise<string|null>} - ID del empaque o null si hay error
     */
-    async findPackagingByName(packagingName, company_id) {
+    async findPackagingByName(packagingName, company_id, user) {
         try {
-            if (!packagingName || !company_id) return null;
+            if (!packagingName || !company_id) {
+                return undefined;
+            }
 
-            // Normalizar el nombre del empaque para la búsqueda
-            const normalizedName = String(packagingName)
-                .trim()
-                .toLowerCase();
+            const normalizedName = String(packagingName).trim();
+            
+            if (!normalizedName) {
+                return undefined;
+            }
 
-            // Buscar el empaque en la base de datos
             const PackagingModel = require('../../../database/models/Packaging');
-            const packaging = await PackagingModel.findOne({
+            let packaging = await PackagingModel.findOne({
                 name: { $regex: new RegExp(`^${normalizedName}$`, 'i') }, // Búsqueda case-insensitive
                 company: company_id
             });
 
-            return packaging ? packaging._id.toString() : null;
+            if (packaging) {
+                return packaging._id.toString();
+            }
+            
+            // Crear directamente el empaque
+            packaging = await PackagingModel.create({
+                name: normalizedName,
+                value: 1, // El value es el nombre en mayúsculas
+                company: company_id,
+                created_by: user ? {
+                    _id: user._id,
+                    name: `${user.name} ${user.last_name || ''}`.trim()
+                } : undefined
+            });
+            
+            return packaging._id.toString();
         } catch (error) {
-            console.error('Error al buscar empaque por nombre:', error);
+            return undefined;
+        }
+    }
+    /**
+    * Busca una categoría por nombre o la crea si no existe
+    * @param {string} categoryName - Nombre de la categoría a buscar o crear
+    * @param {string} company_id - ID de la compañía
+    * @param {Object} user - Información del usuario
+    * @returns {Promise<string|null>} - ID de la categoría o null si hay error
+    */
+    async findOrCreateCategoryByName(categoryName, company_id, user) {
+        try {
+            if (!categoryName || !company_id || !user) {
+                return null;
+            }
+
+            const normalizedName = String(categoryName).trim();
+
+            // Buscar la categoría en la base de datos
+            const CategoryModel = require('../../../database/models/Category');
+            let category = await CategoryModel.findOne({
+                name: { $regex: new RegExp(`^${normalizedName}$`, 'i') }, // Búsqueda case-insensitive
+                company: company_id,
+                isArchived: false
+            });
+
+            if (category) {
+                return category._id.toString();
+            }
+            
+            category = await CategoryModel.create({
+                name: normalizedName,
+                company: company_id,
+                created_by: {
+                    _id: user._id,
+                    name: `${user.name} ${user.last_name || ''}`.trim()
+                },
+                isArchived: false
+            });
+            
+            return category._id.toString();
+        } catch (error) {
             return null;
         }
     }
+
     /**
     * Procesa los datos de productos para resolver referencias por nombre
     * @param {Array} collection - Colección de productos a procesar
     * @param {string} company_id - ID de la compañía
+    * @param {Object} user - Información del usuario
     * @returns {Promise<Array>} - Colección de productos con referencias resueltas
     */
-    async resolveReferences(collection, company_id) {
+    async resolveReferences(collection, company_id, user) {
         if (!Array.isArray(collection) || collection.length === 0) return collection;
 
         const processedCollection = [];
-        const packagingCache = {}; // Cache para evitar búsquedas repetidas
+        const packagingCache = {}; // Cache para evitar búsquedas repetidas de empaques
+        const categoryCache = {}; // Cache para evitar búsquedas repetidas de categorías
 
         for (const item of collection) {
             const processedItem = { ...item };
@@ -208,11 +272,32 @@ module.exports = class BulkProducts {
 
                 // Verificar si ya tenemos este empaque en caché
                 if (!packagingCache[packagingName]) {
-                    packagingCache[packagingName] = await this.findPackagingByName(packagingName, company_id);
+                    packagingCache[packagingName] = await this.findPackagingByName(packagingName, company_id, user);
                 }
 
-                // Asignar el ID del empaque si se encontró
-                processedItem.packaging = packagingCache[packagingName];
+                if (packagingCache[packagingName] === undefined) {
+                    delete processedItem.packaging;
+                } else {
+                    processedItem.packaging = packagingCache[packagingName];
+                }
+            }
+
+            // Procesar el campo de categoría si existe
+            if (processedItem.category && !this.isValidObjectId(processedItem.category)) {
+                const categoryName = processedItem.category;
+
+                // Verificar si ya tenemos esta categoría en caché
+                if (!categoryCache[categoryName]) {
+                    categoryCache[categoryName] = await this.findOrCreateCategoryByName(categoryName, company_id, user);
+                }
+
+                // Asignar el ID de la categoría
+                processedItem.category = categoryCache[categoryName];
+            }
+
+            // Eliminar el campo provider si existe, ya que no lo vamos a procesar
+            if (processedItem.provider) {
+                delete processedItem.provider;
             }
 
             processedCollection.push(processedItem);
@@ -281,20 +366,18 @@ module.exports = class BulkProducts {
     }
 
     async exec(payload) {
-        
         try {
             const { data, company_id, user } = (payload || {})
             const base64 = this.validate(data)
             const products_collection = this.getData(base64)
             const normalize_data = this.clearFields(products_collection)
-            console.log("🚀 ~ file: BulkProducts.js:240 ~ normalize_data:", normalize_data)
-            // Resolver referencias por nombre (empaques, categorías, etc.)
-            const resolvedData = await this.resolveReferences(normalize_data, company_id)
-            console.log("🚀 ~ file: BulkProducts.js:240 ~ resolvedData:", resolvedData)
+            
+            const resolvedData = await this.resolveReferences(normalize_data, company_id, user)
             const collection = this.validateItems(resolvedData)
-            console.log("🚀 ~ file: BulkProducts.js:240 ~ collection:", collection)
+            
             const bulkOps = await this.bulkOps(collection, company_id)
             const bulkWrite = await this.bulkWrite(bulkOps)
+            
             const buffer = Buffer.from(data, "base64");
             this.storeFileInRegistry({ buffer, company_id, user })
 
