@@ -30,6 +30,7 @@ module.exports = class Restaurant {
             amount = 0,
             is_credit = false,
             expiration_date,
+            returned = 0,
             ...data
         } = (payload || {})
         const REDIS_KEY_ORDER_DATA = `REDIS_KEY_ORDER_DATA:${order_id}:${company_id}`
@@ -55,7 +56,7 @@ module.exports = class Restaurant {
             if ((amount > 0)) {
                 const Movement = require('../../../MovementsController/classes')
                 const movement = new Movement()
-                await movement.registerPaymentPosInvoice({ ...data, amount, invoice_id: order_id, company_id }, {
+                await movement.registerPaymentPosInvoice({ ...data, amount, returned, invoice_id: order_id, company_id }, {
                     use_redis: exist_order_data,
                     REDIS_KEY_ORDER_DATA,
                 })

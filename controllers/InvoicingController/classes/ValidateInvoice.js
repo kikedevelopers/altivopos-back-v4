@@ -59,6 +59,7 @@ module.exports = class ValidateInvoice {
             subtotal: z.number({ message: "El subtotal de la venta no tiene un formato valido." }).refine((value) => (value > 0), { message: "El subtotal de la venta debe ser superior a 0." }),
             discount: z.number({ message: "El descuento de la venta no tiene un formato valido." }).optional().default(0),
             total: z.number({ message: "El total de la venta no tiene un formato valido." }).refine((value) => (value > 0), { message: "El total de la venta debe ser superior a 0." }),
+            returned: z.number({ message: "El vuelto no tiene un formato válido." }).optional().default(0),
         })
 
         if (Boolean(pick)) {

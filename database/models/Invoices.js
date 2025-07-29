@@ -46,6 +46,11 @@ const schema = new mongoose.Schema({
         required: true,
         default: 0
     },
+    returned: {
+        type: Number,
+        min: 0,
+        default: 0
+    },
     table: {
         type: mongoose.Schema.Types.ObjectId,
         ref: 'Tables',

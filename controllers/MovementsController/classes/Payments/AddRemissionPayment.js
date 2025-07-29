@@ -18,7 +18,7 @@ module.exports = class AddRemissionPayment {
 
     async exec(payload){
         try {
-            const { invoice_id, company_id, amount=0, means_of_payment, user, payment_channel } = (payload || {})
+            const { invoice_id, company_id, amount=0, means_of_payment, user, payment_channel, returned=0 } = (payload || {})
             
             if( (amount <= 0) ) throw new Error("El monto del pago no puede ser menor o igual a 0")
 
@@ -44,8 +44,18 @@ module.exports = class AddRemissionPayment {
                 if( (total_payments > total) ) throw new Error("El monto total de los pagos no puede superar el total de la remisión")
             }
             
-            // Recalcular el balance correctamente como total - totalPayments
-            const new_balance = Math.max(0, total - total_payments)
+            // Calcular el vuelto cuando el pago es superior al balance
+            let actual_returned = returned
+            
+            // Calcular el nuevo balance
+            let new_balance = total_payments > total ? 0 : total - total_payments
+            console.log("🚀 ~ file: AddRemissionPayment.js:52 ~ new_balance:", balance)
+            // Si el pago es en efectivo y es mayor al balance, calculamos el vuelto
+            if (mean_of_payment.value === "cash" && amount > balance) {
+                actual_returned = amount - balance
+                // Para pagos en efectivo, el balance nunca debe ser negativo
+                //new_balance = Math.max(0, new_balance)
+            }
             
             const registered_by = {
                 _id: user._id,
@@ -66,7 +76,10 @@ module.exports = class AddRemissionPayment {
             const invoice_update = await this.#model_invoice.updateOne({
                 _id: invoice_oid
             }, {
-                $set: { balance: new_balance },
+                $set: { 
+                    balance: new_balance,
+                    returned: actual_returned
+                },
                 $push: { invoice_payments: (payment?._id) }
             })
 
@@ -77,20 +90,17 @@ module.exports = class AddRemissionPayment {
 
             await this.#redis.set(this.REDIS_KEY_ORDER_DATA, remission, 300) // 5 minutes
 
-            console.log("movement ---------------------------------------------", {
-                target: payment_channel_data?.payment_channel?._id,
-                movement_type: "sale_payment",
-                amount,
-                user,
-                company_id: company_oid,
-                source: invoice_oid,
-            })
+           
 
             // Registrar movimiento
+            // Si el pago es en efectivo y mayor al balance, registramos solo el monto de la venta (balance)
+            // en lugar del monto completo del pago
+            const movement_amount = (mean_of_payment.value === "cash" && amount > balance) ? balance : amount;
+            
             await new this.#Movements({ session: this.session }).newMovement({
                 target: payment_channel_data?.payment_channel?._id,
                 movement_type: "sale_payment",
-                amount,
+                amount: movement_amount,
                 user,
                 company_id: company_oid,
                 source: invoice_oid,
