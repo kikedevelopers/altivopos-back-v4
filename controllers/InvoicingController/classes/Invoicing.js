@@ -136,6 +136,10 @@ module.exports = class Invoicing {
                 path: "invoice_lines",
                 select: { item_totals: 1 }
             })
+            .populate({
+                path: "customer",
+                select: { name: 1, _id: 1 }
+            })
             .sort({ createdAt: -1 })
             .lean()
 
