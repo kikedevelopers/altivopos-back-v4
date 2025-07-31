@@ -22,6 +22,13 @@ module.exports = {
             throw error
         }
     },
+    archiveOrder: async (payload) => {
+        try {
+            return await Restaurant.archiveOrder(payload)
+        } catch (error) {
+            throw error
+        }
+    },
     getOrder: async (payload) => {
         try {
             return await Restaurant.getOrder(payload)

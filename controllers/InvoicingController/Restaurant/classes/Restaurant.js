@@ -100,6 +100,16 @@ module.exports = class Restaurant {
         }
     }
 
+    static async archiveOrder(payload) {
+        try {
+            const ArchiveOrder = require('./Order/ArchiveOrder')
+            const archiveOrder = new ArchiveOrder()
+            return await archiveOrder.exec(payload)
+        } catch (error) {
+            throw error
+        }
+    }
+
     static async getOrder(payload) {
         try {
             const Order = require('./Order')

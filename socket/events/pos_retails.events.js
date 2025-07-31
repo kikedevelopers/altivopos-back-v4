@@ -16,6 +16,7 @@ module.exports = ({ socket, io, user_type }) => {
         return await InvoiceModel.find({
             company: companyId,
             invoice_type: "order",
+            isArchived: false,
             createdAt: {
                 $gte: init_date,
                 $lte: end_date,

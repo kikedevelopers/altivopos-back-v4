@@ -7,7 +7,7 @@ const router = require('express').Router()
 
 router.post('/Restaurant/SaveOrder{/:order_id}', async (req, res) => {
     try {
-        
+
         const body = req.body
         const { order_id } = req.params
         const { user, company_id } = routeLocals(req)
@@ -22,7 +22,7 @@ router.post('/Restaurant/SaveOrder{/:order_id}', async (req, res) => {
         // Limpiar caché de mesas para forzar una recarga fresca
         const tablesCacheKey = `${company_id}:pos_tables`
         await Redis.delete(tablesCacheKey)
-        
+
         // Limpiar caché de facturas relacionadas con esta compañía
         // Como no tenemos un invoice_id específico, limpiamos usando un patrón
         const invoicePattern = `invoice_data_${company_id}:*`
@@ -37,7 +37,7 @@ router.post('/Restaurant/SaveOrder{/:order_id}', async (req, res) => {
     }
 })
 
-router.get('/Restaurant/GetOrder/:order_id', async (req, res) => { 
+router.get('/Restaurant/GetOrder/:order_id', async (req, res) => {
     try {
         const body = req.body
         const { order_id } = req.params
@@ -53,7 +53,7 @@ router.get('/Restaurant/GetOrder/:order_id', async (req, res) => {
     }
 })
 
-router.get('/Restaurant/GetRemissionById/:order_id', async (req, res) => { 
+router.get('/Restaurant/GetRemissionById/:order_id', async (req, res) => {
     try {
         const body = req.body
         const { order_id } = req.params
@@ -79,11 +79,27 @@ router.post('/Restaurant/CloseOrder/:order_id', async (req, res) => {
         // Limpiar caché de mesas para forzar una recarga fresca
         const tablesCacheKey = `${company_id}:pos_tables`
         await Redis.delete(tablesCacheKey)
-        
+
         // Limpiar caché de facturas relacionadas con esta compañía
         // Como no tenemos un invoice_id específico, limpiamos usando un patrón
         const invoicePattern = `invoice_data_${company_id}:*`
         await Redis.deletePattern(invoicePattern)
+
+        res.status(201).json(SuccessResponse({
+            message: "",
+            payload: resp
+        }))
+    } catch (error) {
+        throw error
+    }
+})
+
+router.post('/Restaurant/ArchiveOrder{/:order_id}', async (req, res) => {
+    try {
+        const body = req.body
+        const { order_id } = req.params
+        const { user, company_id } = routeLocals(req)
+        const resp = await RestaurantController.archiveOrder({ ...body, order_id, user, company_id })
 
         res.status(201).json(SuccessResponse({
             message: "",
@@ -114,6 +130,8 @@ router.post('/SaveTable{/:table_id}', async (req, res) => {
         throw error
     }
 })
+
+
 
 router.post('/SaveTableCategory{/:table_category_id}', async (req, res) => {
     try {
