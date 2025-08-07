@@ -30,6 +30,9 @@ module.exports = class SaveOrder {
                     .populate({
                         path: 'invoice_lines',
                         select: "item_id name cost total subtotal profit margin invoiced_quantity observation item_totals pos_config recipe"
+                    }).populate({
+                        path: 'table',
+                        select: "name _id"
                     })
 
             }

@@ -60,10 +60,14 @@ module.exports = class UpdateOrder {
                 await updated_order.save()
 
                 // Poblar las líneas para la respuesta
-                updated_order = await updated_order
+                updated_order = await this.#model_invoice.findById(updated_order._id)
                     .populate({
                         path: 'invoice_lines',
                         select: "item_id name cost total subtotal profit margin invoiced_quantity observation item_totals pos_config recipe"
+                    })
+                    .populate({
+                        path: 'table',
+                        select: "name _id"
                     })
 
                 console.timeEnd("Update invoice lines")
