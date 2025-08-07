@@ -22,21 +22,27 @@ module.exports = class Order {
         return await closeOrder.exec(payload)
     }
 
+    static async getOrders(payload){
+        const FindOrders = require('./FindOrders')
+        const findOrders = new FindOrders(payload)
+        return await findOrders.getOrders(payload)
+    }
+
     static async getOne(payload){
         const FindOrders = require('./FindOrders')
-        const findOrder = new FindOrders({})
+        const findOrder = new FindOrders(payload)
         return await findOrder.one(payload)
     }
 
     static async getRemissionById(payload){
         const FindOrders = require('./FindOrders')
-        const findOrder = new FindOrders({})
+        const findOrder = new FindOrders(payload)
         return await findOrder.getRemissionById(payload)
     }
 
     static async getRestaurantOrders(payload){
         const FindOrders = require('./FindOrders')
-        const findOrder = new FindOrders({})
+        const findOrder = new FindOrders(payload)
         return await findOrder.getRestaurantOrders(payload)
     }
 }

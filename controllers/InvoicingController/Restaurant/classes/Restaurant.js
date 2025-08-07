@@ -110,6 +110,24 @@ module.exports = class Restaurant {
         }
     }
 
+    static async getRestaurantOrders(payload) {
+        try {
+            const Order = require('./Order')
+            return await Order.getRestaurantOrders(payload)
+        } catch (error) {
+            throw error
+        }
+    }
+
+    static async getOrders(payload) {
+        try {
+            const Order = require('./Order')
+            return await Order.getOrders(payload)
+        } catch (error) {
+            throw error
+        }
+    }
+
     static async getOrder(payload) {
         try {
             const Order = require('./Order')

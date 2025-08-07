@@ -29,6 +29,14 @@ module.exports = {
             throw error
         }
     },
+   
+    getOrders: async (payload) => {
+        try {
+            return await Restaurant.getOrders(payload)
+        } catch (error) {
+            throw error
+        }
+    },
     getOrder: async (payload) => {
         try {
             return await Restaurant.getOrder(payload)

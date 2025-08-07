@@ -9,7 +9,11 @@ module.exports = class FindOrders {
     #HttpError = require('../../../../../classes/HttpError')
     #dayjs = require('dayjs')
 
-    async one({ company_id, order_id }){
+    async one(params = {}){
+        // Usar los valores del constructor si no vienen en los parámetros
+        const company_id = params.company_id || this.company_id;
+        const order_id = params.order_id || this.order_id;
+        
         try {
             const company_oid = this.#company_oid(company_id)
             const order_oid = this.#order_oid(order_id)
@@ -36,7 +40,10 @@ module.exports = class FindOrders {
         }
     }
 
-    async getRestaurantOrders({ company_id }){
+    async getRestaurantOrders(params = {}){
+        // Usar el company_id del constructor si no viene en los parámetros
+        const company_id = params.company_id || this.company_id;
+        
         try {
             const company_oid = this.#company_oid(company_id)
 
@@ -62,7 +69,58 @@ module.exports = class FindOrders {
         }
     }
 
-    async getRemissionById({ company_id, order_id }){
+    async getOrders(params = {}){
+        // Usar el company_id del constructor si no viene en los parámetros
+        const { start_date, end_date } = params;
+        const company_id = params.company_id || this.company_id;
+        try {
+            const company_oid = this.#company_oid(company_id)
+
+            // Si no se proporcionan fechas, usar el día actual
+            const init_date = start_date 
+                ? this.#dayjs(start_date).startOf("day").toDate() 
+                : this.#dayjs().startOf("day").toDate()
+            
+            const final_date = end_date 
+                ? this.#dayjs(end_date).endOf("day").toDate() 
+                : this.#dayjs().endOf("day").toDate()
+
+            const orders = await this.#invoice_models.find({
+                company: company_oid,
+                invoice_type: "order",
+                isArchived: false,
+                createdAt: {
+                    $gte: init_date,
+                    $lte: final_date,
+                }
+            })
+            .select({ company: 0, updatedAt: 0 })
+            .sort({ createdAt: -1 })
+            .populate({
+                path: 'customer',
+                select: { _id: 1, name: 1 }
+            })
+            .populate({
+                path: 'table',
+                select: { _id: 1, name: 1 }
+            })
+            .populate({
+                path: 'invoice_lines',
+                select: { company: 0, updatedAt: 0 }
+            })
+            .lean()
+
+            return orders
+        } catch (error) {
+            throw error
+        }
+    }
+
+    async getRemissionById(params = {}){
+        // Usar los valores del constructor si no vienen en los parámetros
+        const company_id = params.company_id || this.company_id;
+        const order_id = params.order_id || this.order_id;
+        
         try {
             const company_oid = this.#company_oid(company_id)
             const order_oid = this.#order_oid(order_id)

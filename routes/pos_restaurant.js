@@ -37,6 +37,21 @@ router.post('/Restaurant/SaveOrder{/:order_id}', async (req, res) => {
     }
 })
 
+router.get('/Restaurant/GetOrders', async (req, res) => {
+    try {
+        const { company_id } = routeLocals(req)
+        const { min_date, max_date } = req.query
+        const resp = await RestaurantController.getOrders({ company_id, start_date: min_date, end_date: max_date })
+
+        res.status(201).json(SuccessResponse({
+            message: `Lista de órdenes obtenida exitosamente.`,
+            payload: resp
+        }))
+    } catch (error) {
+        throw error
+    }
+})
+
 router.get('/Restaurant/GetOrder/:order_id', async (req, res) => {
     try {
         const body = req.body
