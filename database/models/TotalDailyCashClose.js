@@ -268,7 +268,13 @@ const schema = new mongoose.Schema({
         type: inventorySummarySchema,
         default: () => ({})
     },
-    inventory_details: [inventoryDetailSchema]
+    inventory_details: [inventoryDetailSchema],
+    
+    // Órdenes no pagadas y archivadas
+    unpaid_archived_orders: {
+        type: Array,
+        default: null
+    }
 }, { timestamps: true, versionKey: false, collection: 'total_daily_cash_closes' });
 
 // Método para calcular los totales consolidados

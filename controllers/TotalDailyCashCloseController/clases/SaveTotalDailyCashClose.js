@@ -27,6 +27,31 @@ module.exports = class SaveTotalDailyCashClose {
     }
 
     /**
+     * Obtiene las órdenes no pagadas y archivadas del día
+     * @param {string} company_id - ID de la compañía
+     * @returns {Promise<Array>} - Array con las órdenes no pagadas y archivadas
+     */
+    async getUnpaidArchivedOrders(company_id) {
+        try {
+            // Obtener todas las facturas de tipo order que están archivadas del día
+            const unpaidOrders = await this.invoice_model.find({
+                company: company_id,
+                createdAt: { $gte: this.today, $lt: this.tomorrow },
+                invoice_type: 'order',
+                isArchived: true
+            }).populate({
+                path: 'invoice_lines',
+                select: 'item_id item_name invoiced_quantity total item_totals recipe'
+            }).select('_id order_number customer subtotal discount total balance table created_by createdAt');
+            
+            return unpaidOrders;
+        } catch (error) {
+            console.error('Error al obtener órdenes no pagadas y archivadas:', error);
+            return [];
+        }
+    }
+
+    /**
      * Calcula los datos de inventario para el cierre total
      * @param {string} company_id - ID de la compañía
      * @returns {Promise<Object>} - Objeto con los datos de inventario
@@ -484,6 +509,10 @@ module.exports = class SaveTotalDailyCashClose {
             
             const inventoryData = await this.calculateInventoryData(company_id);
             
+            // Obtener órdenes no pagadas y archivadas
+            const unpaidArchivedOrders = await this.getUnpaidArchivedOrders(company_id);
+            console.log(`Se encontraron ${unpaidArchivedOrders.length} órdenes no pagadas y archivadas para incluir en el cierre total`);
+            
             // Crear o actualizar el cierre total
             let totalDailyClose
             
@@ -500,7 +529,8 @@ module.exports = class SaveTotalDailyCashClose {
                 total_transfers, // Agregar el total de traslados al cierre
                 transfer_details, // Agregar los detalles de las transferencias
                 inventory_summary: inventoryData.inventory_summary, // Agregar resumen de inventario
-                inventory_details: inventoryData.inventory_details // Agregar detalles de inventario
+                inventory_details: inventoryData.inventory_details, // Agregar detalles de inventario
+                unpaid_archived_orders: unpaidArchivedOrders // Agregar órdenes no pagadas y archivadas
             }
             
             if (total_daily_cash_close_id) {
