@@ -101,7 +101,7 @@ router.post('/Restaurant/CloseOrder/:order_id', async (req, res) => {
         await Redis.deletePattern(invoicePattern)
 
         res.status(201).json(SuccessResponse({
-            message: "",
+            message: "Pedido cerrado exitosamente.",
             payload: resp
         }))
     } catch (error) {
@@ -117,7 +117,7 @@ router.post('/Restaurant/ArchiveOrder{/:order_id}', async (req, res) => {
         const resp = await RestaurantController.archiveOrder({ ...body, order_id, user, company_id })
 
         res.status(201).json(SuccessResponse({
-            message: "",
+            message: "Pedido archivado exitosamente.",
             payload: resp
         }))
     } catch (error) {

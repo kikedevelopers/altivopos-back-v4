@@ -1,5 +1,5 @@
 module.exports = class FindOrders {
-    constructor({ company_id, order_id }){
+    constructor({ company_id, order_id }) {
         this.company_id = company_id
         this.order_id = order_id
     }
@@ -9,11 +9,11 @@ module.exports = class FindOrders {
     #HttpError = require('../../../../../classes/HttpError')
     #dayjs = require('dayjs')
 
-    async one(params = {}){
+    async one(params = {}) {
         // Usar los valores del constructor si no vienen en los parámetros
         const company_id = params.company_id || this.company_id;
         const order_id = params.order_id || this.order_id;
-        
+
         try {
             const company_oid = this.#company_oid(company_id)
             const order_oid = this.#order_oid(order_id)
@@ -40,10 +40,10 @@ module.exports = class FindOrders {
         }
     }
 
-    async getRestaurantOrders(params = {}){
+    async getRestaurantOrders(params = {}) {
         // Usar el company_id del constructor si no viene en los parámetros
         const company_id = params.company_id || this.company_id;
-        
+
         try {
             const company_oid = this.#company_oid(company_id)
 
@@ -59,9 +59,9 @@ module.exports = class FindOrders {
                     $lt: end_date,
                 }
             })
-            .select({ invoice_type: 1, order_number: 1, subtotal: 1, discount: 1, total: 1, created_by: 1, createdAt: 1 })
-            .sort({ createdAt: -1 })
-            .lean()
+                .select({ invoice_type: 1, order_number: 1, subtotal: 1, discount: 1, total: 1, created_by: 1, createdAt: 1 })
+                .sort({ createdAt: -1 })
+                .lean()
 
             return orders
         } catch (error) {
@@ -69,7 +69,7 @@ module.exports = class FindOrders {
         }
     }
 
-    async getOrders(params = {}){
+    async getOrders(params = {}) {
         // Usar el company_id del constructor si no viene en los parámetros
         const { start_date, end_date } = params;
         const company_id = params.company_id || this.company_id;
@@ -77,38 +77,37 @@ module.exports = class FindOrders {
             const company_oid = this.#company_oid(company_id)
 
             // Si no se proporcionan fechas, usar el día actual
-            const init_date = start_date 
-                ? this.#dayjs(start_date).startOf("day").toDate() 
+            const init_date = start_date
+                ? this.#dayjs(start_date).startOf("day").toDate()
                 : this.#dayjs().startOf("day").toDate()
-            
-            const final_date = end_date 
-                ? this.#dayjs(end_date).endOf("day").toDate() 
+
+            const final_date = end_date
+                ? this.#dayjs(end_date).endOf("day").toDate()
                 : this.#dayjs().endOf("day").toDate()
 
             const orders = await this.#invoice_models.find({
                 company: company_oid,
                 invoice_type: "order",
-                isArchived: false,
                 createdAt: {
                     $gte: init_date,
                     $lte: final_date,
                 }
             })
-            .select({ company: 0, updatedAt: 0 })
-            .sort({ createdAt: -1 })
-            .populate({
-                path: 'customer',
-                select: { _id: 1, name: 1 }
-            })
-            .populate({
-                path: 'table',
-                select: { _id: 1, name: 1 }
-            })
-            .populate({
-                path: 'invoice_lines',
-                select: { company: 0, updatedAt: 0 }
-            })
-            .lean()
+                .select({ company: 0, updatedAt: 0 })
+                .sort({ createdAt: -1, isArchived: 1 })
+                .populate({
+                    path: 'customer',
+                    select: { _id: 1, name: 1 }
+                })
+                .populate({
+                    path: 'table',
+                    select: { _id: 1, name: 1 }
+                })
+                .populate({
+                    path: 'invoice_lines',
+                    select: { company: 0, updatedAt: 0 }
+                })
+                .lean()
 
             return orders
         } catch (error) {
@@ -116,49 +115,54 @@ module.exports = class FindOrders {
         }
     }
 
-    async getRemissionById(params = {}){
+    async getRemissionById(params = {}) {
         // Usar los valores del constructor si no vienen en los parámetros
         const company_id = params.company_id || this.company_id;
         const order_id = params.order_id || this.order_id;
-        
+
         try {
             const company_oid = this.#company_oid(company_id)
             const order_oid = this.#order_oid(order_id)
 
             const invoice = await this.#invoice_models.findOne({ _id: order_oid, company: company_oid, invoice_type: "remission" })
-                .populate({
+                .populate([{
                     path: 'invoice_lines',
                     select: { invoice_id: 0, company: 0, createdAt: 0, updatedAt: 0 }
-                })
-                .populate({
+                },
+                {
                     path: 'table',
                     select: { name: 1 }
-                })
-                .populate({
+                },
+                {
                     path: 'customer',
                     select: { name: 1, email: 1, phone_number: 1, address: 1, business_name: 1 }
-                })
+                },
+                {
+                    path: 'invoice_payments',
+                    select: { invoice_id: 0, company: 0, createdAt: 0, updatedAt: 0 }
+                }
+                ])
                 .select({ updatedAt: 0, company: 0 })
                 .lean()
 
             return invoice
-            
+
         } catch (error) {
             throw error
         }
     }
 
-    #company_oid(company_id){
+    #company_oid(company_id) {
         const company_oid = company_id || this.company_id
-        if( (this.#isValidObjectId(company_oid) === false) ){
+        if ((this.#isValidObjectId(company_oid) === false)) {
             throw new this.#HttpError("El identificador del negocio es requerido.", 400, 'VALIDATION_ERROR')
         }
         return company_oid
     }
 
-    #order_oid(order_id){
+    #order_oid(order_id) {
         const order_oid = order_id || this.order_id
-        if( (this.#isValidObjectId(order_oid) === false) ){
+        if ((this.#isValidObjectId(order_oid) === false)) {
             throw new this.#HttpError("El identificador del pedido es requerido.", 400, 'VALIDATION_ERROR')
         }
         return order_oid

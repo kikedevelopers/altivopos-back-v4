@@ -26,15 +26,16 @@ module.exports = class SaveOrder {
                 new_order.invoice_lines = lines_collection
                 await new_order.save()
 
-                new_order = await new_order
-                    .populate({
+                await new_order.populate([
+                    {
                         path: 'invoice_lines',
-                        select: "item_id name cost total subtotal profit margin invoiced_quantity observation item_totals pos_config recipe"
-                    }).populate({
+                        select: 'item_id name cost total subtotal profit margin invoiced_quantity observation item_totals pos_config recipe',
+                    },
+                    {
                         path: 'table',
-                        select: "name _id"
-                    })
-
+                        select: 'name _id',
+                    },
+                ])
             }
 
             return new_order
