@@ -1,4 +1,5 @@
 const router = require('express').Router()
+const { requireAllowedAccess, attachEmployeeRole } = require('../middlewares/AccessControl')
 
 const privates = [
     require('./user'),
@@ -23,6 +24,9 @@ const privates = [
     require('./total_daily_cash_close'),
     require('./close_inventory')
 ]
+
+// Aplica control de tipo de usuario y adjunta rol antes de todas las rutas privadas
+router.use(requireAllowedAccess, attachEmployeeRole)
 
 for( let private of privates ){
     router.use(private)

@@ -3,8 +3,9 @@ const CustomerController = require('../controllers/CustomerController')
 const routeLocals = require('../utils/RouteLocals')
 
 const router = require('express').Router()
+const { requirePermissions } = require('../middlewares/AccessControl')
 
-router.post('/SaveCustomer{/:customer_id}', async (req, res) => {
+router.post('/SaveCustomer{/:customer_id}', requirePermissions(['create_customers','edit_customers'], { mode: 'any' }), async (req, res) => {
     try {
         const body = req.body
         const { customer_id } = req.params
@@ -25,7 +26,7 @@ router.post('/SaveCustomer{/:customer_id}', async (req, res) => {
     }
 })
 
-router.get('/GetCustomers', async (req, res) => {
+router.get('/GetCustomers', requirePermissions(['view_customers'], { mode: 'any' }), async (req, res) => {
     try {
         const { company_id } = routeLocals(req)
         const queries = req.query
@@ -39,7 +40,7 @@ router.get('/GetCustomers', async (req, res) => {
     }
 })
 
-router.get('/GetCustomer/:customer_id', async (req, res) => {
+router.get('/GetCustomer/:customer_id', requirePermissions(['view_customers'], { mode: 'any' }), async (req, res) => {
     try {
         const { customer_id } = req.params
         const { company_id } = routeLocals(req)
@@ -54,7 +55,7 @@ router.get('/GetCustomer/:customer_id', async (req, res) => {
     }
 })
 
-router.post('/ChangeCustomerStatus/:customer_id', async (req, res) => {
+router.post('/ChangeCustomerStatus/:customer_id', requirePermissions(['edit_customers'], { mode: 'any' }), async (req, res) => {
     try {
         const { customer_id } = req.params
         const { company_id } = routeLocals(req)

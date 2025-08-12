@@ -1,3 +1,5 @@
+const HttpError = require('../../../classes/HttpError')
+
 module.exports = class GetEmployees {
     constructor(){
         this.employee_model = require('../../../database/models/Employees');

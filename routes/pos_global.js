@@ -5,8 +5,9 @@ const redisCache = require('../middlewares/RedisCache')
 const Redis = require('../classes/Redis')
 
 const router = require('express').Router()
+const { requirePermissions } = require('../middlewares/AccessControl')
 
-router.get('/PosCompanyInfo', async (req, res) => {
+router.get('/PosCompanyInfo', requirePermissions(['view_sales','view_reports'], { mode: 'any' }), async (req, res) => {
     try {
         const { company_id } = routeLocals(req)
         const resp = await InvoicingController.companyInfo({ company_id })
@@ -20,7 +21,7 @@ router.get('/PosCompanyInfo', async (req, res) => {
     }
 })
 
-router.get('/PosUserInfo', async (req, res) => {
+router.get('/PosUserInfo', requirePermissions(['view_sales','view_reports'], { mode: 'any' }), async (req, res) => {
     try {
         const { user_id, is_employee, user_type } = routeLocals(req)
         const resp = await InvoicingController.posUserInfo({ user_id, is_employee, user_type })
@@ -35,7 +36,7 @@ router.get('/PosUserInfo', async (req, res) => {
     }
 })
 
-router.get('/PosProducts', redisCache('pos_products', ({ company_id }) => `${company_id}:pos_products`), async (req, res) => {
+router.get('/PosProducts', requirePermissions(['view_products','view_sales'], { mode: 'any' }), redisCache('pos_products', ({ company_id }) => `${company_id}:pos_products`), async (req, res) => {
     try {
         const { company_id, redis_cache_key } = routeLocals(req)
         const resp = await InvoicingController.posProducts({ company_id })
@@ -50,7 +51,7 @@ router.get('/PosProducts', redisCache('pos_products', ({ company_id }) => `${com
     }
 })
 
-router.get('/PosCustomers', redisCache('pos_customers', ({ company_id }) => `${company_id}:pos_customers`), async (req, res) => {
+router.get('/PosCustomers', requirePermissions(['view_customers','view_sales'], { mode: 'any' }), redisCache('pos_customers', ({ company_id }) => `${company_id}:pos_customers`), async (req, res) => {
     try {
         const { company_id, redis_cache_key } = routeLocals(req)
         const resp = await InvoicingController.posCustomers({ company_id })
@@ -65,7 +66,7 @@ router.get('/PosCustomers', redisCache('pos_customers', ({ company_id }) => `${c
     }
 })
 
-router.get('/PosTables', redisCache('pos_tables', ({ company_id }) => `${company_id}:pos_tables`),  async (req, res) => {
+router.get('/PosTables', requirePermissions(['view_restaurant','view_sales'], { mode: 'any' }), redisCache('pos_tables', ({ company_id }) => `${company_id}:pos_tables`),  async (req, res) => {
     try { 
         const { company_id, redis_cache_key } = routeLocals(req)
         const resp = await InvoicingController.posTables({ company_id })
@@ -80,7 +81,7 @@ router.get('/PosTables', redisCache('pos_tables', ({ company_id }) => `${company
     }
 })
 
-router.post('/ProcessPayment', async (req, res) => {
+router.post('/ProcessPayment', requirePermissions(['create_sales','manage_cash'], { mode: 'any' }), async (req, res) => {
     try {
         const { user, company_id } = routeLocals(req)
         const body = req.body

@@ -3,8 +3,9 @@ const { SuccessResponse, ErrorResponse } = require('../utils/AppResponse')
 const routeLocals = require('../utils/RouteLocals')
 
 const router = require('express').Router()
+const { requirePermissions } = require('../middlewares/AccessControl')
 
-router.post('/SavePurchase', async (req, res) => {
+router.post('/SavePurchase', requirePermissions('create_purchases'), async (req, res) => {
     try {
         const body = req.body
         const { user, company_id } = routeLocals(req)
@@ -19,7 +20,7 @@ router.post('/SavePurchase', async (req, res) => {
     }
 })
 
-router.post('/ChangePurchaseStatus/:purchase_id', async (req, res) => {
+router.post('/ChangePurchaseStatus/:purchase_id', requirePermissions('void_purchases'), async (req, res) => {
     try {
         const { purchase_id } = req.params
         const { company_id } = routeLocals(req)
@@ -34,7 +35,7 @@ router.post('/ChangePurchaseStatus/:purchase_id', async (req, res) => {
     }
 })
 
-router.post('/AddPaymentsPurchase', async (req, res) => {
+router.post('/AddPaymentsPurchase', requirePermissions(['create_purchases'], { mode: 'any' }), async (req, res) => {
     try {
         const body = req.body
         const { user, company_id } = routeLocals(req)
@@ -49,7 +50,7 @@ router.post('/AddPaymentsPurchase', async (req, res) => {
     }
 })
 
-router.get('/GetPurchases', async (req, res) => {
+router.get('/GetPurchases', requirePermissions(['view_purchases'], { mode: 'any' }), async (req, res) => {
     try {
         const queries = req.query
         const { company_id } = routeLocals(req)
@@ -63,7 +64,7 @@ router.get('/GetPurchases', async (req, res) => {
     }
 })
 
-router.get('/GetProvidersByPurchase', async (req, res) => {
+router.get('/GetProvidersByPurchase', requirePermissions(['view_purchases'], { mode: 'any' }), async (req, res) => {
     try {
         const queries = req.query
         const { company_id } = routeLocals(req)
@@ -77,7 +78,7 @@ router.get('/GetProvidersByPurchase', async (req, res) => {
     }
 })
 
-router.get('/GetProductsByPurchase', async (req, res) => {
+router.get('/GetProductsByPurchase', requirePermissions(['view_purchases'], { mode: 'any' }), async (req, res) => {
     try {
         const queries = req.query
         const { company_id } = routeLocals(req)
@@ -91,7 +92,7 @@ router.get('/GetProductsByPurchase', async (req, res) => {
     }
 }) 
 
-router.get('/GetPocketsPurchase', async (req, res) => {
+router.get('/GetPocketsPurchase', requirePermissions(['view_purchases'], { mode: 'any' }), async (req, res) => {
     try {
         const queries = req.query
         const { company_id } = routeLocals(req)
@@ -105,7 +106,7 @@ router.get('/GetPocketsPurchase', async (req, res) => {
     }
 })
 
-router.get('/GetCompanyPockets', async (req, res) => {
+router.get('/GetCompanyPockets', requirePermissions(['view_purchases'], { mode: 'any' }), async (req, res) => {
     try {
         const queries = req.query
         const { company_id } = routeLocals(req)
@@ -119,7 +120,7 @@ router.get('/GetCompanyPockets', async (req, res) => {
     }
 })
 
-router.get('/GetPurchase/:purchase_id', async (req, res) => {
+router.get('/GetPurchase/:purchase_id', requirePermissions(['view_purchases'], { mode: 'any' }), async (req, res) => {
     try {
         const { purchase_id } = req.params
         const { company_id } = routeLocals(req)
@@ -134,7 +135,7 @@ router.get('/GetPurchase/:purchase_id', async (req, res) => {
     }
 })
 
-router.get('/GetPaymentMethods', async (req, res) => {
+router.get('/GetPaymentMethods', requirePermissions(['view_purchases'], { mode: 'any' }), async (req, res) => {
     try {
         const queries = req.query
         const { company_id } = routeLocals(req)
@@ -148,7 +149,7 @@ router.get('/GetPaymentMethods', async (req, res) => {
     }
 })
 
-router.get('/GetPurchaseReport', async (req, res) => {
+router.get('/GetPurchaseReport', requirePermissions(['view_purchases','view_reports'], { mode: 'any' }), async (req, res) => {
     try {
         const queries = req.query
         const { company_id } = routeLocals(req)
@@ -162,7 +163,7 @@ router.get('/GetPurchaseReport', async (req, res) => {
     }
 })
 
-router.post('/ProcessMultiplePurchasePayments', async (req, res) => {
+router.post('/ProcessMultiplePurchasePayments', requirePermissions(['create_purchases'], { mode: 'any' }), async (req, res) => {
     try {
         const body = req.body
         const { user, company_id } = routeLocals(req)

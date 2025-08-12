@@ -3,10 +3,11 @@ const FinancialManagementController = require('../controllers/FinancialManagemen
 const routeLocals = require('../utils/RouteLocals')
 
 const router = require('express').Router()
+const { requirePermissions } = require('../middlewares/AccessControl')
 
 /** BOLSILLOS **/
 
-router.post('/SavePocket{/:pocket_id}', async (req, res) => {
+router.post('/SavePocket{/:pocket_id}', requirePermissions(['manage_cash'], { mode: 'any' }), async (req, res) => {
     try {
         const body = req.body
         const { pocket_id } = req.params
@@ -27,7 +28,7 @@ router.post('/SavePocket{/:pocket_id}', async (req, res) => {
     }
 })
 
-router.get('/GetPocket/:pocket_id', async (req, res) => {
+router.get('/GetPocket/:pocket_id', requirePermissions(['view_finances','manage_cash'], { mode: 'any' }), async (req, res) => {
     try {
         const body = req.body
         const { pocket_id } = req.params
@@ -50,7 +51,7 @@ router.get('/GetPocket/:pocket_id', async (req, res) => {
 
 /** BANCOS **/
 
-router.post('/SaveBank{/:bank_id}', async (req, res) => {
+router.post('/SaveBank{/:bank_id}', requirePermissions(['manage_cash'], { mode: 'any' }), async (req, res) => {
     try {
         const body = req.body
         const { bank_id } = req.params
@@ -71,7 +72,7 @@ router.post('/SaveBank{/:bank_id}', async (req, res) => {
     }
 })
 
-router.get('/GetBank/:bank_id', async (req, res) => {
+router.get('/GetBank/:bank_id', requirePermissions(['view_finances','manage_cash'], { mode: 'any' }), async (req, res) => {
     try {
         const body = req.body
         const { bank_id } = req.params
@@ -91,7 +92,7 @@ router.get('/GetBank/:bank_id', async (req, res) => {
     }
 })
 
-router.get('/GetBanks', async (req, res) => {
+router.get('/GetBanks', requirePermissions(['view_finances','manage_cash'], { mode: 'any' }), async (req, res) => {
     try {
         const queries = req.query
         const { company_id } = routeLocals(req)
@@ -112,7 +113,7 @@ router.get('/GetBanks', async (req, res) => {
 
 /** MOVIMIENTOS FINANCIEROS **/
 
-router.post('/RegisterMovement', async (req, res) => {
+router.post('/RegisterMovement', requirePermissions(['manage_cash','register_expenses'], { mode: 'any' }), async (req, res) => {
     try {
         const body = req.body
         const { user, company_id } = routeLocals(req)
