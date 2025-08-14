@@ -85,7 +85,7 @@ module.exports = class ElectronicBillingCompanyInfo {
             }else if( (type_environment === 1) ){
                 const software_identifier = electronic_biller['company.software.identifier'] || ""
                 
-                if( (software_identifier.trim() === "") ) throw this.#HttpError("El identificador del software no se encuentra registrado para este modo de facturación.")
+                if( (software_identifier.trim() === "") ) throw new this.#HttpError("El identificador del software no se encuentra registrado para este modo de facturación.")
                 const payload = { IDSoftware: software_identifier }
                 const numerical_range = await this.#axios.post(`${this.HOST_FACELECT}/numbering-range`, payload, {
                     headers: {
@@ -93,7 +93,7 @@ module.exports = class ElectronicBillingCompanyInfo {
                     }
                 })
                 const number_range = numerical_range.data?.ResponseDian?.Envelope?.Body?.GetNumberingRangeResponse?.GetNumberingRangeResult?.ResponseList?.NumberRangeResponse || null
-                if( ((number_range === null) || (number_range === undefined)) ) throw this.#HttpError("No se encontró un rango numérico para este modo de facturación de esta compañía.")
+                if( ((number_range === null) || (number_range === undefined)) ) throw new this.#HttpError("No se encontró un rango numérico para este modo de facturación de esta compañía.")
                 
                 const consecutive = await this.getNextConsecutive({
                     prefix: number_range["Prefix"],
@@ -107,7 +107,7 @@ module.exports = class ElectronicBillingCompanyInfo {
                 }
 
             }else{
-                throw "El ambiente de facturación electronica configurado no es valido o no existe."
+                throw new this.#HttpError("El ambiente de facturación electronica configurado no es valido o no existe.")
             }
 
         } catch (error) {
@@ -127,7 +127,7 @@ module.exports = class ElectronicBillingCompanyInfo {
             if( (success === true) ) {
                 return number
             }
-            throw this.#HttpError("No se encontró un consecutivo disponible para la facturación electronica.")
+            throw new this.#HttpError("No se encontró un consecutivo disponible para la facturación electronica.")
         } catch (error) {
             throw error
         }
