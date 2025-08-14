@@ -3,6 +3,7 @@ const { requireAllowedAccess, attachEmployeeRole } = require('../middlewares/Acc
 
 const privates = [
     require('./user'),
+    require('./authorization'),
     require('./customers'),
     require('./categories'),
     require('./packaging'),
