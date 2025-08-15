@@ -89,12 +89,30 @@ module.exports = class CloseOrder {
             invoice_type: "order",
             isArchived: false
         })
-        .select("customer invoice_type total balance invoice_payments credit_info isArchived createdAt remission_number")
-        .populate({ 
-            path: "invoice_payments",
-            match: { isArchived: false },
-            select: "amount isArchived",
-        })
+        .populate([
+            { 
+                path: "invoice_payments",
+                match: { isArchived: false },
+                select: "amount isArchived",
+            },
+            { 
+                path: "invoice_lines",
+                select: "_id name invoiced_quantity subtotal total",
+                options: { lean: true }
+            },
+            { 
+                path: "company",
+                select: "name"
+            },
+            { 
+                path: "customer",
+                select: "name"
+            },
+            { 
+                path: "table",
+                select: "name"
+            }
+        ])
         .lean()
         console.timeEnd("Find order")
         await this.#redis.set(REDIS_ORDER_KEY, order, 300) // 5 minutos en caché
