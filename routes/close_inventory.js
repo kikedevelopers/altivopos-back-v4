@@ -3,11 +3,12 @@ const routeLocals = require('../utils/RouteLocals')
 const CloseDailyInventoryController = require('../controllers/CloseDailyInventoryController')
 
 const router = require('express').Router()
+const { requirePermissions } = require('../middlewares/AccessControl')
 
 /**
  * Ruta para crear un nuevo cierre diario de inventario
  */
-router.post('/SaveCloseDailyInventory', async (req, res) => { 
+router.post('/SaveCloseDailyInventory', requirePermissions(['manage_cash','view_inventory'], { mode: 'any' }), async (req, res) => { 
     try {
         const { user, company_id } = routeLocals(req)
 
@@ -30,7 +31,7 @@ router.post('/SaveCloseDailyInventory', async (req, res) => {
 /**
  * Ruta para obtener un cierre diario de inventario por ID
  */
-router.get('/GetCloseDailyInventoryById/:id', async (req, res) => {
+router.get('/GetCloseDailyInventoryById/:id', requirePermissions(['view_inventory','view_reports'], { mode: 'any' }), async (req, res) => {
     try {
         const { company_id } = routeLocals(req)
         const { id } = req.params
@@ -53,7 +54,7 @@ router.get('/GetCloseDailyInventoryById/:id', async (req, res) => {
 /**
  * Ruta para obtener cierres diarios de inventario por fecha
  */
-router.get('/GetCloseDailyInventoryByDate/:date', async (req, res) => {
+router.get('/GetCloseDailyInventoryByDate/:date', requirePermissions(['view_inventory','view_reports'], { mode: 'any' }), async (req, res) => {
     try {
         const { company_id } = routeLocals(req)
         const { date } = req.params
@@ -76,7 +77,7 @@ router.get('/GetCloseDailyInventoryByDate/:date', async (req, res) => {
 /**
  * Ruta para obtener cierres diarios de inventario por rango de fechas
  */
-router.get('/GetCloseDailyInventoryByDateRange/:startDate/:endDate', async (req, res) => {
+router.get('/GetCloseDailyInventoryByDateRange/:startDate/:endDate', requirePermissions(['view_inventory','view_reports'], { mode: 'any' }), async (req, res) => {
     try {
         const { company_id } = routeLocals(req)
         const { startDate, endDate } = req.params
@@ -100,7 +101,7 @@ router.get('/GetCloseDailyInventoryByDateRange/:startDate/:endDate', async (req,
 /**
  * Ruta para obtener el último cierre diario de inventario
  */
-router.get('/GetLastCloseDailyInventory', async (req, res) => {
+router.get('/GetLastCloseDailyInventory', requirePermissions(['view_inventory','view_reports'], { mode: 'any' }), async (req, res) => {
     try {
         const { company_id } = routeLocals(req)
 
@@ -121,7 +122,7 @@ router.get('/GetLastCloseDailyInventory', async (req, res) => {
 /**
  * Ruta para actualizar un cierre diario de inventario
  */
-router.post('/UpdateCloseDailyInventory/:id', async (req, res) => {
+router.post('/UpdateCloseDailyInventory/:id', requirePermissions(['view_inventory','adjust_inventory'], { mode: 'any' }), async (req, res) => {
     try {
         const { user, company_id } = routeLocals(req)
         const { id } = req.params
@@ -146,7 +147,7 @@ router.post('/UpdateCloseDailyInventory/:id', async (req, res) => {
 /**
  * Ruta para eliminar un cierre diario de inventario
  */
-router.delete('/DeleteCloseDailyInventory/:id', async (req, res) => {
+router.delete('/DeleteCloseDailyInventory/:id', requirePermissions(['view_inventory','adjust_inventory'], { mode: 'any' }), async (req, res) => {
     try {
         const { company_id } = routeLocals(req)
         const { id } = req.params

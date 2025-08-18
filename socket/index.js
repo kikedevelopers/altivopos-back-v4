@@ -13,21 +13,31 @@ module.exports = (io) => {
         const Token = require("../utils/Token");
         const Session = require("../controllers/UserController/classes/Session");
         const HttpError = require("../classes/HttpError");
+        const { attachEmployeeRole } = require('../middlewares/AccessControl')
         try {
             const token = socket.handshake.auth.token || socket.handshake.headers?.token;
 
             const payload = await Token.verify(token)
             if( !payload ) next(new HttpError('El token no es valido.', 401, 'UNAUTHORIZED'))
-            const { user_id } = (payload || {})
+            const { user_id, is_employee, user_type } = (payload || {})
             if(  !user_id ) next(new HttpError('No se encontró el identificador del usuario.', 401, 'UNAUTHORIZED'))
             const session = new Session()
             const user = await session.data({ user_id })
             if( !user ) next(new HttpError('No se encontró el usuario.', 401, 'UNAUTHORIZED'))
     
-            const { name, last_name, _id, company, user_type } = (user || {})
+            const { name, last_name, _id, company } = (user || {})
             socket.locals = {}
-            socket.locals.user = { name, last_name, full_name: `${name} ${last_name}`, _id, user_type }
+            socket.locals.user = { name, last_name, full_name: `${name} ${last_name}`, _id, user_type: user_type || 'development', is_employee: Boolean(is_employee) }
             socket.locals.company = { name: company.name, _id: company._id, apidian_token: (company?.apidian_token) }
+
+            // Adjuntar rol si el usuario es empleado (para permitir validación de permisos en eventos)
+            // Reusamos la firma del middleware con un pequeño adaptador
+            const fakeReq = { locals: socket.locals }
+            await attachEmployeeRole(fakeReq, {}, () => {})
+            // Tras adjuntar, sincronizamos en socket.locals
+            socket.locals.role = fakeReq.locals.role
+            socket.locals.role_privileges = fakeReq.locals.role_privileges
+            socket.locals.permissions = fakeReq.locals.permissions
             next();
 
         } catch (error) {

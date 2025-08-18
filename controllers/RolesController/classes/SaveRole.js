@@ -5,6 +5,7 @@ module.exports = class SaveRole {
     constructor() {
         this.role_model = require('../../../database/models/Roles')
         this.validation = new (require('./ValidationRoles'))()
+        this.RoleCache = require('../../../utils/RoleCache')
     }
 
     async exec(payload) {
@@ -36,6 +37,9 @@ module.exports = class SaveRole {
                 this.role = await this.role_model.create({ ...roleData })
             } else {
                 this.role = await this.role_model.updateOne({ _id: role_id }, { $set: { ...roleData } })
+                // Invalidar caché al actualizar
+                this.RoleCache.invalidate(role_id)
+                this.RoleCache.invalidateByCompany(company_id)
             }
 
             return this.role

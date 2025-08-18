@@ -2,8 +2,9 @@ const { SuccessResponse } = require('../utils/AppResponse')
 const UserController = require('../controllers/UserController')
 const routeLocals = require('../utils/RouteLocals')
 const router = require('express').Router()
+const { requirePermissions } = require('../middlewares/AccessControl')
 
-router.get('/SessionInfo', async (req, res) => {
+router.get('/SessionInfo', requirePermissions(['view_users'], { mode: 'any' }), async (req, res) => {
     try {
         const { user } = (req?.locals || {})
 
@@ -18,7 +19,7 @@ router.get('/SessionInfo', async (req, res) => {
     }
 })
 
-router.get('/MyInfo', async (req, res) => {
+router.get('/MyInfo', requirePermissions(['view_users'], { mode: 'any' }), async (req, res) => {
     try {
         const { user } = routeLocals(req)
 
@@ -32,7 +33,7 @@ router.get('/MyInfo', async (req, res) => {
     }
 })
 
-router.post('/EditUser/:user_id', async (req, res) => {
+router.post('/EditUser/:user_id', requirePermissions(['edit_users'], { mode: 'any' }), async (req, res) => {
     try {
         const { user_id } = req.params
         const body = req.body
@@ -47,7 +48,7 @@ router.post('/EditUser/:user_id', async (req, res) => {
     }
 })
 
-router.post('/ChangePassword/:user_id', async (req, res) => {
+router.post('/ChangePassword/:user_id', requirePermissions(['edit_users'], { mode: 'any' }), async (req, res) => {
     try {
         const { user_id } = req.params
         const body = req.body

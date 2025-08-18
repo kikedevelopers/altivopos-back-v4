@@ -3,8 +3,9 @@ const { SuccessResponse } = require('../utils/AppResponse')
 const RoleController = require('../controllers/RolesController')
 
 const router = require('express').Router()
+const { requirePermissions } = require('../middlewares/AccessControl')
 
-router.post('/SaveRole{/:role_id}', async (req, res) => {
+router.post('/SaveRole{/:role_id}', requirePermissions('manage_roles'), async (req, res) => {
     try {
         const body = req.body
         const { role_id } = req.params
@@ -25,7 +26,7 @@ router.post('/SaveRole{/:role_id}', async (req, res) => {
     }
 })
 
-router.get('/GetRoles', async (req, res) => {
+router.get('/GetRoles', requirePermissions('manage_roles', { mode: 'any' }), async (req, res) => {
     try {
         const { company_id } = routeLocals(req)
         const resp = await RoleController.GetRoles({ company_id })
@@ -38,7 +39,7 @@ router.get('/GetRoles', async (req, res) => {
     }
 })
 
-router.get('/GetRole/{:role_id}', async (req, res) => {
+router.get('/GetRole/{:role_id}', requirePermissions('manage_roles', { mode: 'any' }), async (req, res) => {
     try {
         const { role_id } = req.params
         const { company_id } = routeLocals(req)
@@ -53,7 +54,7 @@ router.get('/GetRole/{:role_id}', async (req, res) => {
     }
 })
 
-router.get('/GetRolesPos', async (req, res) => {
+router.get('/GetRolesPos', requirePermissions('manage_roles', { mode: 'any' }), async (req, res) => {
     try {
         const { company_id } = routeLocals(req)
         const resp = await RoleController.GetRolesPos({ company_id })
@@ -66,7 +67,7 @@ router.get('/GetRolesPos', async (req, res) => {
     }
 })
 
-router.post('/ChangeRoleStatus/{:role_id}', async (req, res) => {
+router.post('/ChangeRoleStatus/{:role_id}', requirePermissions('manage_roles'), async (req, res) => {
     try {
         const { role_id } = req.params
         const { company_id } = routeLocals(req)

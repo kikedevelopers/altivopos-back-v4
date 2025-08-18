@@ -3,11 +3,12 @@ const routeLocals = require('../utils/RouteLocals')
 const DailyCashCloseController = require('../controllers/DailyCashCloseController')
 
 const router = require('express').Router()
+const { requirePermissions } = require('../middlewares/AccessControl')
 
 /**
  * Ruta para crear un nuevo cierre de caja diario
  */
-router.post('/SaveDailyCashClose', async (req, res) => { 
+router.post('/SaveDailyCashClose', requirePermissions(['manage_cash'], { mode: 'any' }), async (req, res) => { 
     try {
         const { user, company_id } = routeLocals(req)
         const { date } = req.body
@@ -31,7 +32,7 @@ router.post('/SaveDailyCashClose', async (req, res) => {
 /**
  * Ruta para obtener el último cierre de caja diario
  */
-router.get('/GetLastDailyCashClose', async (req, res) => {
+router.get('/GetLastDailyCashClose', requirePermissions(['view_finances','view_reports'], { mode: 'any' }), async (req, res) => {
     try {
         const { company_id } = routeLocals(req)
 
@@ -52,7 +53,7 @@ router.get('/GetLastDailyCashClose', async (req, res) => {
 /**
  * Ruta para obtener un cierre de caja diario específico
  */
-router.get('/GetDailyCashClose/:daily_cash_close_id', async (req, res) => {
+router.get('/GetDailyCashClose/:daily_cash_close_id', requirePermissions(['view_finances','view_reports'], { mode: 'any' }), async (req, res) => {
     try {
         const { company_id } = routeLocals(req)
         const { daily_cash_close_id } = req.params
@@ -75,7 +76,7 @@ router.get('/GetDailyCashClose/:daily_cash_close_id', async (req, res) => {
 /**
  * Ruta para listar los cierres de caja diarios con paginación y filtros
  */
-router.get('/GetDailyCashCloses', async (req, res) => {
+router.get('/GetDailyCashCloses', requirePermissions(['view_finances','view_reports'], { mode: 'any' }), async (req, res) => {
     try {
         const { company_id } = routeLocals(req)
         const { page, limit, status, start_date, end_date } = req.query

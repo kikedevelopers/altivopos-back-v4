@@ -5,6 +5,7 @@ module.exports = class ChangeRole {
             this.mongoose_types = require('mongoose').Types;
             this.GetRole = new (require('./GetRoles'))()
             this.role = null
+            this.RoleCache = require('../../../utils/RoleCache')
         }
     
         async exec({ role_id, company_id }) {
@@ -41,6 +42,8 @@ module.exports = class ChangeRole {
                 }, { new: true })
                 .select(this.selectFields)
                 .lean()
+                this.RoleCache.invalidate(role_id)
+                this.RoleCache.invalidateByCompany(company_id)
             } catch (error) {
                 throw error
             }
@@ -58,6 +61,8 @@ module.exports = class ChangeRole {
                 }, { new: true })
                 .select(this.selectFields)
                 .lean()
+                this.RoleCache.invalidate(role_id)
+                this.RoleCache.invalidateByCompany(company_id)
             } catch (error) {
                 throw error
             }

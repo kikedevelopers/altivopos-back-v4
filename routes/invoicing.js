@@ -3,8 +3,9 @@ const InvoicingController = require('../controllers/InvoicingController')
 const routeLocals = require('../utils/RouteLocals')
 
 const router = require('express').Router()
+const { requirePermissions } = require('../middlewares/AccessControl')
 
-router.get('/InvoiceDetails/:invoice_id', async (req, res) => {
+router.get('/InvoiceDetails/:invoice_id', requirePermissions(['view_sales','view_reports'], { mode: 'any' }), async (req, res) => {
     try {
         const params = req.params
         const { company_id } = routeLocals(req)
@@ -22,7 +23,7 @@ router.get('/InvoiceDetails/:invoice_id', async (req, res) => {
     }
 })
 
-router.get('/SalesReport', async (req, res) => {
+router.get('/SalesReport', requirePermissions(['view_reports','view_sales'], { mode: 'any' }), async (req, res) => {
     try {
         const queries = req.query
         const { company_id } = routeLocals(req)
@@ -40,7 +41,7 @@ router.get('/SalesReport', async (req, res) => {
     }
 })
 
-router.get('/CreditReport', async (req, res) => {
+router.get('/CreditReport', requirePermissions(['view_reports','view_credits'], { mode: 'any' }), async (req, res) => {
     try {
         const queries = req.query
         const { company_id } = routeLocals(req)

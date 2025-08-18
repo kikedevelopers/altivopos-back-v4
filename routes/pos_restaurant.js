@@ -4,8 +4,9 @@ const routeLocals = require('../utils/RouteLocals')
 const Redis = require('../classes/Redis')
 
 const router = require('express').Router()
+const { requirePermissions } = require('../middlewares/AccessControl')
 
-router.post('/Restaurant/SaveOrder{/:order_id}', async (req, res) => {
+router.post('/Restaurant/SaveOrder{/:order_id}', requirePermissions(['register_order','create_sales'], { mode: 'any' }), async (req, res) => {
     try {
 
         const body = req.body
@@ -37,7 +38,7 @@ router.post('/Restaurant/SaveOrder{/:order_id}', async (req, res) => {
     }
 })
 
-router.get('/Restaurant/GetOrders', async (req, res) => {
+router.get('/Restaurant/GetOrders', requirePermissions(['see_order_list','view_sales'], { mode: 'any' }), async (req, res) => {
     try {
         const { company_id } = routeLocals(req)
         const { min_date, max_date } = req.query
@@ -52,7 +53,7 @@ router.get('/Restaurant/GetOrders', async (req, res) => {
     }
 })
 
-router.get('/Restaurant/GetOrder/:order_id', async (req, res) => {
+router.get('/Restaurant/GetOrder/:order_id', requirePermissions(['see_order_list','view_sales'], { mode: 'any' }), async (req, res) => {
     try {
         const body = req.body
         const { order_id } = req.params
@@ -68,7 +69,7 @@ router.get('/Restaurant/GetOrder/:order_id', async (req, res) => {
     }
 })
 
-router.get('/Restaurant/GetRemissionById/:order_id', async (req, res) => {
+router.get('/Restaurant/GetRemissionById/:order_id', requirePermissions(['see_order_list','view_sales'], { mode: 'any' }), async (req, res) => {
     try {
         const body = req.body
         const { order_id } = req.params
@@ -84,7 +85,7 @@ router.get('/Restaurant/GetRemissionById/:order_id', async (req, res) => {
     }
 })
 
-router.post('/Restaurant/CloseOrder/:order_id', async (req, res) => {
+router.post('/Restaurant/CloseOrder/:order_id', requirePermissions(['register_order_and_print','create_sales'], { mode: 'any' }), async (req, res) => {
     try {
         const body = req.body
         const { order_id } = req.params
@@ -109,7 +110,7 @@ router.post('/Restaurant/CloseOrder/:order_id', async (req, res) => {
     }
 })
 
-router.post('/Restaurant/ArchiveOrder{/:order_id}', async (req, res) => {
+router.post('/Restaurant/ArchiveOrder{/:order_id}', requirePermissions(['see_order_list','view_sales'], { mode: 'any' }), async (req, res) => {
     try {
         const body = req.body
         const { order_id } = req.params
@@ -125,7 +126,7 @@ router.post('/Restaurant/ArchiveOrder{/:order_id}', async (req, res) => {
     }
 })
 
-router.post('/SaveTable{/:table_id}', async (req, res) => {
+router.post('/SaveTable{/:table_id}', requirePermissions(['manage_tables','view_restaurant'], { mode: 'any' }), async (req, res) => {
     try {
         const body = req.body
         const { table_id } = req.params
@@ -148,7 +149,7 @@ router.post('/SaveTable{/:table_id}', async (req, res) => {
 
 
 
-router.post('/SaveTableCategory{/:table_category_id}', async (req, res) => {
+router.post('/SaveTableCategory{/:table_category_id}', requirePermissions(['manage_tables','view_restaurant'], { mode: 'any' }), async (req, res) => {
     try {
         const body = req.body
         const { table_category_id } = req.params
@@ -164,7 +165,7 @@ router.post('/SaveTableCategory{/:table_category_id}', async (req, res) => {
     }
 })
 
-router.get('/GetTables', async (req, res) => {
+router.get('/GetTables', requirePermissions(['view_restaurant'], { mode: 'any' }), async (req, res) => {
     try {
         const { company_id } = routeLocals(req)
         const resp = await RestaurantController.findAllTables({ company_id })
@@ -178,7 +179,7 @@ router.get('/GetTables', async (req, res) => {
     }
 })
 
-router.get('/GetTable/:table_id', async (req, res) => {
+router.get('/GetTable/:table_id', requirePermissions(['view_restaurant'], { mode: 'any' }), async (req, res) => {
     try {
         const { company_id } = routeLocals(req)
         const { table_id } = req.params
@@ -193,7 +194,7 @@ router.get('/GetTable/:table_id', async (req, res) => {
     }
 })
 
-router.get('/GetTableCategories', async (req, res) => {
+router.get('/GetTableCategories', requirePermissions(['view_restaurant'], { mode: 'any' }), async (req, res) => {
     try {
         const { company_id } = routeLocals(req)
         const resp = await RestaurantController.findAllTableCategories({ company_id })
@@ -207,7 +208,7 @@ router.get('/GetTableCategories', async (req, res) => {
     }
 })
 
-router.get('/GetTableCategory/:table_category_id', async (req, res) => {
+router.get('/GetTableCategory/:table_category_id', requirePermissions(['view_restaurant'], { mode: 'any' }), async (req, res) => {
     try {
         const { company_id } = routeLocals(req)
         const { table_category_id } = req.params
@@ -222,7 +223,7 @@ router.get('/GetTableCategory/:table_category_id', async (req, res) => {
     }
 })
 
-router.post('/RegisterFoodStation{/:food_station_id}', async (req, res) => {
+router.post('/RegisterFoodStation{/:food_station_id}', requirePermissions(['manage_kitchen','view_restaurant'], { mode: 'any' }), async (req, res) => {
     try {
         const body = req.body
         const { food_station_id } = req.params
@@ -238,7 +239,7 @@ router.post('/RegisterFoodStation{/:food_station_id}', async (req, res) => {
     }
 })
 
-router.get('/GetFoodStations', async (req, res) => {
+router.get('/GetFoodStations', requirePermissions(['view_restaurant'], { mode: 'any' }), async (req, res) => {
     try {
         const { company_id } = routeLocals(req)
         const resp = await RestaurantController.getAllFoodStations({ company_id })

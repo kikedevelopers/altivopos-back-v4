@@ -3,8 +3,9 @@ const RetailController = require('../controllers/InvoicingController/Retail')
 const routeLocals = require('../utils/RouteLocals')
 
 const router = require('express').Router()
+const { requirePermissions } = require('../middlewares/AccessControl')
 
-router.post('/Retail/SaveOrder{/:order_id}', async (req, res) => {
+router.post('/Retail/SaveOrder{/:order_id}', requirePermissions(['register_order','create_sales'], { mode: 'any' }), async (req, res) => {
     try {
         const body = req.body
         const { order_id } = req.params
@@ -20,7 +21,7 @@ router.post('/Retail/SaveOrder{/:order_id}', async (req, res) => {
     }
 })
 
-router.post('/Retail/CloseOrder/:order_id', async (req, res) => {
+router.post('/Retail/CloseOrder/:order_id', requirePermissions(['register_order_and_print','create_sales'], { mode: 'any' }), async (req, res) => {
     try {
         const body = req.body
         const { order_id } = req.params
