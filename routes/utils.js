@@ -2,8 +2,9 @@ const { SuccessResponse, ErrorResponse } = require('../utils/AppResponse')
 const UtilController = require('../controllers/UtilController')
 
 const router = require('express').Router()
+const { requirePermissions } = require('../middlewares/AccessControl')
 
-router.get('/GetCountries{/:country_id}', async (req, res) => {
+router.get('/GetCountries{/:country_id}', requirePermissions(['view_dashboard'], { mode: 'any' }), async (req, res) => {
     try {
         const { country_id } = req.params
         const resp = await UtilController.GetCountries({ country_id })
@@ -16,7 +17,7 @@ router.get('/GetCountries{/:country_id}', async (req, res) => {
     }
 })
 
-router.get('/GetDepartments{/:department_id}', async (req, res) => {
+router.get('/GetDepartments{/:department_id}', requirePermissions(['view_dashboard'], { mode: 'any' }), async (req, res) => {
     try {
         const { department_id } = req.params
         const { country_id } = req.query
@@ -30,7 +31,7 @@ router.get('/GetDepartments{/:department_id}', async (req, res) => {
     }
 })
 
-router.get('/GetMunicipalities{/:municipality_id}', async (req, res) => {
+router.get('/GetMunicipalities{/:municipality_id}', requirePermissions(['view_dashboard'], { mode: 'any' }), async (req, res) => {
     try {
         const { municipality_id } = req.params
         const { department_id } = req.query
@@ -44,7 +45,7 @@ router.get('/GetMunicipalities{/:municipality_id}', async (req, res) => {
     }
 })
 
-router.get('/GetTypeDocumentIdentifications{/:type_document_identification_id}', async (req, res) => {
+router.get('/GetTypeDocumentIdentifications{/:type_document_identification_id}', requirePermissions(['view_dashboard'], { mode: 'any' }), async (req, res) => {
     try {
         const { type_document_identification_id } = req.params
         const resp = await UtilController.GetTypeDocumentIdentifications({ type_document_identification_id })
@@ -57,7 +58,7 @@ router.get('/GetTypeDocumentIdentifications{/:type_document_identification_id}',
     }
 })
 
-router.get('/GetTypeLiabilities{/:type_liabilities_id}', async (req, res) => {
+router.get('/GetTypeLiabilities{/:type_liabilities_id}', requirePermissions(['view_dashboard'], { mode: 'any' }), async (req, res) => {
     try {
         const { type_liabilities_id } = req.params
         const resp = await UtilController.GetTypeLiabilities({ type_liabilities_id })
@@ -70,7 +71,7 @@ router.get('/GetTypeLiabilities{/:type_liabilities_id}', async (req, res) => {
     }
 })
 
-router.get('/GetTypeOrganizations{/:type_organization_id}', async (req, res) => {
+router.get('/GetTypeOrganizations{/:type_organization_id}', requirePermissions(['view_dashboard'], { mode: 'any' }), async (req, res) => {
     try {
         const { type_organization_id } = req.params
         const resp = await UtilController.GetTypeOrganizations({ type_organization_id })
@@ -83,7 +84,7 @@ router.get('/GetTypeOrganizations{/:type_organization_id}', async (req, res) => 
     }
 })
 
-router.get('/GetTypeRegimes{/:type_regime_id}', async (req, res) => {
+router.get('/GetTypeRegimes{/:type_regime_id}', requirePermissions(['view_dashboard'], { mode: 'any' }), async (req, res) => {
     try {
         const { type_regime_id } = req.params
         const resp = await UtilController.GetTypeRegimes({ type_regime_id })
@@ -96,7 +97,7 @@ router.get('/GetTypeRegimes{/:type_regime_id}', async (req, res) => {
     }
 })
 
-router.get('/GetTypesPayment{/:type_payment_id}', async (req, res) => {
+router.get('/GetTypesPayment{/:type_payment_id}', requirePermissions(['view_dashboard'], { mode: 'any' }), async (req, res) => {
     try {
         const { type_payment_id } = req.params
         const resp = await UtilController.GetTypesPayment({ type_payment_id })

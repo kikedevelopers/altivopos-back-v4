@@ -3,11 +3,12 @@ const routeLocals = require('../utils/RouteLocals')
 const TotalDailyCashCloseController = require('../controllers/TotalDailyCashCloseController')
 
 const router = require('express').Router()
+const { requirePermissions } = require('../middlewares/AccessControl')
 
 /**
  * Ruta para crear un nuevo cierre total del día
  */
-router.post('/SaveTotalDailyCashClose', async (req, res) => { 
+router.post('/SaveTotalDailyCashClose', requirePermissions(['manage_cash'], { mode: 'any' }), async (req, res) => { 
     try {
         const { user, company_id } = routeLocals(req)
 
@@ -29,7 +30,7 @@ router.post('/SaveTotalDailyCashClose', async (req, res) => {
 /**
  * Ruta para actualizar un cierre total del día existente
  */
-router.put('/SaveTotalDailyCashClose/:total_daily_cash_close_id', async (req, res) => { 
+router.put('/SaveTotalDailyCashClose/:total_daily_cash_close_id', requirePermissions(['manage_cash'], { mode: 'any' }), async (req, res) => { 
     try {
         const { user, company_id } = routeLocals(req)
         const { total_daily_cash_close_id } = req.params
@@ -53,7 +54,7 @@ router.put('/SaveTotalDailyCashClose/:total_daily_cash_close_id', async (req, re
 /**
  * Ruta para obtener el último cierre total del día
  */
-router.get('/GetLastTotalDailyCashClose', async (req, res) => {
+router.get('/GetLastTotalDailyCashClose', requirePermissions(['view_finances','view_reports'], { mode: 'any' }), async (req, res) => {
     try {
         const { company_id } = routeLocals(req)
 
@@ -74,7 +75,7 @@ router.get('/GetLastTotalDailyCashClose', async (req, res) => {
 /**
  * Ruta para obtener un cierre total del día específico
  */
-router.get('/GetTotalDailyCashClose/:total_daily_cash_close_id', async (req, res) => {
+router.get('/GetTotalDailyCashClose/:total_daily_cash_close_id', requirePermissions(['view_finances','view_reports'], { mode: 'any' }), async (req, res) => {
     try {
         const { company_id } = routeLocals(req)
         const { total_daily_cash_close_id } = req.params
@@ -97,7 +98,7 @@ router.get('/GetTotalDailyCashClose/:total_daily_cash_close_id', async (req, res
 /**
  * Ruta para listar los cierres totales del día con paginación y filtros
  */
-router.get('/GetTotalDailyCashCloses', async (req, res) => {
+router.get('/GetTotalDailyCashCloses', requirePermissions(['view_finances','view_reports'], { mode: 'any' }), async (req, res) => {
     try {
         const { company_id } = routeLocals(req)
         const { page, limit, status, start_date, end_date } = req.query

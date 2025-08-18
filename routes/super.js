@@ -2,8 +2,9 @@ const SuperController = require('../controllers/SuperController')
 const { SuccessResponse } = require('../utils/AppResponse')
 
 const router = require('express').Router()
+const { requirePermissions } = require('../middlewares/AccessControl')
 
-router.get('/GetBusinessOwners', async (req, res) => {
+router.get('/GetBusinessOwners', requirePermissions('configure_system', { mode: 'any' }), async (req, res) => {
     try {
         const resp = await SuperController.GetBusinessOwners()
         res.status(200).json(SuccessResponse({
@@ -15,7 +16,7 @@ router.get('/GetBusinessOwners', async (req, res) => {
     }
 })
 
-router.get('/GetPointOfSaleTypes', async (req, res) => {
+router.get('/GetPointOfSaleTypes', requirePermissions('configure_system', { mode: 'any' }), async (req, res) => {
     try {
         const resp = await SuperController.GetPointOfSaleTypes()
         res.status(200).json(SuccessResponse({
@@ -27,7 +28,7 @@ router.get('/GetPointOfSaleTypes', async (req, res) => {
     }
 })
 
-router.get('/GetConfigCompany/:company_id', async (req, res) => {
+router.get('/GetConfigCompany/:company_id', requirePermissions('configure_system', { mode: 'any' }), async (req, res) => {
     try {
         const { company_id } = req.params
         const { include_data } = req.query
@@ -41,7 +42,7 @@ router.get('/GetConfigCompany/:company_id', async (req, res) => {
     }
 })
 
-router.post('/UpdateCompanyPointOfSaleType/:company_id', async (req, res) => {
+router.post('/UpdateCompanyPointOfSaleType/:company_id', requirePermissions('configure_system'), async (req, res) => {
     try {
         const { company_id } = req.params
         const { type_point_of_sale } = req.body
@@ -56,7 +57,7 @@ router.post('/UpdateCompanyPointOfSaleType/:company_id', async (req, res) => {
     }
 })
 
-router.post('/ToggleElectronicBillingMode/:company_id', async (req, res) => {
+router.post('/ToggleElectronicBillingMode/:company_id', requirePermissions('configure_system'), async (req, res) => {
     try {
         const { company_id } = req.params
         const resp = await SuperController.toggleElectronicBillingMode({ company_id })
@@ -69,7 +70,7 @@ router.post('/ToggleElectronicBillingMode/:company_id', async (req, res) => {
     }
 })
 
-router.post('/SaveAdminAccount', async (req, res) => {
+router.post('/SaveAdminAccount', requirePermissions('configure_system'), async (req, res) => {
     try {
         const body = req.body
         const resp = await SuperController.saveAdminAccount({ ...body, })
@@ -82,7 +83,7 @@ router.post('/SaveAdminAccount', async (req, res) => {
     }
 })
 
-router.post('/CreateDataBackup', async (req, res) => {
+router.post('/CreateDataBackup', requirePermissions('configure_system'), async (req, res) => {
     try {
         const resp = await SuperController.createDataBackup()
         res.status(200).json(SuccessResponse({
@@ -93,7 +94,7 @@ router.post('/CreateDataBackup', async (req, res) => {
         throw error
     }
 })
-router.get('/GetDataBaseBackups', async (req, res) => {
+router.get('/GetDataBaseBackups', requirePermissions('configure_system', { mode: 'any' }), async (req, res) => {
     try {
         const resp = await SuperController.getDataBaseBackups()
         res.status(200).json(SuccessResponse({

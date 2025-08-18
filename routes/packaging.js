@@ -3,9 +3,10 @@ const PackagingController = require('../controllers/PackagingController')
 const routeLocals = require('../utils/RouteLocals')
 
 const router = require('express').Router()
+const { requirePermissions } = require('../middlewares/AccessControl')
 
 
-router.post('/SavePackaging{/:packaging_id}', async (req, res) => {
+router.post('/SavePackaging{/:packaging_id}', requirePermissions(['create_products','edit_products'], { mode: 'any' }), async (req, res) => {
     try {
         const body = req.body
         const { packaging_id } = req.params
@@ -26,7 +27,7 @@ router.post('/SavePackaging{/:packaging_id}', async (req, res) => {
     }
 })
 
-router.get('/GetPackaging', async (req, res) => {
+router.get('/GetPackaging', requirePermissions(['view_products'], { mode: 'any' }), async (req, res) => {
     try {
         const { archived } = req.query
         const { company_id } = routeLocals(req)
@@ -44,7 +45,7 @@ router.get('/GetPackaging', async (req, res) => {
     }
 })
 
-router.post('/ChangePackagingStatus/{:packaging_id}', async (req, res) => {
+router.post('/ChangePackagingStatus/{:packaging_id}', requirePermissions(['edit_products'], { mode: 'any' }), async (req, res) => {
     try {
         const { packaging_id } = req.params
         const { company_id } = routeLocals(req)

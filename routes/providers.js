@@ -3,8 +3,9 @@ const ProviderController = require('../controllers/ProviderController')
 const routeLocals = require('../utils/RouteLocals')
 
 const router = require('express').Router()
+const { requirePermissions } = require('../middlewares/AccessControl')
 
-router.post('/SaveProvider{/:provider_id}', async (req, res) => {
+router.post('/SaveProvider{/:provider_id}', requirePermissions(['create_suppliers','edit_suppliers'], { mode: 'any' }), async (req, res) => {
     try {
         const body = req.body
         const { provider_id } = req.params
@@ -25,7 +26,7 @@ router.post('/SaveProvider{/:provider_id}', async (req, res) => {
     }
 })
 
-router.post('/ChangeProviderStatus/:provider_id', async (req, res) => {
+router.post('/ChangeProviderStatus/:provider_id', requirePermissions(['edit_suppliers'], { mode: 'any' }), async (req, res) => {
     try {
         const { provider_id } = req.params
         const { company_id } = routeLocals(req)
@@ -40,7 +41,7 @@ router.post('/ChangeProviderStatus/:provider_id', async (req, res) => {
     }
 })
 
-router.get('/GetProviders', async (req, res) => {
+router.get('/GetProviders', requirePermissions(['view_suppliers'], { mode: 'any' }), async (req, res) => {
     try {
         const { company_id } = routeLocals(req)
         const queries = req.query
@@ -54,7 +55,7 @@ router.get('/GetProviders', async (req, res) => {
     }
 })
 
-router.get('/GetProvider/:provider_id', async (req, res) => {
+router.get('/GetProvider/:provider_id', requirePermissions(['view_suppliers'], { mode: 'any' }), async (req, res) => {
     try {
         const { provider_id } = req.params
         const { company_id } = routeLocals(req)

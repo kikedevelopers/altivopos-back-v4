@@ -12,7 +12,7 @@ const securityStrategy = async (req) => {
         if( type !== 'Bearer' ) throw new HttpError('El tipo de autorización es incorrecto.', 401, 'UNAUTHORIZED')
         const payload = await Token.verify(token)
         if( !payload ) throw new HttpError('El token no es valido.', 401, 'UNAUTHORIZED')
-        const { user_id } = (payload || {})
+        const { user_id, is_employee, user_type } = (payload || {})
         if(  !user_id ) throw new HttpError('No se encontró el identificador del usuario.', 401, 'UNAUTHORIZED')
         const session = new Session()
         const user = await session.data({ user_id })
@@ -22,7 +22,7 @@ const securityStrategy = async (req) => {
 
         return {
             context: {
-                user: (Boolean(_id) === true) ? { name, last_name, full_name: `${name} ${last_name}`, _id } : null,
+                user: (Boolean(_id) === true) ? { name, last_name, full_name: `${name} ${last_name}`, _id, is_employee: Boolean(is_employee), user_type: user_type || 'development' } : null,
                 company: (Boolean(company._id) === true) ? { name: company.name, _id: company._id, apidian_token: (company?.apidian_token) } : null,
                 user_id: _id,
                 company_id: company._id,
