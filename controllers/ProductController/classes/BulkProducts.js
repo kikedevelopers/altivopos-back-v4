@@ -325,27 +325,85 @@ module.exports = class BulkProducts {
         try {
             let bulkOps = []
             if (Array.isArray(collection) && (collection.length >= 1)) {
-                let insertOps = collection.filter(item => Boolean(item?.consecutive) === false)
-                // let updateOps = collection.filter(item => Boolean(item?.consecutive) === true)
-                const Consecutive = require("../../../classes/Consecutive")
-                const consecutiveInstance = new Consecutive({ mongoose_model: require("../../../database/models/Product") })
-                const initial_consecutive = await consecutiveInstance.assign(company_id)
-
-                insertOps = insertOps.map((item, index) => {
-                    const ops = {
-                        insertOne: {
-                            document: { ...item, consecutive: (initial_consecutive + index), company: company_id }
-                        }
+                // Buscar productos existentes por nombre
+                const productNames = collection.map(item => item.name);
+                const existingProducts = await this.model_product.find({
+                    company: company_id,
+                    name: { $in: productNames }
+                }).lean();
+                
+                // Crear un mapa de productos existentes por nombre para búsqueda rápida
+                const existingProductsMap = {};
+                existingProducts.forEach(product => {
+                    existingProductsMap[product.name] = product;
+                });
+                
+                // Separar productos en nuevos y existentes
+                let newProducts = [];
+                let updateProducts = [];
+                
+                collection.forEach(item => {
+                    if (existingProductsMap[item.name]) {
+                        // Es un producto existente, lo agregamos a la lista de actualización
+                        updateProducts.push({
+                            item,
+                            existingProduct: existingProductsMap[item.name]
+                        });
+                    } else {
+                        // Es un producto nuevo
+                        newProducts.push(item);
                     }
-                    return ops
-                })
-
-                bulkOps = [...insertOps]
-
+                });
+                
+                // Crear operaciones de inserción para productos nuevos
+                if (newProducts.length > 0) {
+                    const Consecutive = require("../../../classes/Consecutive")
+                    const consecutiveInstance = new Consecutive({ mongoose_model: require("../../../database/models/Product") })
+                    const initial_consecutive = await consecutiveInstance.assign(company_id)
+                    
+                    const insertOps = newProducts.map((item, index) => {
+                        return {
+                            insertOne: {
+                                document: { ...item, consecutive: (initial_consecutive + index), company: company_id }
+                            }
+                        };
+                    });
+                    
+                    bulkOps = [...insertOps];
+                }
+                
+                // Crear operaciones de actualización para productos existentes
+                if (updateProducts.length > 0) {
+                    const updateOps = updateProducts.map(({ item, existingProduct }) => {
+                        // Mantener el _id y consecutive originales
+                        return {
+                            updateOne: {
+                                filter: { _id: existingProduct._id },
+                                update: { 
+                                    $set: {
+                                        name: item.name,
+                                        description: item.description,
+                                        stock: item.stock,
+                                        min_stock: item.min_stock,
+                                        skucode: item.skucode,
+                                        barcode: item.barcode,
+                                        cost: item.cost,
+                                        prices: item.prices,
+                                        isCompound: item.isCompound,
+                                        category: item.category,
+                                        packaging: item.packaging
+                                    }
+                                }
+                            }
+                        };
+                    });
+                    
+                    bulkOps = [...bulkOps, ...updateOps];
+                }
             }
-            return bulkOps
+            return bulkOps;
         } catch (error) {
-            throw error
+            throw error;
         }
     }
 
