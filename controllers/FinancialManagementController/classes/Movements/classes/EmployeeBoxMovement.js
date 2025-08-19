@@ -11,29 +11,42 @@ module.exports = class EmployeeBoxMovement extends RegisterMovement {
 
     async validateEmployeeBoxPermissions(payload) {
         try {
-            // TEMPORALMENTE DESHABILITADO PARA PRUEBAS
-            // const { target, source, user } = payload;
-            // const EmployeeBox = require('../../../../../database/models/EmployeeBox');
-            // const Employees = require('../../../../../database/models/Employees');
+            const { target, source, user, permissions } = payload;
+            const EmployeeBox = require('../../../../../database/models/EmployeeBox');
+            const userPermissions = permissions || new Set();
+            const isAdmin = user.user_type === 'admin' || user.user_type === 'development';
 
-            // // Validar permisos según el tipo de usuario
-            // if (user.user_type === 'employee' || user.user_type === 'cashier') {
-            //     // Empleados y cajeros solo pueden hacer movimientos desde su caja asignada
-            //     const employeeBox = await EmployeeBox.findOne({
-            //         _id: { $in: [target, source] },
-            //         assigned_employee: user._id,
-            //         isArchived: false
-            //     }).lean();
+            // Admin siempre puede hacer transacciones
+            if (isAdmin) {
+                return true;
+            }
 
-            //     if (!employeeBox) {
-            //         throw new this.#HttpError(
-            //             'No tienes permisos para realizar movimientos con esta caja.', 
-            //             403, 
-            //             'INSUFFICIENT_PERMISSIONS'
-            //         );
-            //     }
-            // }
-            // // Admin y user tienen permisos completos (no se requiere validación adicional)
+            // Verificar permisos granulares
+            if (userPermissions.has('create_any_box_transactions')) {
+                // Puede crear transacciones en cualquier caja
+                return true;
+            } else if (userPermissions.has('create_employee_box_transactions')) {
+                // Solo puede hacer transacciones en su caja asignada
+                const boxes = await EmployeeBox.find({
+                    _id: { $in: [target, source].filter(Boolean) },
+                    assigned_employee: user._id,
+                    isArchived: false
+                }).lean();
+
+                if (boxes.length === 0) {
+                    throw new this.#HttpError(
+                        'No tienes permisos para realizar transacciones con esta caja. Solo puedes operar con tu caja asignada.',
+                        403,
+                        'INSUFFICIENT_PERMISSIONS'
+                    );
+                }
+            } else {
+                throw new this.#HttpError(
+                    'No tienes permisos para crear transacciones en cajas de empleados.',
+                    403,
+                    'INSUFFICIENT_PERMISSIONS'
+                );
+            }
 
             return true;
         } catch (error) {

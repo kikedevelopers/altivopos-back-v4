@@ -25,6 +25,7 @@ module.exports = class GetBoxMovements {
                 name: z.string().trim(),
                 last_name: z.string().trim()
             }),
+            permissions: z.any().optional(),
             limit: z.string().transform((val) => parseInt(val, 10)).refine((val) => !isNaN(val) && val >= 1 && val <= 100, {
                 message: "El límite debe ser un número entre 1 y 100"
             }).default('50').optional(),
@@ -86,20 +87,26 @@ module.exports = class GetBoxMovements {
         }
     }
 
-    async validatePermissions(box, user) {
+    async validatePermissions(box, user, permissions) {
         try {
-            // TEMPORALMENTE DESHABILITADO PARA PRUEBAS
-            // // Admin y user pueden ver movimientos de cualquier caja de su empresa
-            // if (user.user_type === 'admin' || user.user_type === 'user') {
-            //     return true;
-            // }
-            
-            // // Employee y cashier solo pueden ver movimientos de su caja asignada
-            // if (user.user_type === 'employee' || user.user_type === 'cashier') {
-            //     if (!box.assigned_employee || box.assigned_employee.toString() !== user._id.toString()) {
-            //         throw new this.HttpError('No tienes permisos para ver los movimientos de esta caja.', 403, 'INSUFFICIENT_PERMISSIONS');
-            //     }
-            // }
+            const isAdmin = user.user_type === 'admin' || user.user_type === 'development';
+            const userPermissions = permissions || new Set();
+
+            if (isAdmin) {
+                return true;
+            }
+
+            if (userPermissions.has('view_all_employee_boxes')) {
+                // Puede ver movimientos de cualquier caja
+                return true;
+            } else if (userPermissions.has('view_employee_box')) {
+                // Solo puede ver movimientos de su propia caja asignada
+                if (!box.assigned_employee || box.assigned_employee.toString() !== user._id.toString()) {
+                    throw new this.HttpError('No tienes permisos para ver los movimientos de esta caja.', 403, 'INSUFFICIENT_PERMISSIONS');
+                }
+            } else {
+                throw new this.HttpError('No tienes permisos para ver movimientos de cajas de empleados.', 403, 'INSUFFICIENT_PERMISSIONS');
+            }
             
             return true;
         } catch (error) {
@@ -226,7 +233,7 @@ module.exports = class GetBoxMovements {
             const box = await this.getBox(validatedData.box_id, validatedData.company_id);
             
             // Validar permisos del usuario
-            await this.validatePermissions(box, validatedData.user);
+            await this.validatePermissions(box, validatedData.user, validatedData.permissions);
             
             // Construir query según filtros
             const query = this.buildQuery(validatedData.box_id, validatedData);

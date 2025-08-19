@@ -25,6 +25,7 @@ module.exports = class GetEmployeeBox {
                 name: z.string().trim(),
                 last_name: z.string().trim()
             }),
+            permissions: z.any().optional(),
             include_movements: z.string().transform((val) => val === 'true').default('false').optional(),
             movements_limit: z.string().transform((val) => parseInt(val, 10)).refine((val) => !isNaN(val) && val >= 1 && val <= 50, {
                 message: "El límite de movimientos debe ser un número entre 1 y 50"
@@ -56,18 +57,24 @@ module.exports = class GetEmployeeBox {
         }
     }
 
-    async validatePermissions(box, user) {
+    async validatePermissions(box, user, permissions) {
         try {
-            // Admin y user pueden ver cualquier caja de su empresa
-            if (user.user_type === 'admin' || user.user_type === 'user') {
+            const isAdmin = user.user_type === 'admin' || user.user_type === 'development';
+            const userPermissions = permissions || new Set();
+
+            if (isAdmin) {
                 return true;
             }
-            
-            // Employee y cashier solo pueden ver su caja asignada
-            if (user.user_type === 'employee' || user.user_type === 'cashier') {
+
+            if (userPermissions.has('view_all_employee_boxes')) {
+                return true;
+            } else if (userPermissions.has('view_employee_box')) {
+                // Solo puede ver su propia caja asignada
                 if (!box.assigned_employee || box.assigned_employee._id.toString() !== user._id.toString()) {
                     throw new this.HttpError('No tienes permisos para ver esta caja.', 403, 'INSUFFICIENT_PERMISSIONS');
                 }
+            } else {
+                throw new this.HttpError('No tienes permisos para ver cajas de empleados.', 403, 'INSUFFICIENT_PERMISSIONS');
             }
             
             return true;
@@ -104,7 +111,7 @@ module.exports = class GetEmployeeBox {
             const box = await this.getBox(validatedData.box_id, validatedData.company_id);
             
             // Validar permisos del usuario
-            await this.validatePermissions(box, validatedData.user);
+            await this.validatePermissions(box, validatedData.user, validatedData.permissions);
             
             // Incluir movimientos si se solicita
             if (validatedData.include_movements) {

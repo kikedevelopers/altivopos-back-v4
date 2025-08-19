@@ -9,12 +9,12 @@ module.exports = class GetEmployeeBoxes {
         const { z } = require('zod');
         
         const schema = z.object({
-            company_id: z.any().refine((val) => this.isValidObjectId(val), { 
-                message: "El identificador de la empresa no es válido." 
+            company_id: z.any().refine((val) => this.isValidObjectId(val), {
+                message: "El identificador de la empresa no es válido."
             }),
             user: z.object({
-                _id: z.any().refine((val) => this.isValidObjectId(val), { 
-                    message: "El identificador del usuario no es válido." 
+                _id: z.any().refine((val) => this.isValidObjectId(val), {
+                    message: "El identificador del usuario no es válido."
                 }),
                 user_type: z.string().refine((val) => ['admin', 'user', 'employee', 'cashier', 'development'].includes(val), {
                     message: "El tipo de usuario debe ser 'admin', 'user', 'employee', 'cashier' o 'development'"
@@ -22,6 +22,7 @@ module.exports = class GetEmployeeBoxes {
                 name: z.string().trim(),
                 last_name: z.string().trim()
             }),
+            permissions: z.any().optional(), // Permisos del usuario desde req.locals
             include_archived: z.string().transform((val) => val === 'true').default('false').optional(),
             limit: z.string().transform((val) => parseInt(val, 10)).refine((val) => !isNaN(val) && val >= 1 && val <= 100, {
                 message: "El límite debe ser un número entre 1 y 100"
@@ -50,15 +51,26 @@ module.exports = class GetEmployeeBoxes {
             query.name = { $regex: validatedData.search.trim(), $options: 'i' };
         }
 
-        // Lógica de permisos según tipo de usuario
-        if (validatedData.user.user_type === 'employee' || validatedData.user.user_type === 'cashier') {
-            // Empleados y cajeros pueden ver su caja asignada O cajas sin asignar
-            query.$or = [
-                { assigned_employee: validatedData.user._id },
-                { assigned_employee: null }
-            ];
+        // Lógica de permisos granular
+        const permissions = validatedData.permissions || new Set();
+        const isEmployee = validatedData.user.user_type === 'employee' || validatedData.user.user_type === 'cashier';
+        const isAdmin = validatedData.user.user_type === 'admin' || validatedData.user.user_type === 'development';
+
+        if (isAdmin) {
+            // Admin puede ver todas las cajas (sin filtro adicional)
+            return query;
         }
-        // Admin y user pueden ver todas las cajas de su empresa (no se agrega filtro adicional)
+
+        if (permissions.has('view_all_employee_boxes')) {
+            // Puede ver todas las cajas de empleados (sin filtro adicional)
+            return query;
+        } else if (permissions.has('view_employee_box')) {
+            // Solo puede ver su propia caja asignada
+            query.assigned_employee = validatedData.user._id;
+        } else {
+            // Sin permisos, no puede ver ninguna caja
+            query._id = null; // Query que no retorna nada
+        }
 
         return query;
     }
