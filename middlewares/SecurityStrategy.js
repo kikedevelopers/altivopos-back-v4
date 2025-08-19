@@ -59,9 +59,16 @@ const securityStrategy = async (req, res, next) => {
                 message: error.message || 'No autorizado',
                 code: error.code || 'UNAUTHORIZED'
             })
+        } else {
+            // Para otros errores, devolver 500 con detalles
+            console.error('Error no manejado en middleware de seguridad:', error)
+            return res.status(500).json({
+                success: false,
+                message: 'Error interno del servidor',
+                code: 'INTERNAL_SERVER_ERROR',
+                details: process.env.NODE_ENV === 'development' ? error.message : undefined
+            })
         }
-        
-        next(error)
     }
 }
 

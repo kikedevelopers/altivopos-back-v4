@@ -15,6 +15,15 @@ module.exports = class Movements {
         return resp
     }
 
+    async registerEmployeeBoxMovement(payload){
+        const session = this.session || await this.#mongoose.startSession()
+        const isSessionExternal = this.session ? true : false
+        const EmployeeBoxMovement = require('./classes/EmployeeBoxMovement')
+        const employeeBoxMovement = new EmployeeBoxMovement({ session, isSessionExternal })
+        const resp = await employeeBoxMovement.exec(payload)
+        return resp
+    }
+
     // async update(payload){
     //     const updateBank = new this.#UpdateBank()
     //     const resp = await updateBank.exec(payload)

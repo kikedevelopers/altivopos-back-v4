@@ -48,5 +48,13 @@ module.exports = {
         } catch (error) {
             throw error
         }
+    },
+    RegisterEmployeeBoxMovement: async (payload) => {
+        try {
+            const resp = await FinancialManagement.registerEmployeeBoxMovement(payload)
+            return resp
+        } catch (error) {
+            throw error
+        }
     }
 }

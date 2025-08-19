@@ -109,6 +109,19 @@ module.exports = class FinancialManagement {
         }
     }
 
+    static async registerEmployeeBoxMovement(payload){
+        try {
+            let resp = null
+            const Movement = require('./Movements')
+
+            const movement = new Movement()
+            resp = await movement.registerEmployeeBoxMovement(payload)
+            return resp
+        } catch (error) {
+            throw error
+        }
+    }
+
     /** ESTADOS FINANCIEROS **/
 
     static async getFinancialStatement(payload){

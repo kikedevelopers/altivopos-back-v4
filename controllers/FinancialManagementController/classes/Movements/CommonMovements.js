@@ -12,6 +12,7 @@ module.exports = class CommonMovements {
         { name: require('../../../../database/models/Invoices').modelName, model: require('../../../../database/models/Invoices') },
         { name: require('../../../../database/models/Users').modelName, model: require('../../../../database/models/Users') },
         { name: require('../../../../database/models/Employees').modelName, model: require('../../../../database/models/Employees') },
+        { name: require('../../../../database/models/EmployeeBox').modelName, model: require('../../../../database/models/EmployeeBox') },
         { name: 'Purchase', model: require('../../../../database/models/Purchases') }, // Añadir modelo Purchases para movimientos de pagos de compras
     ]
 
@@ -66,6 +67,12 @@ module.exports = class CommonMovements {
 
             switch(movement_type){
                 case 'transfer': // Traslados
+                    // Validar que la caja origen tenga suficiente balance
+                    const source_entity_data = await source_model.findOne({ _id: source }).session(this.session).lean()
+                    if (source_entity_data && source_entity_data.balance < amount) {
+                        throw new this.#HttpError(`El monto a transferir (${amount}) es mayor al saldo disponible (${source_entity_data.balance}) en la caja origen.`, 400, 'INSUFFICIENT_BALANCE')
+                    }
+
                     const update_target = await target_model.updateOne({
                         _id: target,
                         ...(target_model.modelName === 'Company' ? {} : { company }) // Si el modelo es de tipo Company no se le pasa la propiedad
