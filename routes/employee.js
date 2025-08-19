@@ -3,8 +3,9 @@ const { SuccessResponse } = require('../utils/AppResponse')
 const EmployeeController = require('../controllers/EmployeesController')
 
 const router = require('express').Router()
+const { requirePermissions } = require('../middlewares/AccessControl')
 
-router.post('/SaveEmployee{/:employee_id}', async (req, res) => {
+router.post('/SaveEmployee{/:employee_id}', requirePermissions(['create_users','edit_users'], { mode: 'any' }), async (req, res) => {
     try {
         const body = req.body
         const { employee_id } = req.params
@@ -25,7 +26,7 @@ router.post('/SaveEmployee{/:employee_id}', async (req, res) => {
     }
 })
 
-router.get('/GetEmployees', async (req, res) => {
+router.get('/GetEmployees', requirePermissions(['view_users'], { mode: 'any' }), async (req, res) => {
     try {
         const { company_id } = routeLocals(req)
         const resp = await EmployeeController.GetEmployees({ company_id })
@@ -38,7 +39,7 @@ router.get('/GetEmployees', async (req, res) => {
     }
 })
 
-router.get('/GetEmployee/{:employee_id}', async (req, res) => {
+router.get('/GetEmployee/{:employee_id}', requirePermissions(['view_users'], { mode: 'any' }), async (req, res) => {
     try {
         const { employee_id } = req.params
         const { company_id } = routeLocals(req)
@@ -53,7 +54,7 @@ router.get('/GetEmployee/{:employee_id}', async (req, res) => {
     }
 })
 
-router.get('/GetEmployeePos', async (req, res) => {
+router.get('/GetEmployeePos', requirePermissions(['view_users'], { mode: 'any' }), async (req, res) => {
     try {
         const { company_id } = routeLocals(req)
         const resp = await EmployeeController.GetEmployeePos({ company_id })
@@ -66,7 +67,7 @@ router.get('/GetEmployeePos', async (req, res) => {
     }
 })
 
-router.post('/ChangeEmployeeStatus/{:employee_id}', async (req, res) => {
+router.post('/ChangeEmployeeStatus/{:employee_id}', requirePermissions(['edit_users'], { mode: 'any' }), async (req, res) => {
     try {
         const { employee_id } = req.params
         const { company_id } = routeLocals(req)

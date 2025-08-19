@@ -5,8 +5,9 @@ const { SuccessResponse } = require('../utils/AppResponse')
 const routeLocals = require('../utils/RouteLocals')
 
 const router = require('express').Router()
+const { requirePermissions } = require('../middlewares/AccessControl')
 
-router.get("/GetHuliers", async (req, res) => {
+router.get("/GetHuliers", requirePermissions(['view_suppliers'], { mode: 'any' }), async (req, res) => {
     try {
         const { company_id } = routeLocals(req)
         const queries = req.query
@@ -20,7 +21,7 @@ router.get("/GetHuliers", async (req, res) => {
     }
 });
 
-router.post("/SaveHulier", async (req, res) => {
+router.post("/SaveHulier", requirePermissions(['create_suppliers','edit_suppliers'], { mode: 'any' }), async (req, res) => {
     try {
         const body = req.body
         const { company_id } = routeLocals(req)

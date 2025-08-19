@@ -92,6 +92,7 @@ module.exports = class Restaurant {
                 }
             }
             const order_data = await redis.get(REDIS_KEY_ORDER_DATA)
+            
             return order_data
         } catch (error) {
             throw error

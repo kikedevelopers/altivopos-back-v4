@@ -21,12 +21,12 @@ module.exports = class UpdateTable extends MongoSession {
                     table_id: z.any().refine((value) => (this.#isValidObjectId(value) === true), { message: "El identificador de la mesa es requerido." })
                 }
             })
-            const { table, table_category } = (result || {})
+            const { table } = (result || {})
             this.#company_id = table['company']
             this.#table_id = data['table_id']
 
             await this.#save(table)
-            await this.#saveCategory(table_category)
+            //await this.#saveCategory(table_category)
             await this.#getResult()
 
             await this.commitTransaction()
@@ -53,10 +53,11 @@ module.exports = class UpdateTable extends MongoSession {
     }
 
     async #saveCategory(data){
+        console.log("🚀 ~ file: UpdateTable.js:56 ~ data:", data)
         try {
             const TableCategory = require('../../../../../database/models/TableCategory')
             const Tables = require('../../../../../database/models/Tables')
-            const exist_category = await TableCategory.findOne({ name: { $regex: `^${data.name}$`, $options: "i" }, company: this.#company_id })
+            const exist_category = await TableCategory.findOne({ name: { $regex: `^${data?.name}$`, $options: "i" }, company: this.#company_id })
                 .session(this.session)
                 .select({ name: 1 })
                 .lean()

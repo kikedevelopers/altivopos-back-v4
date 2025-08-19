@@ -52,9 +52,9 @@ module.exports = class FindTable {
                 $lte: dayjs().endOf('day').toDate()
             }
         })
-        .sort({ createdAt: -1 })
-        .select({ _id: 1, table: 1 })
-        .lean();
+            .sort({ createdAt: -1 })
+            .select({ _id: 1, table: 1, total: 1 })
+            .lean();
 
         // Obtener mesas
         const tables = await this.#model_table.find({ company: company_id, isArchived: false })
@@ -69,19 +69,25 @@ module.exports = class FindTable {
         const tableOrderMap = {};
         activeOrders.forEach(order => {
             if (order.table) {
-                tableOrderMap[order.table.toString()] = order._id.toString();
+                tableOrderMap[order.table.toString()] = {
+                    orderId: order._id.toString(),
+                    total: order.total || 0
+                };
             }
         });
 
         // Añadir información de orden y estado a cada mesa
         const tablesWithOrderInfo = tables.map(table => {
             const tableId = table._id.toString();
-            const orderId = tableOrderMap[tableId];
-            
+            const orderInfo = tableOrderMap[tableId];
+            const orderId = orderInfo ? orderInfo.orderId : null;
+            const amount = orderInfo ? orderInfo.total : 0;
+
             return {
                 ...table,
                 order_id: orderId || null,
                 state: orderId ? "busy" : (table.state === "busy" ? "busy" : "free"),
+                amount: amount || 0,
             };
         });
 

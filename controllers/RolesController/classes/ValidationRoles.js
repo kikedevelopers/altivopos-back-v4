@@ -7,6 +7,7 @@ module.exports = class ValidationRoles {
         this.role = null;
         this.role_model = require('../../../database/models/Roles');
         this.isValidObjectId = require('mongoose').isValidObjectId
+        this.PERMISSIONS_SET = require('../../../utils/permissions').PERMISSIONS_SET
     }
 
     validateMetadata(payload) {
@@ -82,8 +83,10 @@ module.exports = class ValidationRoles {
                     invalid_type_error: "Los permisos deben ser textos."
                 })
                 .trim()
-            )
-            .default([])
+                .refine((val) => this.PERMISSIONS_SET.has(val), {
+                    message: "El permiso especificado no es válido."
+                })
+            ).default([])
         })
     }
 

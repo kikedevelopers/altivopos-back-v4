@@ -35,6 +35,10 @@ module.exports = class SaveOrder {
                         path: 'table',
                         select: 'name _id',
                     },
+                    {
+                        path: 'company',
+                        select: 'name _id',
+                    }
                 ])
             }
 

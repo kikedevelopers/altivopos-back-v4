@@ -23,7 +23,7 @@ module.exports = class Session {
                 userData = await this.employee_model.findOne({
                     _id: user_id
                 })
-                .select({ updatedAt: 0 })
+                .select({ updatedAt: 0, password: 0 })
                 .populate({
                     path: 'company',
                     select: { updatedAt: 0, createdAt: 0 }

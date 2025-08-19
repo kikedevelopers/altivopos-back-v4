@@ -27,7 +27,11 @@ module.exports = class SaveCategory {
     }
 
     async #save(payload){
-        const exist = await this.category_model.countDocuments({ name: { $regex: `^${payload.name}$`, $options: "i" } })
+        // Validar que no exista otra categoría con el mismo nombre PARA LA MISMA EMPRESA
+        const exist = await this.category_model.countDocuments({ 
+            name: { $regex: `^${payload.name}$`, $options: "i" },
+            company: payload.company  // Añadir filtro por empresa
+        })
 
         if( (exist >= 1) ) throw new this.#HttpError(`Ya existe una categoría llamada ${payload.name}`, 400, "DUPLICATE_RECORD")
 

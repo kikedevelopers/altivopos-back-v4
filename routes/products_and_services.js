@@ -4,8 +4,9 @@ const routeLocals = require('../utils/RouteLocals')
 const upload = require('../utils/multer')
 
 const router = require('express').Router()
+const { requirePermissions } = require('../middlewares/AccessControl')
 
-router.post('/SaveProduct{/:product_id}', async (req, res) => { // Crea / Actualiza un producto
+router.post('/SaveProduct{/:product_id}', requirePermissions(['create_products','edit_products'], { mode: 'any' }), async (req, res) => { // Crea / Actualiza un producto
     try {
         const body = req.body
         const { product_id } = req.params
@@ -26,7 +27,7 @@ router.post('/SaveProduct{/:product_id}', async (req, res) => { // Crea / Actual
     }
 })
 
-router.post('/BulkProductUpload', upload.none(), async (req, res) => { // Procesa un archivo con productos
+router.post('/BulkProductUpload', requirePermissions('import_products'), upload.none(), async (req, res) => { // Procesa un archivo con productos
     try {
         const body = req.body
         const { user, company_id } = routeLocals(req)
@@ -45,7 +46,7 @@ router.post('/BulkProductUpload', upload.none(), async (req, res) => { // Proces
     }
 })
 
-router.get('/GetProduct/:product_id', upload.none(), async (req, res) => {
+router.get('/GetProduct/:product_id', requirePermissions('view_products', { mode: 'any' }), upload.none(), async (req, res) => {
     try {
         const { product_id } = req.params
         const { user, company_id } = routeLocals(req)
@@ -64,7 +65,7 @@ router.get('/GetProduct/:product_id', upload.none(), async (req, res) => {
     }
 })
 
-router.get('/GetProducts', upload.none(), async (req, res) => {
+router.get('/GetProducts', requirePermissions('view_products', { mode: 'any' }), upload.none(), async (req, res) => {
     try {
         const queries = (req.query || {})
         const { company_id } = routeLocals(req)
