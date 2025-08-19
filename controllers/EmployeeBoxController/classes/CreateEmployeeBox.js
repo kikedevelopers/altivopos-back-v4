@@ -13,7 +13,6 @@ module.exports = class CreateEmployeeBox {
                 .trim()
                 .min(2, { message: "El nombre de la caja debe tener al menos 2 caracteres." }),
             balance: z.number({ message: "El balance no tiene un formato válido." })
-                .min(0, { message: "El balance no puede ser menor a 0." })
                 .default(0),
             company_id: z.any().refine((val) => this.isValidObjectId(val), { 
                 message: "El identificador de la empresa no es válido." 

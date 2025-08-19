@@ -20,7 +20,6 @@ module.exports = class UpdateEmployeeBox {
                 .min(2, { message: "El nombre de la caja debe tener al menos 2 caracteres." })
                 .optional(),
             balance: z.number({ message: "El balance no tiene un formato válido." })
-                .min(0, { message: "El balance no puede ser menor a 0." })
                 .optional(),
             user: z.object({
                 _id: z.any().refine((val) => this.isValidObjectId(val), { 

@@ -13,7 +13,7 @@ module.exports = class ValidatePocket {
             extend: {
                 target: z.any().refine(value => (isValidObjectId(value) === true), { message: "La referencia de destino es inválida." }),
                 movement_type: z.enum(MOVEMENTS_TYPES, { message: "El tipo de movimiento no es valido." }),
-                amount: z.number({ message: "El monto es requerido." }).min(0, { message: "El monto no puede ser negativo o igual $ 0." }),
+                amount: z.number({ message: "El monto es requerido." }).refine(val => val !== 0, { message: "El monto no puede ser igual a 0." }),
                 source: z.any().refine(value => (isValidObjectId(value) === true), { message: "La referencia de origen es inválida." }),
             }
         })

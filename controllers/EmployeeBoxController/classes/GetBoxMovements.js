@@ -263,7 +263,7 @@ module.exports = class GetBoxMovements {
             // Calcular totales
             const totals = await this.calculateTotals(query);
             
-            return {
+            const response = {
                 movements,
                 pagination: {
                     total,
@@ -278,6 +278,18 @@ module.exports = class GetBoxMovements {
                     movement_count: totals.count
                 }
             };
+            
+            // Debug: Log para desarrollo
+            if (process.env.NODE_ENV === 'development') {
+                console.log('GetBoxMovements Response:', {
+                    box_id: validatedData.box_id,
+                    movementsCount: movements.length,
+                    total,
+                    totals: response.totals
+                });
+            }
+            
+            return response;
         } catch (error) {
             throw error;
         }
