@@ -117,19 +117,19 @@ module.exports = class GetBoxMovements {
     buildQuery(box_id, filters) {
         const query = {
             $or: [
-                { entity_type: 'EmployeeBox', entity_id: box_id },
-                { target: box_id },
-                { source: box_id }
+                { target: box_id, target_entity: 'EmployeeBox' },
+                { source: box_id, source_entity: 'EmployeeBox' }
             ]
         };
 
         // Filtro por fechas
-        if (filters.start_date || filters.end_date) {
+        if (filters.start_date && filters.start_date !== 'Invalid Date' && filters.start_date !== 'null' || 
+            filters.end_date && filters.end_date !== 'Invalid Date' && filters.end_date !== 'null') {
             query.createdAt = {};
-            if (filters.start_date) {
+            if (filters.start_date && filters.start_date !== 'Invalid Date' && filters.start_date !== 'null') {
                 query.createdAt.$gte = new Date(filters.start_date);
             }
-            if (filters.end_date) {
+            if (filters.end_date && filters.end_date !== 'Invalid Date' && filters.end_date !== 'null') {
                 query.createdAt.$lte = new Date(filters.end_date);
             }
         }
@@ -140,13 +140,13 @@ module.exports = class GetBoxMovements {
         }
 
         // Filtro por monto
-        if (filters.min_amount !== undefined && filters.min_amount !== null || 
-            filters.max_amount !== undefined && filters.max_amount !== null) {
+        if ((typeof filters.min_amount === 'number' && !isNaN(filters.min_amount)) || 
+            (typeof filters.max_amount === 'number' && !isNaN(filters.max_amount))) {
             query.amount = {};
-            if (filters.min_amount !== undefined && filters.min_amount !== null) {
+            if (typeof filters.min_amount === 'number' && !isNaN(filters.min_amount)) {
                 query.amount.$gte = filters.min_amount;
             }
-            if (filters.max_amount !== undefined && filters.max_amount !== null) {
+            if (typeof filters.max_amount === 'number' && !isNaN(filters.max_amount)) {
                 query.amount.$lte = filters.max_amount;
             }
         }
@@ -161,13 +161,23 @@ module.exports = class GetBoxMovements {
     async getMovements(query, sort, limit, skip) {
         try {
             const Movement = require('../../../database/models/Movement');
-            
+            // No necesitamos populate porque created_by ya contiene name en el documento
             const movements = await Movement.find(query)
                 .sort(sort)
                 .limit(limit)
                 .skip(skip)
-                .populate('created_by', 'name last_name')
-                .populate('entity_id', 'name')
+                .populate([
+                    { 
+                        path: 'target',
+                        select: 'name balance assigned_employee',
+                        match: { isArchived: false }
+                    },
+                    { 
+                        path: 'source',
+                        select: 'name balance assigned_employee',
+                        match: { isArchived: false }
+                    }
+                ])
                 .lean();
             
             return movements;
