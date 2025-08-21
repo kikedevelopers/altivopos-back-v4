@@ -158,10 +158,33 @@ module.exports = class SaveProduct {
                 session.startTransaction();
             }
 
+            // Si es compuesto, calcular costo a partir de recetas (todas las unidades en gramos)
+            let computedCost = cost;
+            if (isCompound === true && Array.isArray(recipes) && recipes.length > 0) {
+                const ids = recipes
+                    .filter(r => r && this.#isValidObjectId(r.item_id) && typeof r.units === 'number' && r.units > 0)
+                    .map(r => r.item_id);
+                if (ids.length > 0) {
+                    const findOpts = useTransaction ? { session } : {};
+                    const simples = await this.#model_product.find(
+                        { _id: { $in: ids }, company: company_id },
+                        { _id: 1, cost: 1 }
+                    ).lean(findOpts);
+                    const costMap = new Map(simples.map(p => [String(p._id), Number(p.cost) || 0]));
+                    computedCost = recipes.reduce((sum, r) => {
+                        const c = costMap.get(String(r.item_id)) || 0;
+                        const u = typeof r.units === 'number' ? r.units : 0;
+                        return sum + (u * c);
+                    }, 0);
+                    // Redondeo simple a 2 decimales
+                    computedCost = Math.round((computedCost + Number.EPSILON) * 100) / 100;
+                }
+            }
+
             // Crear producto (usando operación atómica)
             const productData = {
                 name, consecutive, description, stock, min_stock,
-                skucode, barcode, cost, prices, recipes,
+                skucode, barcode, cost: (isCompound ? computedCost : cost), prices, recipes,
                 category, isCompound, company: company_id, packaging
             };
 

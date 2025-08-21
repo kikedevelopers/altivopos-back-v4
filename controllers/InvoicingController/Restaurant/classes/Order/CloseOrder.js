@@ -7,6 +7,9 @@ module.exports = class CloseOrder {
     }
 
     #model_invoice = require('../../../../../database/models/Invoices')
+    #model_invoice_lines = require('../../../../../database/models/InvoiceLines')
+    #model_product = require('../../../../../database/models/Product')
+
     #isValidObjectId = require('mongoose').isValidObjectId
     #HttpError = require('../../../../../classes/HttpError')
     #Consecutive = require("../../../../../classes/Consecutive")
@@ -16,6 +19,7 @@ module.exports = class CloseOrder {
 
     async exec({ order_id, company_id }) {
         try {
+
             const order_oid = Validation.oid(order_id, "El identificador del pedido es requerido.")
             const company_oid = Validation.oid(company_id, "El identificador del negocio es requerido.")
 
@@ -24,7 +28,66 @@ module.exports = class CloseOrder {
             if ((this.#isValidObjectId(order?._id) === false)) throw new this.#HttpError("Pedido no encontrado.", 400, 'VALIDATION_ERROR')
             if( order.invoice_type === "remission" ) throw new this.#HttpError("El pedido ya es una remisión.", 400, 'VALIDATION_ERROR')
 
+            // Descontar inventario para productos compuestos según recetas (en gramos)
+            const lines = await this.#model_invoice_lines.find({
+                invoice_id: order._id,
+                company: order.company
+            }).select({ item_id: 1, invoiced_quantity: 1 }).lean()
+
+            if (Array.isArray(lines) && lines.length > 0) {
+                const itemIds = [...new Set(lines.map(l => String(l.item_id)))];
+                const products = await this.#model_product.find({
+                    _id: { $in: itemIds },
+                    company: order.company
+                }).select({ _id: 1, isCompound: 1, recipes: 1 }).lean()
+
+                const prodMap = new Map(products.map(p => [String(p._id), p]));
+
+                const consumption = new Map(); // simple_id => grams
+                for (const line of lines) {
+                    const prod = prodMap.get(String(line.item_id));
+                    if (prod && prod.isCompound === true && Array.isArray(prod.recipes)) {
+                        for (const r of prod.recipes) {
+                            const units = typeof r.units === 'number' && r.units > 0 ? r.units : 0;
+                            const qty = typeof line.invoiced_quantity === 'number' && line.invoiced_quantity > 0 ? line.invoiced_quantity : 0;
+                            const need = units * qty; // gramos totales
+                            if (need > 0) {
+                                const key = String(r.item_id);
+                                consumption.set(key, (consumption.get(key) || 0) + need);
+                            }
+                        }
+                    }
+                }
+
+                if (consumption.size > 0) {
+                    const simpleIds = [...consumption.keys()];
+                    const simples = await this.#model_product.find({
+                        _id: { $in: simpleIds },
+                        company: order.company
+                    }).select({ _id: 1, stock: 1 }).lean()
+                    const stockMap = new Map(simples.map(s => [String(s._id), Number(s.stock) || 0]));
+
+                    for (const [sid, need] of consumption.entries()) {
+                        const current = stockMap.get(sid) ?? 0;
+                        if (current < need) {
+                            throw new this.#HttpError(`Stock insuficiente para insumo ${sid}. Requerido: ${need}, Disponible: ${current}.`, 400, 'INSUFFICIENT_STOCK');
+                        }
+                    }
+
+                    const ops = [...consumption.entries()].map(([sid, need]) => ({
+                        updateOne: {
+                            filter: { _id: sid, company: order.company },
+                            update: { $inc: { stock: -need } }
+                        }
+                    }));
+                    if (ops.length > 0) {
+                        await this.#model_product.bulkWrite(ops, { ordered: true });
+                    }
+                }
+            }
+
             console.time("Assign consecutive")
+
             const consecutive = await this.#assignConsecutive(company_oid)
             console.timeEnd("Assign consecutive")
 

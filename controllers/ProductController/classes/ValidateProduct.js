@@ -30,7 +30,7 @@ module.exports = class ValidateProduct {
             packaging: z.any().refine((val) => this.isValidObjectId(val), { message: "El identificador del empaque no tiene un formato valido." }).optional(),
             cost: z
                 .number({ message: "El costo no tiene un formato valido." })
-                .gt(0, { message: "El costo debe ser mayor a 0." })
+                .min(0, { message: "El costo no puede ser menor a 0." })
                 .default(0),
             prices: z
                 .array(z.object({
@@ -47,14 +47,6 @@ module.exports = class ValidateProduct {
                 }))
                 .min(1, { message: "Debe ingresar al menos un precio de venta." })
                 .default([]),
-            // .string()
-            // .transform((val) => {
-            //     const fixedJSON = val.replace(/([{,]\s*)(\w+)(\s*:)/g, '$1"$2"$3');
-            //     return JSON.parse( fixedJSON.trim() )
-            // })
-            // .refine(Array.isArray, { message: "El valor prices no tiene un formato adecuado." })
-            // .refine(val => (val.length > 0), { message: "Debe ingresar al menos un precio de venta." })
-            // .default("[]"),
             recipes: z
                 .array(z.object({
                     units: z
@@ -122,6 +114,15 @@ module.exports = class ValidateProduct {
                         code: z.ZodIssueCode.custom,
                         message: `No fue posible identificar el tipo del producto, selecciona si es compuesto o simple.`,
                         path: ['isCompound'],
+                    });
+                }
+
+                // Si NO es compuesto, el costo debe ser > 0
+                if (isCompound === false && !(typeof cost === 'number' && cost > 0)) {
+                    ctx.addIssue({
+                        code: z.ZodIssueCode.custom,
+                        message: `El costo debe ser mayor a 0 para productos simples.`,
+                        path: ['cost'],
                     });
                 }
 
