@@ -13,17 +13,47 @@ const toPermissionSet = (permissions) => {
   return new Set(permissions.filter(Boolean).map(String))
 }
 
-// Middleware base: sólo permite non-employees si son admin|development. Empleados pasan a las siguientes validaciones
+// Middleware base: sólo permite non-employees si son super|admin|development. Empleados pasan a las siguientes validaciones
 const requireAllowedAccess = async (req, res, next) => {
   try {
     const user = req?.locals?.user || {}
     const isEmployee = Boolean(user?.is_employee)
     if (!isEmployee) {
       const userType = user?.user_type
-      if (userType === 'admin' || userType === 'development') return next()
+      if (userType === 'super' || userType === 'admin' || userType === 'development') return next()
       // Usuario regular sin permisos elevados
       throw new HttpError('No tiene permisos para acceder a este recurso.', 403, 'FORBIDDEN')
     }
+    return next()
+  } catch (error) {
+    next(error)
+  }
+}
+
+// Middleware para validar que usuarios sin empresa asociada no accedan a funcionalidades empresariales
+// Permite acceso sin restricciones a usuarios 'super' y 'development'
+const requireCompanyContext = async (req, res, next) => {
+  try {
+    const user = req?.locals?.user || {}
+    const company = req?.locals?.company || {}
+    const isEmployee = Boolean(user?.is_employee)
+    const userType = user?.user_type
+    
+    // Los usuarios 'super' y 'development' pueden acceder sin restricciones de empresa
+    if (!isEmployee && (userType === 'super' || userType === 'development')) {
+      return next()
+    }
+    
+    // Los empleados deben tener una empresa asociada (esto se valida en attachEmployeeRole)
+    if (isEmployee) {
+      return next()
+    }
+    
+    // Para usuarios no empleados que no son 'super' o 'development', verificar que tengan empresa asociada
+    if (!company || !company._id) {
+      throw new HttpError('Debe tener una empresa asociada para acceder a esta funcionalidad.', 403, 'COMPANY_REQUIRED')
+    }
+    
     return next()
   } catch (error) {
     next(error)
@@ -43,15 +73,23 @@ const attachEmployeeRole = async (req, res, next) => {
     const employeeId = user?._id
     const companyId = company?._id
 
+    // Validación de IDs
     if (!mongoose.isValidObjectId(employeeId)) throw new HttpError('Identificador del empleado inválido.', 400, 'INVALID_ID')
     if (!mongoose.isValidObjectId(companyId)) throw new HttpError('Identificador del negocio inválido.', 400, 'INVALID_ID')
+
+    // Verificar que la empresa existe y está activa
+    if (!companyId) {
+      throw new HttpError('No se ha especificado una empresa para validar el acceso del empleado.', 400, 'COMPANY_NOT_SPECIFIED')
+    }
 
     // Buscar empleado para obtener role id actual
     const employee = await Employees.findOne({ _id: employeeId, company: companyId })
       .select({ roles: 1, status: 1, isArchived: 1 })
       .lean()
 
-    if (!employee) throw new HttpError('No se encontró el empleado.', 404, 'EMPLOYEE_NOT_FOUND')
+    if (!employee) {
+      throw new HttpError('El empleado no pertenece a la empresa especificada o no existe.', 404, 'EMPLOYEE_NOT_FOUND')
+    }
     if (employee.isArchived === true || employee.status !== 'active') {
       throw new HttpError('Empleado bloqueado o archivado.', 403, 'FORBIDDEN')
     }
@@ -95,8 +133,8 @@ const requirePermissions = (required, options = { mode: 'all' }) => {
       const isEmployee = Boolean(user?.is_employee)
       const userType = user?.user_type
 
-      // Bypass para no empleados admin/development
-      if (!isEmployee && (userType === 'admin' || userType === 'development')) return next()
+      // Bypass para no empleados super/admin/development
+      if (!isEmployee && (userType === 'super' || userType === 'admin' || userType === 'development')) return next()
 
       // Para empleados: revisar privilegios y permisos
       const rolePrivileges = req?.locals?.role_privileges
@@ -144,6 +182,7 @@ const requirePermissions = (required, options = { mode: 'all' }) => {
 
 module.exports = {
   requireAllowedAccess,
+  requireCompanyContext,
   attachEmployeeRole,
   requirePermissions,
 }
