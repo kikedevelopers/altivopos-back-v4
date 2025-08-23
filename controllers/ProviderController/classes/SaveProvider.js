@@ -43,11 +43,11 @@ module.exports = class SaveProvider {
             agent: z
                 .string({ message: "El agente no tiene un formato valido." })
                 .trim()
-                .min(3, { message: "El agente es requerido." }),
+                .optional(),
             document_number: z
                 .string({ message: "El DNI no tiene un formato valido." })
                 .trim()
-                .min(3, { message: "El DNI no puede ser inferior a 3 dígitos." }),
+                .optional(),
             phone_number: z
                 .string({ message: "El numero de teléfono no tiene un formato valido." })
                 .trim()

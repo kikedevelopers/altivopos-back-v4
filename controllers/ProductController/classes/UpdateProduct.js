@@ -65,6 +65,28 @@ module.exports = class UpdateProduct {
                 );
             }
 
+            // Si es compuesto, recalcular costo con base en recetas (units en gramos)
+            let computedCost = cost;
+            if (isCompound === true && Array.isArray(recipes) && recipes.length > 0) {
+                const ids = recipes
+                    .filter(r => r && this.isValidObjectId(r.item_id) && typeof r.units === 'number' && r.units > 0)
+                    .map(r => r.item_id);
+                if (ids.length > 0) {
+                    const simples = await this.model_product.find(
+                        { _id: { $in: ids }, company: company_id },
+                        { _id: 1, cost: 1 },
+                        { session }
+                    ).lean();
+                    const costMap = new Map(simples.map(p => [String(p._id), Number(p.cost) || 0]));
+                    computedCost = recipes.reduce((sum, r) => {
+                        const c = costMap.get(String(r.item_id)) || 0;
+                        const u = typeof r.units === 'number' ? r.units : 0;
+                        return sum + (u * c);
+                    }, 0);
+                    computedCost = Math.round((computedCost + Number.EPSILON) * 100) / 100;
+                }
+            }
+
             // Actualizar producto
             const result = await this.model_product.findOneAndUpdate({ _id: product_id, company: company_id },{
                 $set: { 
@@ -74,7 +96,7 @@ module.exports = class UpdateProduct {
                     min_stock, 
                     skucode, 
                     barcode, 
-                    cost, 
+                    cost: (isCompound ? computedCost : cost), 
                     prices, 
                     recipes, 
                     isCompound, 
@@ -82,6 +104,7 @@ module.exports = class UpdateProduct {
                     variant_recipes: processedVariants 
                 }
             }, { new: true, session })
+
             if( this.isValidObjectId(result?._id) === false ) throw new this.HttpError('Error al actualizar el producto.', 404, 'UNFINISHED_OPERATION')
 
             await session.commitTransaction();
