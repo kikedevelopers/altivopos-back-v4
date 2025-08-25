@@ -24,7 +24,7 @@ const schema = new mongoose.Schema({
     },
     user_type: {
         type: String,
-        enum: ['admin', 'user'],
+        enum: ['super', 'admin', 'user'],
         default: 'admin'
     },
     last_login_date: {
