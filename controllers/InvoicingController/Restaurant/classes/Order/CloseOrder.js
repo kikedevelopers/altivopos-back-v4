@@ -84,6 +84,45 @@ module.exports = class CloseOrder {
                         await this.#model_product.bulkWrite(ops, { ordered: true });
                     }
                 }
+
+                // Descontar inventario para productos simples (por unidades)
+                const simpleConsumption = new Map();
+                for (const line of lines) {
+                    const prod = prodMap.get(String(line.item_id));
+                    if (prod && prod.isCompound !== true) {
+                        const qty = typeof line.invoiced_quantity === 'number' && line.invoiced_quantity > 0 ? line.invoiced_quantity : 0;
+                        if (qty > 0) {
+                            const key = String(line.item_id);
+                            simpleConsumption.set(key, (simpleConsumption.get(key) || 0) + qty);
+                        }
+                    }
+                }
+
+                if (simpleConsumption.size > 0) {
+                    const simpleProdIds = [...simpleConsumption.keys()];
+                    const simpleStocks = await this.#model_product.find({
+                        _id: { $in: simpleProdIds },
+                        company: order.company
+                    }).select({ _id: 1, stock: 1 }).lean();
+                    const stockMapSimple = new Map(simpleStocks.map(s => [String(s._id), Number(s.stock) || 0]));
+
+                    for (const [pid, need] of simpleConsumption.entries()) {
+                        const current = stockMapSimple.get(pid) ?? 0;
+                        if (current < need) {
+                            throw new this.#HttpError(`Stock insuficiente para producto ${pid}. Requerido: ${need}, Disponible: ${current}.`, 400, 'INSUFFICIENT_STOCK');
+                        }
+                    }
+
+                    const simpleOps = [...simpleConsumption.entries()].map(([pid, need]) => ({
+                        updateOne: {
+                            filter: { _id: pid, company: order.company },
+                            update: { $inc: { stock: -need } }
+                        }
+                    }));
+                    if (simpleOps.length > 0) {
+                        await this.#model_product.bulkWrite(simpleOps, { ordered: true });
+                    }
+                }
             }
 
             console.time("Assign consecutive")
