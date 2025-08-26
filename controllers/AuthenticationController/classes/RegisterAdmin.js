@@ -31,6 +31,10 @@ module.exports = class RegisterAdmin {
                 .string({ message: "La razón social es requerida." })
                 .trim()
                 .min(2, { message: "La razón social es requerida." }),
+            phone_number: z
+                .string({ message: "El número de teléfono es requerido." })
+                .trim()
+                .min(10, { message: "El número de teléfono es requerido." }),
         })
     }
 
@@ -42,7 +46,7 @@ module.exports = class RegisterAdmin {
             const { success, data, error } = registerAdmin_schema.safeParse(payload)
             if( !success ) throw new HttpError( error.issues.map(err => err.message).join(', ') , 400, 'VALIDATION_ERROR')
 
-            let { name, last_name, email, password, company_name } = (data || {})
+            let { name, last_name, email, password, company_name, phone_number } = (data || {})
             password = await this.pass.encrypt(password)
             
             session.startTransaction()
@@ -52,6 +56,7 @@ module.exports = class RegisterAdmin {
             user.last_name = last_name
             user.email = email
             user.password = password
+            user.phone_number = phone_number
             await user.save({ session })
             const user_id = user._id
             if( !Boolean(user_id) ) throw new HttpError('Error al registrar el usuario.', 404, 'UNFINISHED_OPERATION')
@@ -62,6 +67,18 @@ module.exports = class RegisterAdmin {
 
             user.company = company._id
             await user.save({ session })
+
+            // Crear configuración por defecto de la compañía (POS retail1)
+            const CompanyConfig = require('../../../database/models/CompanyConfig')
+            const TypePointOfSales = require('../../../database/models/TypePointOfSales')
+            const point_of_sale = await TypePointOfSales.findOne({ value: 'retail1' }).session(session)
+            if( !point_of_sale ) throw new HttpError('Error al registrar el punto de venta', 500, 'SAVE_POINT_OF_SALE_ERROR')
+            const createdConfig = await CompanyConfig.create([{
+                company: company._id,
+                pos: point_of_sale._id,
+                is_electronic_billing_active: false
+            }], { session })
+            if( !createdConfig ) throw new HttpError('Error al crear la configuración de la empresa', 500, 'SAVE_COMPANY_CONFIG_ERROR')
 
             const resp = {
                 ...user.toJSON(),

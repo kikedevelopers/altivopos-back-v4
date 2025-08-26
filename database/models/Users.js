@@ -30,6 +30,10 @@ const schema = new mongoose.Schema({
     last_login_date: {
         type: String,
     },
+    phone_number: {
+        type: String,
+        trim: true,
+    },
     balance: {
         type: Number,
         required: true,
