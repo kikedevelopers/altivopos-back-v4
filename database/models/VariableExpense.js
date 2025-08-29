@@ -39,6 +39,7 @@ const schema = new mongoose.Schema({
     },
     company: {
         type: mongoose.Schema.Types.ObjectId,
+        ref: 'Company',
         required: true,
     },
 }, { timestamps: true, collection: "variable_expenses", versionKey: false });

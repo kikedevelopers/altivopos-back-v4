@@ -4,16 +4,17 @@ const InvoiceModel = require('../../database/models/Invoices');
 const Redis = require('../../classes/Redis');
 
 module.exports = ({ socket, io, user_type }) => {
-    const socket_context = (socket?.locals || {})
-
-    const COMPANY_ID = socket_context?.company?._id
+ 
 
     socket.on('pos_initial_data', async () => {
+        const socket_context = (socket?.locals || {})
+
+        const COMPANY_ID = socket_context?.company?._id
         try {
             const Product = require("../../controllers/ProductController/classes/Product");
             const Customer = require("../../controllers/CustomerController/classes/Customer");
 
-            const room_name = COMPANY_ID
+            const room_name = `${COMPANY_ID}`
 
             /** init get products */
             const product = new Product()
@@ -42,8 +43,11 @@ module.exports = ({ socket, io, user_type }) => {
     })
 
     socket.on('get_company_config', async () => {
+        const socket_context = (socket?.locals || {})
+
+        const COMPANY_ID = socket_context?.company?._id
         try {
-            const room_name = COMPANY_ID
+            const room_name = `${COMPANY_ID}`
             const Company = require("../../controllers/CompanyController/classes/Company");
             const company_config = await Company.getConfig({ company_id: COMPANY_ID })
 
@@ -60,9 +64,12 @@ module.exports = ({ socket, io, user_type }) => {
     })
 
     socket.on('get_pos_user', async () => {
+        const socket_context = (socket?.locals || {})
+
+        const COMPANY_ID = socket_context?.company?._id
         try {
             const { user } = (socket?.locals || {})
-            const room_name = COMPANY_ID
+            const room_name = `${COMPANY_ID}`
 
             const User = require("../../controllers/UserController/classes/User");
             const pos_user = await User.getPosUser({ user_id: (user?._id), company_id: COMPANY_ID })
@@ -80,6 +87,9 @@ module.exports = ({ socket, io, user_type }) => {
     })
 
     socket.on('get_point_of_sale_products', async () => {
+        const socket_context = (socket?.locals || {})
+
+        const COMPANY_ID = socket_context?.company?._id
         const Product = require("../../controllers/ProductController/classes/Product");
         try {
             const product = new Product()
@@ -93,6 +103,9 @@ module.exports = ({ socket, io, user_type }) => {
     })
 
     socket.on('get_point_of_sale_customers', async () => {
+        const socket_context = (socket?.locals || {})
+
+        const COMPANY_ID = socket_context?.company?._id
         const Customer = require("../../database/models/Customer");
         try {
             const customers = await Customer.find({
@@ -112,12 +125,17 @@ module.exports = ({ socket, io, user_type }) => {
     // Restaurantes
 
     socket.on('get_pos_tables', async () => {
+        const socket_context = (socket?.locals || {})
+
+        const COMPANY_ID = socket_context?.company?._id
         const Tables = require("../../controllers/InvoicingController/Restaurant/classes/Tables");
         try {
-            const room_name = COMPANY_ID
+            const room_name = `${COMPANY_ID}`
+            console.log("🚀 ~ file: pos.events.js:118 ~ room_name:", room_name)
 
             // Obtener las mesas actualizadas
             const tables = await Tables.getPos({ company_id: COMPANY_ID })
+            console.log("🚀 ~ file: pos.events.js:122 ~ tables:", tables)
 
             emit({
                 io,
@@ -133,9 +151,12 @@ module.exports = ({ socket, io, user_type }) => {
     })
 
     socket.on('get_pos_categories', async () => {
+        const socket_context = (socket?.locals || {})
+
+        const COMPANY_ID = socket_context?.company?._id
         const Category = require("../../controllers/CategoryController/classes/Category");
         try {
-            const room_name = COMPANY_ID
+            const room_name = `${COMPANY_ID}`
             const categories = await new Category().getPos({ company_id: COMPANY_ID })
 
             emit({
@@ -152,6 +173,9 @@ module.exports = ({ socket, io, user_type }) => {
     })
 
     socket.on('get_products_by_category', async (payload) => {
+        const socket_context = (socket?.locals || {})
+
+        const COMPANY_ID = socket_context?.company?._id
         const Product = require("../../controllers/ProductController/classes/Product");
         const isValidObjectId = require('mongoose').isValidObjectId
         try {
@@ -172,6 +196,9 @@ module.exports = ({ socket, io, user_type }) => {
     })
 
     socket.on('get_additional_products', async (payload) => {
+        const socket_context = (socket?.locals || {})
+
+        const COMPANY_ID = socket_context?.company?._id
         const Product = require("../../controllers/ProductController/classes/Product");
         try {
             const product = new Product()
@@ -187,6 +214,7 @@ module.exports = ({ socket, io, user_type }) => {
 
 
     socket.on('pos:occupy_table', async (payload) => {
+
         const isValidObjectId = require('mongoose').isValidObjectId
 
         try {
@@ -196,6 +224,23 @@ module.exports = ({ socket, io, user_type }) => {
 
             if ((isValidObjectId(table_id) === true)) {
                 await TablesModel.updateOne({ _id: table_id, company: company_id }, { $set: { state: "busy" } })
+
+                // Limpiar caché de mesas y emitir mesas actualizadas
+                const cacheKey = `${company_id}:pos_tables`
+                await Redis.delete(cacheKey)
+                try {
+                    const Tables = require("../../controllers/InvoicingController/Restaurant/classes/Tables");
+                    const tables = await Tables.getPos({ company_id })
+                    emit({
+                        io,
+                        room_name: `${company_id}`,
+                        user_type,
+                        event_name: 'pos_tables',
+                        payload: tables,
+                    })
+                } catch (e) {
+                    console.error('Error emitiendo pos_tables tras ocupar mesa:', e)
+                }
             }
 
         } catch (err) {
@@ -213,6 +258,23 @@ module.exports = ({ socket, io, user_type }) => {
 
             if( (isValidObjectId(table_id) === true) ){
                 await TablesModel.updateOne({ _id: table_id, company: company_id }, { $set: { state: "free" } })
+
+                // Limpiar caché de mesas y emitir mesas actualizadas
+                const cacheKey = `${company_id}:pos_tables`
+                await Redis.delete(cacheKey)
+                try {
+                    const Tables = require("../../controllers/InvoicingController/Restaurant/classes/Tables");
+                    const tables = await Tables.getPos({ company_id })
+                    emit({
+                        io,
+                        room_name: `${company_id}`,
+                        user_type,
+                        event_name: 'pos_tables',
+                        payload: tables,
+                    })
+                } catch (e) {
+                    console.error('Error emitiendo pos_tables tras liberar mesa:', e)
+                }
             }
 
         }catch(err){
@@ -221,9 +283,13 @@ module.exports = ({ socket, io, user_type }) => {
     })
 
     socket.on('pos:get_orders', async () => {
+        const socket_context = (socket?.locals || {})
+
+        const COMPANY_ID = socket_context?.company?._id
+
         const Order = require("../../controllers/InvoicingController/Restaurant/classes/Order");
         try {
-            const room_name = COMPANY_ID
+            const room_name = `${COMPANY_ID}`
 
             // Eliminar caché de órdenes para forzar una recarga fresca
             const cacheKey = `${COMPANY_ID}:pos_orders`
@@ -249,9 +315,10 @@ module.exports = ({ socket, io, user_type }) => {
     socket.on('pos:get_remissions', async () => {
         const Remission = require("../../controllers/InvoicingController/Restaurant/classes/Remission");
         try {
-            const { user } = (socket?.locals || {})
+            const { user, company } = (socket?.locals || {})
+            const COMPANY_ID = (company?._id || "")
             const user_id = (user?._id || "")
-            const room_name = COMPANY_ID
+            const room_name = `${COMPANY_ID}`
 
             // Eliminar caché de remisiones para forzar una recarga fresca
             const cacheKey = `${COMPANY_ID}:pos_remissions`
@@ -276,10 +343,12 @@ module.exports = ({ socket, io, user_type }) => {
 
     // Función para emitir actualizaciones de facturas y órdenes
     const emitInvoiceUpdate = (company_id) => {
+        const socket_context = (socket?.locals || {})
+        const COMPANY_ID = (company_id || socket_context?.company?._id)
         try {
             emit({
                 io,
-                room_name: `${company_id}`,
+                room_name: `${COMPANY_ID}`,
                 user_type,
                 event_name: 'pos:update_invoice_data',
                 payload: {
@@ -295,6 +364,9 @@ module.exports = ({ socket, io, user_type }) => {
 
     // Eventos para órdenes de Restaurant
     socket.on('pos:save_restaurant_order', async (payload) => {
+        const socket_context = (socket?.locals || {})
+
+        const COMPANY_ID = socket_context?.company?._id 
         try {
             const Order = require("../../controllers/InvoicingController/Restaurant/classes/Order");
             const order = new Order();
@@ -316,6 +388,9 @@ module.exports = ({ socket, io, user_type }) => {
     });
 
     socket.on('pos:close_restaurant_order', async (payload) => {
+        const socket_context = (socket?.locals || {})
+
+        const COMPANY_ID = socket_context?.company?._id 
         try {
             const Order = require("../../controllers/InvoicingController/Restaurant/classes/Order");
             const order = new Order();
@@ -340,6 +415,9 @@ module.exports = ({ socket, io, user_type }) => {
 
     // Eventos para remisiones de Restaurant
     socket.on('pos:save_restaurant_remission', async (payload) => {
+        const socket_context = (socket?.locals || {})
+
+        const COMPANY_ID = socket_context?.company?._id 
         try {
             const Remission = require("../../controllers/InvoicingController/Restaurant/classes/Remission");
             const remission = new Remission();

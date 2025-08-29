@@ -6,7 +6,7 @@ module.exports = class TableValidation {
         const { z } = require('zod')
         const isValidObjectId = require('mongoose').isValidObjectId
         let schema = z.object({
-            name: z.string({ message: "El nombre de la mesa es requerido." }).trim().min(3, {message: "El nombre de la mesa es requerido."}),
+            name: z.string({ message: "El nombre de la mesa es requerido." }).trim().min(1, {message: "El nombre de la mesa es requerido."}),
             category: z.string().optional().nullable(),
             company_id: z.any().refine((value) => (isValidObjectId(value) === true), { message: "El identificador del negocio es requerido." }),
             user: z.object({
