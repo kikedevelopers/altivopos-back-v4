@@ -34,10 +34,16 @@ module.exports = class SaveVariableExpense {
             const response = await this.#model_variable_expense
                 .findById(this.#expense_oid)
                 .session(this.session)
-                .populate({
-                    path: "movements",
-                    select: { amount: 1, createdAt: 1 }
-                })
+                .populate([
+                    {
+                        path: "movements",
+                        select: { amount: 1, createdAt: 1 }
+                    },
+                    {
+                        path: "company",
+                        select: { name: 1, _id: 1 }
+                    }
+                ])
                 .lean()
 
 

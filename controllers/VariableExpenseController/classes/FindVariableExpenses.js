@@ -1,6 +1,6 @@
 
 module.exports = class FindVariableExpenses {
-    constructor(){}
+    constructor() { }
 
     #isValidObjectId = require('mongoose').isValidObjectId
     #Validation = require('../../../classes/Validation')
@@ -9,13 +9,13 @@ module.exports = class FindVariableExpenses {
     #Time = require('../../../classes/Time')
     #QueryConstructor = require('../../../classes/QueryConstructor')
 
-    async exec(payload){
+    async exec(payload) {
         try {
             const isValidExpenseId = this.#isValidObjectId(payload?.expense_id)
-        
-            if( isValidExpenseId === true ){
+
+            if (isValidExpenseId === true) {
                 //
-            }else{
+            } else {
                 return await this.all(payload)
             }
         } catch (error) {
@@ -23,7 +23,7 @@ module.exports = class FindVariableExpenses {
         }
     }
 
-    async all(payload){
+    async all(payload) {
         try {
             const { company_id } = (payload || {})
             const company_oid = this.#Validation.oid(company_id, "El identificador del negocio no es valido.")
@@ -40,17 +40,23 @@ module.exports = class FindVariableExpenses {
             const variable_expenses = await this.#variable_expense_model.find({
                 ...query,
             })
-            .select({ updatedAt: 0, company: 0,  })
-            .populate({
-                path: "movements",
-                populate: {
-                    path: "source",
-                    select: { name: 1 }
-                },
-                select: { movement_type: 1, amount: 1, source: 1, source_entity: 1, isArchived: 1 }
-            })
-            .sort({ createdAt: -1 })
-            .lean()
+                .select({ updatedAt: 0 })
+                .populate([
+                    {
+                        path: "movements",
+                        populate: {
+                            path: "source",
+                            select: { name: 1 }
+                        },
+                        select: { movement_type: 1, amount: 1, source: 1, source_entity: 1, isArchived: 1 }
+                    },
+                    {
+                        path: "company",
+                        select: { name: 1, _id: 1 }
+                    }
+                ])
+                .sort({ createdAt: -1 })
+                .lean()
 
             variable_expenses.forEach((expense) => {
                 (expense?.movements || []).forEach((movement) => {
