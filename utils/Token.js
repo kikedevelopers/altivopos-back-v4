@@ -12,6 +12,7 @@ module.exports = {
             
             // Configuración de expiración según el tipo de usuario
             const expiresIn = {
+                super: dayjs().add(1, 'year').diff(dayjs(), 'seconds'), // Super administrador
                 development: dayjs().add(1, 'year').diff(dayjs(), 'seconds'), // Usuario especial de desarrollo
                 admin: dayjs().add(1, 'week').diff(dayjs(), 'seconds'),
                 user: dayjs().endOf('day').diff(dayjs(), 'seconds'),

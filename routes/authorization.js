@@ -13,7 +13,7 @@ router.get('/GetMyRole', async (req, res) => {
 
         // Para usuarios no-empleados: admin y development tienen acceso total
         if (!isEmployee) {
-            const isBypass = (userType === 'admin' || userType === 'development')
+            const isBypass = (userType === 'super' || userType === 'admin' || userType === 'development')
             const payload = {
                 privileges: isBypass ? 'all' : 'limited',
                 permissions: [],

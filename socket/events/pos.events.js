@@ -131,11 +131,9 @@ module.exports = ({ socket, io, user_type }) => {
         const Tables = require("../../controllers/InvoicingController/Restaurant/classes/Tables");
         try {
             const room_name = `${COMPANY_ID}`
-            console.log("🚀 ~ file: pos.events.js:118 ~ room_name:", room_name)
 
             // Obtener las mesas actualizadas
             const tables = await Tables.getPos({ company_id: COMPANY_ID })
-            console.log("🚀 ~ file: pos.events.js:122 ~ tables:", tables)
 
             emit({
                 io,

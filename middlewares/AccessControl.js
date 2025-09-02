@@ -20,7 +20,7 @@ const requireAllowedAccess = async (req, res, next) => {
     const isEmployee = Boolean(user?.is_employee)
     if (!isEmployee) {
       const userType = user?.user_type
-      if (userType === 'admin' || userType === 'development') return next()
+      if (userType === 'super' || userType === 'admin' || userType === 'development') return next()
       // Usuario regular sin permisos elevados
       throw new HttpError('No tiene permisos para acceder a este recurso.', 403, 'FORBIDDEN')
     }
@@ -96,7 +96,7 @@ const requirePermissions = (required, options = { mode: 'all' }) => {
       const userType = user?.user_type
 
       // Bypass para no empleados admin/development
-      if (!isEmployee && (userType === 'admin' || userType === 'development')) return next()
+      if (!isEmployee && (userType === 'super' || userType === 'admin' || userType === 'development')) return next()
 
       // Para empleados: revisar privilegios y permisos
       const rolePrivileges = req?.locals?.role_privileges
@@ -147,6 +147,3 @@ module.exports = {
   attachEmployeeRole,
   requirePermissions,
 }
-
-
-

@@ -4,7 +4,7 @@ let Schema = new mongoose.Schema({
     company: {
         type: mongoose.Schema.Types.ObjectId,
         ref: 'Company', 
-        required: true 
+        required: true
     },
     name: { 
         type: String, 
@@ -41,7 +41,15 @@ let Schema = new mongoose.Schema({
     },
 }, { timestamps: true, versionKey: false, collection: 'roles' });
 
-Schema.index({ createdBy: 1, company: 1, status: 1, permissions: 1, privileges: 1, internalName: 1, createdAt: -1, }, {name: "roles_compoundIndex"})
+Schema.index({ 
+    createdBy: 1, 
+    company: 1, 
+    status: 1, 
+    permissions: 1, 
+    privileges: 1, 
+    internalName: 1, 
+    createdAt: -1, 
+}, {name: "roles_compoundIndex"})
 
 let Model = mongoose.model('Roles', Schema);
 
