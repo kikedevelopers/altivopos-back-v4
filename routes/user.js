@@ -4,7 +4,7 @@ const routeLocals = require('../utils/RouteLocals')
 const router = require('express').Router()
 const { requirePermissions } = require('../middlewares/AccessControl')
 
-router.get('/SessionInfo', requirePermissions(['view_users'], { mode: 'any' }), async (req, res) => {
+router.get('/SessionInfo', async (req, res) => {
     try {
         const { user } = (req?.locals || {})
         console.log("🚀 ~ file: user.js:10 ~ user:", user)
@@ -20,7 +20,7 @@ router.get('/SessionInfo', requirePermissions(['view_users'], { mode: 'any' }), 
     }
 })
 
-router.get('/MyInfo', requirePermissions(['view_users'], { mode: 'any' }), async (req, res) => {
+router.get('/MyInfo', async (req, res) => {
     try {
         const { user } = routeLocals(req)
 
@@ -49,7 +49,7 @@ router.post('/EditUser/:user_id', requirePermissions(['edit_users'], { mode: 'an
     }
 })
 
-router.post('/ChangePassword/:user_id', requirePermissions(['edit_users'], { mode: 'any' }), async (req, res) => {
+router.post('/ChangePassword/:user_id', async (req, res) => {
     try {
         const { user_id } = req.params
         const body = req.body

@@ -13,7 +13,7 @@ module.exports = class GetAllCompaniesBoxes {
                 _id: z.any().refine((val) => this.isValidObjectId(val), { 
                     message: "El identificador del usuario no es válido." 
                 }),
-                user_type: z.string().refine((val) => ['admin', 'user', 'employee', 'cashier', 'development'].includes(val), {
+                user_type: z.string().refine((val) => ['super', 'admin', 'user', 'employee', 'cashier', 'development'].includes(val), {
                     message: "El tipo de usuario debe ser 'admin', 'user', 'employee', 'cashier' o 'development'"
                 }),
                 name: z.string().trim(),

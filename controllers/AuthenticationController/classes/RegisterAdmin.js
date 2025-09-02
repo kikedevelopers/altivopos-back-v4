@@ -80,6 +80,46 @@ module.exports = class RegisterAdmin {
             }], { session })
             if( !createdConfig ) throw new HttpError('Error al crear la configuración de la empresa', 500, 'SAVE_COMPANY_CONFIG_ERROR')
 
+            // Crear registros por defecto: Categoría "VARIOS" y Empaque "UNIDAD"
+            const Category = require('../../../database/models/Category')
+            const Packaging = require('../../../database/models/Packaging')
+
+            // Asegurar idempotencia por si se reintenta la transacción
+            const existingDefaultCategory = await Category.countDocuments({
+                name: { $regex: '^VARIOS$', $options: 'i' },
+                company: company._id,
+                isArchived: false,
+            }).session(session)
+
+            if (existingDefaultCategory === 0) {
+                await Category.create([
+                    {
+                        name: 'VARIOS',
+                        company: company._id,
+                        created_by: {
+                            _id: user._id,
+                            name: [user.name, user.last_name].filter(Boolean).join(' '),
+                        },
+                    },
+                ], { session })
+            }
+
+            const existingDefaultPackaging = await Packaging.countDocuments({
+                name: { $regex: '^UNIDAD$', $options: 'i' },
+                company: company._id,
+                isArchived: false,
+            }).session(session)
+
+            if (existingDefaultPackaging === 0) {
+                await Packaging.create([
+                    {
+                        name: 'UNIDAD',
+                        value: 1,
+                        company: company._id,
+                    },
+                ], { session })
+            }
+
             const resp = {
                 ...user.toJSON(),
                 company: {...company.toJSON()}

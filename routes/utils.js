@@ -97,7 +97,7 @@ router.get('/GetTypeRegimes{/:type_regime_id}', requirePermissions(['view_dashbo
     }
 })
 
-router.get('/GetTypesPayment{/:type_payment_id}', requirePermissions(['view_dashboard'], { mode: 'any' }), async (req, res) => {
+router.get('/GetTypesPayment{/:type_payment_id}', requirePermissions(['create_sales'], { mode: 'any' }), async (req, res) => {
     try {
         const { type_payment_id } = req.params
         const resp = await UtilController.GetTypesPayment({ type_payment_id })
