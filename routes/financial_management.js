@@ -132,5 +132,29 @@ router.post('/RegisterMovement', requirePermissions(['manage_cash','register_exp
     }
 })
 
+router.post('/RegisterEmployeeBoxMovement', async (req, res) => {
+    try {
+        const body = req.body
+        const { user, company_id } = routeLocals(req)
+
+        // Validar que el movimiento sea para una caja de empleado
+        if (body.entity_type !== 'EmployeeBox') {
+            throw new Error('El tipo de entidad debe ser EmployeeBox para este endpoint.')
+        }
+
+        const resp = await FinancialManagementController.RegisterEmployeeBoxMovement({
+            ...body,
+            user,
+            company_id
+        })
+        res.status(201).json(SuccessResponse({
+            message: Boolean(resp) ? 'Movimiento de caja de empleado registrado exitosamente.' : 'Movimiento no registrado.',
+            payload: resp
+        }))
+    } catch (error) {
+        throw error
+    }
+})
+
 
 module.exports = router

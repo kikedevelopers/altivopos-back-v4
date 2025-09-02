@@ -12,6 +12,7 @@ module.exports = class CommonMovements {
         { name: require('../../../../database/models/Invoices').modelName, model: require('../../../../database/models/Invoices') },
         { name: require('../../../../database/models/Users').modelName, model: require('../../../../database/models/Users') },
         { name: require('../../../../database/models/Employees').modelName, model: require('../../../../database/models/Employees') },
+        { name: require('../../../../database/models/EmployeeBox').modelName, model: require('../../../../database/models/EmployeeBox') },
         { name: 'Purchase', model: require('../../../../database/models/Purchases') }, // Añadir modelo Purchases para movimientos de pagos de compras
     ]
 
@@ -66,6 +67,12 @@ module.exports = class CommonMovements {
 
             switch(movement_type){
                 case 'transfer': // Traslados
+                    // Validar que la caja origen tenga suficiente balance
+                    const source_entity_data = await source_model.findOne({ _id: source }).session(this.session).lean()
+                    if (source_entity_data && source_entity_data.balance < amount) {
+                        throw new this.#HttpError(`El monto a transferir (${amount}) es mayor al saldo disponible (${source_entity_data.balance}) en la caja origen.`, 400, 'INSUFFICIENT_BALANCE')
+                    }
+
                     const update_target = await target_model.updateOne({
                         _id: target,
                         ...(target_model.modelName === 'Company' ? {} : { company }) // Si el modelo es de tipo Company no se le pasa la propiedad
@@ -143,6 +150,42 @@ module.exports = class CommonMovements {
                     }, { session }) // resta el monto a la referencia de origen (caja, banco, bolsillo)
 
                     if( purchase_payment_update_source.modifiedCount === 0 ) throw new this.#HttpError('No se pudo realizar el pago a la compra: error al actualizar el balance del origen.', 400, 'VALIDATION_ERROR')
+                break
+                
+                case 'capital': // Registro de capital
+                    // En el caso de registro de capital, se suma al destino (caja, banco, bolsillo) y se resta del origen (fuente de capital)
+                    const capital_update_target = await target_model.updateOne({
+                        _id: target,
+                        ...(target_model.modelName === 'Company' ? {} : { company }) // Si el modelo es de tipo Company no se le pasa la propiedad
+                    }, {
+                        $inc: { balance: amount }
+                    }, { session }) // suma el monto a la referencia de destino (caja, banco, bolsillo)
+
+                    if( capital_update_target.modifiedCount === 0 ) throw new this.#HttpError('No se pudo realizar el registro de capital: error al actualizar el balance del destino.', 400, 'VALIDATION_ERROR')
+
+                    const capital_update_source = await source_model.updateOne({
+                        _id: source,
+                        ...(source_model.modelName === 'Company' ? {} : { company }) // Si el modelo es de tipo Company no se le pasa la propiedad
+                    }, {
+                        $inc: { balance: -amount }
+                    }, { session }) // resta el monto a la referencia de origen (fuente de capital)
+
+                    if( capital_update_source.modifiedCount === 0 ) throw new this.#HttpError('No se pudo realizar el registro de capital: error al actualizar el balance del origen.', 400, 'VALIDATION_ERROR')
+                    
+                    // Si el destino es la caja principal (Company), emitir un evento para actualizar los datos en tiempo real
+                    if (target_entity === 'Company') {
+                        const Company = require('../../../../database/models/Company');
+                        const updatedCompany = await Company.findOne({ _id: target }).session(this.session).lean();
+                        
+                        // Emitir evento a través de socket para actualizar el frontend
+                        if (this.session && this.session.socket) {
+                            this.session.socket.emit('company_balance_updated', {
+                                companyId: target,
+                                newBalance: updatedCompany.balance,
+                                movementType: 'capital'
+                            });
+                        }
+                    }
                 break
 
                 default:

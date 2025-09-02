@@ -20,6 +20,7 @@ const privates = [
     require('./purchase'),
     require('./hulier'),
     require('./employee'),
+    require('./employee_boxes'),
     require('./roles'),
     require('./daily_cash_close'),
     require('./total_daily_cash_close'),

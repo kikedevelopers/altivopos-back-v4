@@ -1,4 +1,4 @@
-const MOVEMENTS_TYPES = ["transfer", "variable_expense", "sale_payment", "purchase_payment"]; // 0: transfer, 1: variable_expense, 2: sale_payment
+const MOVEMENTS_TYPES = ["transfer", "variable_expense", "sale_payment", "purchase_payment", "capital"]; // 0: transfer, 1: variable_expense, 2: sale_payment, 3: purchase_payment, 4: capital
 
 module.exports = {
     ACCOUNT_TYPES: ['checking_account', 'current_account'], // Tipos de cuenta bancaria
@@ -13,6 +13,7 @@ module.exports = {
         const Invoices = require("../../database/models/Invoices");
         const Purchases = require("../../database/models/Purchases");
         const Employees = require("../../database/models/Employees");
+        const EmployeeBox = require("../../database/models/EmployeeBox");
 
         return [
             Company.modelName,
@@ -23,6 +24,7 @@ module.exports = {
             Invoices.modelName,
             Purchases.modelName,
             Employees.modelName,
+            EmployeeBox.modelName,
         ]
     },
     MOVEMENTS_TYPES,

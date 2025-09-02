@@ -12,6 +12,7 @@ module.exports = class RegisterMovement extends CommonMovements {
     #model_movement = require('../../../../../database/models/Movement')
 
     async exec(payload){
+        let transactionCommitted = false
         if( this.session && (this.isSessionExternal === false) ) await this.session.startTransaction()
         try {
             let resp = null
@@ -25,10 +26,31 @@ module.exports = class RegisterMovement extends CommonMovements {
             resp = new_movement
             await this.updateBalance(new_movement, { session: this.session })
 
-            if( this.session && (this.isSessionExternal === false) ) await this.session.commitTransaction()
+            if( this.session && (this.isSessionExternal === false) ) {
+                await this.session.commitTransaction()
+                transactionCommitted = true
+            }
+            
+            // Emitir evento para actualizar los datos en tiempo real después de un movimiento de capital
+            if (movement.movement_type === 'capital' && movement.target_entity === 'Company') {
+                const io = require('../../../../../socket')
+                const Company = require('../../../../../database/models/Company')
+                const updatedCompany = await Company.findOne({ _id: movement.target }).lean()
+                
+                if (io && updatedCompany) {
+                    io.to(movement.company.toString()).emit('financial_management:update_company_movements_data', {
+                        code: "COMPANY_MOVEMENTS_UPDATED",
+                        message: "Actualizar información de la caja principal."
+                    })
+                }
+            }
+            
             return resp
         } catch (error) {
-            if( this.session && (this.isSessionExternal === false) ) await this.session.abortTransaction()
+            // Solo abortar la transacción si no ha sido confirmada
+            if( this.session && (this.isSessionExternal === false) && !transactionCommitted ) {
+                await this.session.abortTransaction()
+            }
             throw error
         } finally {
             if( this.session && (this.isSessionExternal === false) ) await this.session.endSession()

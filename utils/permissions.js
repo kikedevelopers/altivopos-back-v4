@@ -94,6 +94,13 @@ const PERMISSIONS = [
   'go_to_order_reports',
   'go_to_sale_reports',
   'go_to_purchase_reports',
+
+  // Cajas de Empleados
+  'view_employee_box',
+  'view_all_employee_boxes',
+  'manage_employee_boxes',
+  'create_employee_box_transactions',
+  'create_any_box_transactions',
 ]
 
 const PERMISSIONS_SET = new Set(PERMISSIONS)
