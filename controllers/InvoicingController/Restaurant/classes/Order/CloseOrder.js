@@ -39,7 +39,7 @@ module.exports = class CloseOrder {
                 const products = await this.#model_product.find({
                     _id: { $in: itemIds },
                     company: order.company
-                }).select({ _id: 1, isCompound: 1, recipes: 1 }).lean()
+                }).select({ _id: 1, isCompound: 1, recipes: 1, sell_out_of_stock: 1 }).lean()
 
                 const prodMap = new Map(products.map(p => [String(p._id), p]));
 
@@ -47,6 +47,8 @@ module.exports = class CloseOrder {
                 for (const line of lines) {
                     const prod = prodMap.get(String(line.item_id));
                     if (prod && prod.isCompound === true && Array.isArray(prod.recipes)) {
+                        // Si el producto se vende sin control de inventario, no consumir insumos
+                        if (prod.sell_out_of_stock === true) continue;
                         for (const r of prod.recipes) {
                             const units = typeof r.units === 'number' && r.units > 0 ? r.units : 0;
                             const qty = typeof line.invoiced_quantity === 'number' && line.invoiced_quantity > 0 ? line.invoiced_quantity : 0;
@@ -90,6 +92,8 @@ module.exports = class CloseOrder {
                 for (const line of lines) {
                     const prod = prodMap.get(String(line.item_id));
                     if (prod && prod.isCompound !== true) {
+                        // Si el producto se vende sin control de inventario, no consumir stock
+                        if (prod.sell_out_of_stock === true) continue;
                         const qty = typeof line.invoiced_quantity === 'number' && line.invoiced_quantity > 0 ? line.invoiced_quantity : 0;
                         if (qty > 0) {
                             const key = String(line.item_id);

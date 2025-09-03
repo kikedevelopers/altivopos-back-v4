@@ -73,6 +73,10 @@ module.exports = class ValidateProduct {
                 .optional(),
             isCompound: z
                 .boolean({ message: "El tipo de producto (simple, compuesto) es requerido para continuar con el registro del producto." }),
+            sell_out_of_stock: z
+                .boolean({ message: "El campo vender sin inventario debe ser booleano." })
+                .default(true)
+                .optional(),
             files: z
                 .array(z.object({
                     base64: z.string({ message: "El archivo no tiene un formato valido." }).trim().base64({ message: "El archivo no tiene un formato valido." }),
