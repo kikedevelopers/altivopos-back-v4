@@ -84,6 +84,14 @@ module.exports = class SaveCustomer {
             municipality: z.object(meta_data)
                 .nullable()
                 .optional(),
+            city: z
+                .string()
+                .trim()
+                .optional(),
+            observations: z
+                .string()
+                .trim()
+                .optional(),
             })
     }
 
@@ -126,7 +134,7 @@ module.exports = class SaveCustomer {
         }
     }
 
-    async save({ name, business_name, type_organization, type_liability, type_regime, type_document_identification, document_number, dv, email, address, phone_number, department, municipality, user, company_id }){
+    async save({ name, business_name, type_organization, type_liability, type_regime, type_document_identification, document_number, dv, email, address, phone_number, department, municipality, user, company_id, city, observations }){
         try {
             const customer = await this.customer_model.create({
                 name,
@@ -143,6 +151,8 @@ module.exports = class SaveCustomer {
                 department,
                 municipality,
                 company: company_id,
+                city,
+                observations,
             })
             return customer
         } catch (error) {
@@ -150,7 +160,7 @@ module.exports = class SaveCustomer {
         }
     }
 
-    async update({ name, business_name, type_organization, type_liability, type_regime, type_document_identification, document_number, dv, email, address, phone_number, department, municipality, user, customer_id }){
+    async update({ name, business_name, type_organization, type_liability, type_regime, type_document_identification, document_number, dv, email, address, phone_number, department, municipality, user, customer_id, city, observations }){
         try {
 
             const customer = await this.customer_model.findOneAndUpdate({ _id: customer_id }, {
@@ -168,6 +178,8 @@ module.exports = class SaveCustomer {
                     phone_number,
                     department,
                     municipality,
+                    city,
+                    observations,
                 }
             }, { new: true })
             .select({ updatedAt: 0, company: 0 })

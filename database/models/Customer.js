@@ -65,6 +65,14 @@ const schema = new mongoose.Schema({
         ref: 'Company',
         required: true
     },
+    city: {
+        type: String,
+        trim: true,
+    },
+    observations: {
+        type: String,
+        trim: true,
+    },
     isArchived: {
         type: Boolean,
         required: true,
