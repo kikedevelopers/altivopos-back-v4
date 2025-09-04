@@ -33,9 +33,12 @@ module.exports = class Consecutive {
     async get(){
         try {
             const company_id = this.company_id
-            const skip = this.skip
+            const skip = this.skip  
+            const {invoice_type }= this.extend_filter || {}
 
-            const last_record = await this.model.findOne({ company: company_id, ...this.extend_filter }).sort({ createdAt: -1 }).select({ [this.consecutive_field]: 1 }).lean()
+            const last_record = await this.model.findOne({ company: company_id, ...this.extend_filter }).sort({ 
+                ...(["remission", "order"].includes(invoice_type) ? { invoice_type: -1 } : { createdAt: -1 })
+            }).select({ [this.consecutive_field]: 1 }).lean()
 
             const data = (last_record || {})
             const consecutive = data[this.consecutive_field]
