@@ -27,13 +27,17 @@ module.exports = class SaveOrder extends MongoSession {
             const data = await this.#OrderValidate.exec(payload) // validar pedido.
             let { invoice_lines, ...invoice_data } = (data || {})
 
-            const new_order = await this.#saveInvoiceData(invoice_data) // Registrar información de la factura.
+            await this.#saveInvoiceData(invoice_data) // Registrar información de la factura.
             await this.#saveInvoiceLines(invoice_lines) // Registrar productos de la factura.
 
+            // Consultar la orden con las líneas pobladas dentro de la misma sesión
+            const populated_order = await this.#model_invoice
+                .findOne({ _id: this.#order_id, company: this.#company_id })
+                .populate('invoice_lines')
+                .session(this.session)
+
             await this.commitTransaction()
-            return {
-                order_number: new_order['order_number']
-            }
+            return populated_order
         } catch (error) {
             await this.abortTransaction()
             throw error
@@ -78,5 +82,8 @@ module.exports = class SaveOrder extends MongoSession {
                 invoice_lines: lines_id
             }
         }, { session: this.session })
+
+        // Retornar las líneas creadas por si se necesitan en el flujo
+        return lines
     }
 }
