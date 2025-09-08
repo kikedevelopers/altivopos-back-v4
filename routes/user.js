@@ -7,7 +7,6 @@ const { requirePermissions } = require('../middlewares/AccessControl')
 router.get('/SessionInfo', async (req, res) => {
     try {
         const { user } = (req?.locals || {})
-        console.log("🚀 ~ file: user.js:10 ~ user:", user)
 
         const resp = await UserController.SessionInfo({ user_id: user._id })
         res.status(200).json(SuccessResponse({
