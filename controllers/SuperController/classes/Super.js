@@ -34,11 +34,11 @@ module.exports = class Super {
         }
     }
 
-    static async updateTypePointOfSaleCompany({ company_id, ...rest }) {
+    static async updateTypePointOfSaleCompany({ company_id, user, ...rest }) {
         try {
             const UpdateCompanySetting = require('./UpdateCompanySetting')
             const updateCompanySetting = new UpdateCompanySetting({ company_id })
-            const results = await updateCompanySetting.updatePointOfSaleType({ ...rest })
+            const results = await updateCompanySetting.updatePointOfSaleType({ ...rest, user })
             return results
         } catch (error) {
             throw error

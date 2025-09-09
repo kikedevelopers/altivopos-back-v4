@@ -22,9 +22,9 @@ module.exports = {
             throw error
         }
     },
-    UpdateCompanyPointOfSaleType: async ({io, ...payload}) => {
+    UpdateCompanyPointOfSaleType: async ({io, user, ...payload}) => {
         try {
-            const resp = await Super.updateTypePointOfSaleCompany(payload)
+            const resp = await Super.updateTypePointOfSaleCompany({ ...payload, user })
             return resp
         } catch (error) {
             throw error

@@ -47,7 +47,9 @@ router.post('/UpdateCompanyPointOfSaleType/:company_id', requirePermissions('con
         const { company_id } = req.params
         const { type_point_of_sale } = req.body
         const io = req.io
-        const resp = await SuperController.UpdateCompanyPointOfSaleType({ company_id, type_point_of_sale, io })
+        const routeLocals = require('../utils/RouteLocals')
+        const { user } = routeLocals(req)
+        const resp = await SuperController.UpdateCompanyPointOfSaleType({ company_id, type_point_of_sale, io, user })
         res.status(200).json(SuccessResponse({
             message: 'Tipo de punto de venta del negocio actualizado.',
             payload: resp
