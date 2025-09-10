@@ -6,6 +6,7 @@ module.exports = class UpdateProduct {
         this.getEnv = require('../../../utils/getEnv');
         this.Redis = require('../../../classes/Redis');
         this.SaveVariantRecipe = require('./SaveVariantRecipe');
+        this.Files = require('../../../classes/Files');
     }
 
     /**
@@ -52,7 +53,7 @@ module.exports = class UpdateProduct {
         await session.startTransaction();
 
         try {
-            const { product_id, name, description, stock, min_stock, skucode, barcode, cost, prices, recipes, isCompound, category, company_id, variant_recipes, sell_out_of_stock } = (payload || {})
+            const { product_id, name, description, stock, min_stock, skucode, barcode, cost, prices, recipes, isCompound, category, company_id, variant_recipes, sell_out_of_stock, files } = (payload || {})
 
             // Procesar variantes de recetas si existen
             let processedVariants = [];
@@ -87,23 +88,71 @@ module.exports = class UpdateProduct {
                 }
             }
 
+            // Procesar imágenes si vienen en el payload
+            let imageReferences = undefined;
+            if (Array.isArray(files) && files.length > 0) {
+                // Crear modelos de archivo
+                const fileModels = await Promise.all(files.map(async (file, index) => {
+                    const fileModel = await this.Files.createFileModel(file);
+                    return {
+                        ...fileModel,
+                        filename: `${(index + 1)}_${fileModel.filename}`,
+                        metadata: {
+                            file_real_name: file.filename,
+                            company: company_id,
+                            product: product_id,
+                            thumbnail: true,
+                            index
+                        }
+                    };
+                }));
+
+                // Guardar en GridFS
+                const bucketFs = new this.Files();
+                const results = await bucketFs.saveMany(fileModels);
+                const successfulUploads = results.filter(r => r.status === 'fulfilled').map(r => ({
+                    _id: r.value._id,
+                    filename: r.value.filename,
+                    url: `/${r.value._id}`,
+                    thumbnail: `/${r.value._id}/thumbnail`,
+                    metadata: r.value.metadata || {}
+                }));
+
+                if (successfulUploads.length > 0) {
+                    imageReferences = successfulUploads.map(file => ({
+                        _id: file._id.toString(),
+                        url: file.url,
+                        thumbnail: file.thumbnail,
+                        order: file.metadata?.index || 0
+                    }));
+                }
+            }
+
+            // Construir $set base
+            const setData = { 
+                name, 
+                description, 
+                stock, 
+                min_stock, 
+                skucode, 
+                barcode, 
+                cost: (isCompound ? computedCost : cost), 
+                prices, 
+                recipes, 
+                isCompound, 
+                category,
+                variant_recipes: processedVariants,
+                sell_out_of_stock
+            };
+
+            // Incluir imágenes si se procesaron
+            if (imageReferences) {
+                setData.images = imageReferences;
+            }
+
             // Actualizar producto
             const result = await this.model_product.findOneAndUpdate({ _id: product_id, company: company_id },{
-                $set: { 
-                    name, 
-                    description, 
-                    stock, 
-                    min_stock, 
-                    skucode, 
-                    barcode, 
-                    cost: (isCompound ? computedCost : cost), 
-                    prices, 
-                    recipes, 
-                    isCompound, 
-                    category,
-                    variant_recipes: processedVariants,
-                    sell_out_of_stock
-                }
+                $set: setData
             }, { new: true, session })
 
             if( this.isValidObjectId(result?._id) === false ) throw new this.HttpError('Error al actualizar el producto.', 404, 'UNFINISHED_OPERATION')
