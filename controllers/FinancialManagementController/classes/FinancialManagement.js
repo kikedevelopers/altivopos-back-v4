@@ -131,6 +131,7 @@ module.exports = class FinancialManagement {
             const Pocket = require('../../../database/models/Pocket')
             const Bank = require('../../../database/models/Bank')
             const Users = require('../../../database/models/Users')
+            const Employees = require('../../../database/models/Employees')
 
             const { company_id } = payload
             const company_oid = Validation.oid(company_id, "Company identifier is invalid")
@@ -157,6 +158,18 @@ module.exports = class FinancialManagement {
             .select({ name: 1, balance: 1 })
             .lean()).map(pocket => ({...pocket, category: "bank"}))
 
+            const employee_boxes = (await Employees.find({
+                company: company_oid,
+                isArchived: false
+            })
+            .select({ name: 1, last_name: 1, balance: 1 })
+            .lean()).map(emp => ({
+                _id: emp._id,
+                balance: (emp?.balance || 0),
+                name: `${emp?.name || ''} ${emp?.last_name || ''}`.trim(),
+                category: 'employee_box'
+            }))
+
             const cashiers = (await Users.find({
                 company: company_oid,
             })
@@ -172,6 +185,7 @@ module.exports = class FinancialManagement {
                 company,
                 ...pockets,
                 ...banks,
+                ...employee_boxes,
                 ...cashiers
             ]
         } catch (error) {

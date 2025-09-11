@@ -28,6 +28,28 @@ module.exports = class FindUser {
         }
     }
 
+    async getCompanyUsers(payload){
+        try {
+            const { company_id } = (payload || {})
+            const company_oid = this.#company_oid(company_id)
+
+            const users = await this.model_user.find({
+                company: company_oid,
+                user_type: { $in: ['admin', 'user'] },
+            })
+            .select({ name: 1, last_name: 1, user_type: 1, email: 1, phone_number: 1, balance: 1, createdAt: 1 })
+            .sort({ createdAt: -1 })
+            .lean()
+
+            return users.map(u => ({
+                ...u,
+                full_name: `${u?.name || ''} ${u?.last_name || ''}`.trim(),
+            }))
+        } catch (error) {
+            throw error
+        }
+    }
+
     #company_oid(company_id){
         const company_oid = this.company_id || company_id
         if( this.isValidObjectId(company_oid) === false ) throw new this.HttpError('El identificador del negocio no es valido.', 400, 'INVALID_ID')

@@ -2,6 +2,7 @@ const Session = require("./classes/Session")
 const MyInfo = require("./classes/MyInfo")
 const EditUser = require("./classes/EditUser")
 const ChangePassword = require("./classes/ChangePassword")
+const FindUser = require("./classes/FindUser")
 
 
 module.exports = {
@@ -37,6 +38,14 @@ module.exports = {
             const changePassword = new ChangePassword()
             const data = await changePassword.data(payload)
             return data
+        } catch (error) {
+            throw error
+        }
+    },
+    CompanyUsers: async (payload) => {
+        try {
+            const finder = new FindUser({})
+            return await finder.getCompanyUsers(payload)
         } catch (error) {
             throw error
         }

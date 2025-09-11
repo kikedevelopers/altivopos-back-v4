@@ -15,6 +15,10 @@ module.exports = class GetEmployees {
                 ...this.isArchived(archived)
             })
             .select({ updatedAt: 0, company: 0 })
+            .populate({
+                path: 'roles',
+                select: { name: 1, _id: 1 }
+            })
             .sort({ createdAt: -1 })
             .lean()
 
@@ -35,6 +39,10 @@ module.exports = class GetEmployees {
                 ...this.isArchived(isArchived),
             })
             .select({ updatedAt: 0, company: 0 })
+            .populate({
+                path: 'roles',
+                select: { name: 1, _id: 1 }
+            })
             .lean()
 
             return employee
@@ -52,6 +60,10 @@ module.exports = class GetEmployees {
                 isArchived: false,
             })
             .select({ name: 1, company: 1, last_name: 1, email: 1, number_phone: 1, type_user: 1 })
+            .populate({
+                path: 'roles',
+                select: { name: 1, _id: 1 }
+            })
             .sort({ createdAt: -1 })
             .lean()
 

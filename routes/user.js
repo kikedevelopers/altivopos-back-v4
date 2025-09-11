@@ -63,4 +63,18 @@ router.post('/ChangePassword/:user_id', async (req, res) => {
     }
 })
 
+// Listar usuarios de la compañía con balance (para caja de usuario)
+router.get('/CompanyUsers', requirePermissions(['view_users'], { mode: 'any' }), async (req, res) => {
+    try {
+        const { company_id } = routeLocals(req)
+        const payload = await UserController.CompanyUsers({ company_id })
+        res.status(200).json(SuccessResponse({
+            message: 'Usuarios obtenidos exitosamente',
+            payload
+        }))
+    } catch (error) {
+        throw error
+    }
+})
+
 module.exports = router

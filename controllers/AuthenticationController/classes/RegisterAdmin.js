@@ -1,4 +1,6 @@
 const HttpError = require('../../../classes/HttpError')
+const Roles = require('../../../database/models/Roles')
+const { DEFAULT_ROLE_PERMISSIONS } = require('../../../utils/permissions')
 
 module.exports = class RegisterAdmin {
     constructor() {
@@ -118,6 +120,25 @@ module.exports = class RegisterAdmin {
                         company: company._id,
                     },
                 ], { session })
+            }
+
+            // Crear roles por defecto: Vendedor y Cajero (idempotente)
+            const baseRoleMeta = {
+                company: company._id,
+                createdBy: 'system',
+                privileges: 'limited',
+                status: 'active',
+            }
+            const rolesToEnsure = [
+                { name: 'Vendedor', internalName: 'seller', permissions: DEFAULT_ROLE_PERMISSIONS.seller },
+                { name: 'Cajero', internalName: 'cashier', permissions: DEFAULT_ROLE_PERMISSIONS.cashier },
+            ]
+
+            for (const role of rolesToEnsure) {
+                const exists = await Roles.countDocuments({ company: company._id, internalName: role.internalName }).session(session)
+                if (exists === 0) {
+                    await Roles.create([{ ...baseRoleMeta, ...role }], { session })
+                }
             }
 
             const resp = {

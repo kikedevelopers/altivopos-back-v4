@@ -105,9 +105,57 @@ const PERMISSIONS = [
 
 const PERMISSIONS_SET = new Set(PERMISSIONS)
 
+// Permisos por defecto para roles del POS
+const DEFAULT_ROLE_PERMISSIONS = {
+  // Rol de Vendedor: puede vender, gestionar pedidos y ver módulos de ventas/restaurant.
+  seller: [
+    'view_products',
+    'view_sales',
+    'create_sales',
+    'apply_discounts',
+
+    // POS genérico
+    'save_for_later',
+    'clean_biller',
+    'register_order',
+    'register_order_and_print',
+    'register_quote',
+    'print_last_invoice',
+    'show_profit_from_sale',
+    'see_order_list',
+    'see_sales_list',
+    'add_customer_to_invoice',
+    'add_custom_price_to_item',
+    'add_observation_to_item',
+    'register_client',
+    'go_to_order_reports',
+    'go_to_sale_reports',
+
+    // Restaurant
+    'view_restaurant',
+  ],
+
+  // Rol de Cajero: foco en caja, movimientos de efectivo y reportes de ventas.
+  cashier: [
+    'view_finances',
+    'manage_cash',
+    'record_variable_expenses',
+    'register_cash_transfer',
+
+    'view_sales',
+    'create_sales',
+    'print_last_invoice',
+    'see_sales_list',
+    'see_cash_raised',
+
+    // Acceso a vista restaurant para cobrar pedidos
+    'view_restaurant',
+    'register_order_and_print',
+  ],
+}
+
 module.exports = {
   PERMISSIONS,
   PERMISSIONS_SET,
+  DEFAULT_ROLE_PERMISSIONS,
 }
-
-
