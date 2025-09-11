@@ -143,9 +143,18 @@ module.exports = class BulkProducts {
                 }
                 
                 if (!new_object.barcode && (item['codigo_de_barra'] || item['codigo_de_barras'] || item['barcode'])) {
-                    new_object.barcode = item['codigo_de_barra'] || item['codigo_de_barras'] || item['barcode'] || ""
+                    const raw = item['codigo_de_barra'] || item['codigo_de_barras'] || item['barcode']
+                    const normalized = String(raw).trim()
+                    if (normalized) {
+                        new_object.barcode = normalized
+                    }
                 }
                 
+                // Si el barcode queda vacío, eliminar el campo para no violar el índice único parcial
+                if (typeof new_object.barcode === 'string' && new_object.barcode.trim() === '') {
+                    delete new_object.barcode
+                }
+
                 if (new_object.isCompound === undefined) {
                     const tipoProducto = String(item['tipo_producto'] || '').toLowerCase()
                     new_object.isCompound = tipoProducto === 'compuesto' || tipoProducto === 'true' || tipoProducto === '1'
@@ -325,79 +334,104 @@ module.exports = class BulkProducts {
         try {
             let bulkOps = []
             if (Array.isArray(collection) && (collection.length >= 1)) {
-                // Buscar productos existentes por nombre
+                // Buscar productos existentes por nombre y por código de barras
                 const productNames = collection.map(item => item.name);
-                const existingProducts = await this.model_product.find({
-                    company: company_id,
-                    name: { $in: productNames }
-                }).lean();
-                
-                // Crear un mapa de productos existentes por nombre para búsqueda rápida
-                const existingProductsMap = {};
-                existingProducts.forEach(product => {
-                    existingProductsMap[product.name] = product;
-                });
-                
+                const barcodes = collection
+                    .map(item => (item.barcode ? String(item.barcode).trim() : ''))
+                    .filter(bc => Boolean(bc));
+
+                const [existingByName, existingByBarcode] = await Promise.all([
+                    this.model_product.find({ company: company_id, name: { $in: productNames } }).lean(),
+                    (barcodes.length > 0
+                        ? this.model_product.find({ company: company_id, barcode: { $in: barcodes } }).lean()
+                        : Promise.resolve([])
+                    )
+                ])
+
+                // Mapas para búsqueda rápida
+                const existingByNameMap = {};
+                existingByName.forEach(product => { existingByNameMap[product.name] = product; });
+
+                const existingByBarcodeMap = {};
+                existingByBarcode.forEach(product => { if (product.barcode) existingByBarcodeMap[String(product.barcode).trim()] = product; });
+
                 // Separar productos en nuevos y existentes
                 let newProducts = [];
                 let updateProducts = [];
-                
+
                 collection.forEach(item => {
-                    if (existingProductsMap[item.name]) {
-                        // Es un producto existente, lo agregamos a la lista de actualización
-                        updateProducts.push({
-                            item,
-                            existingProduct: existingProductsMap[item.name]
-                        });
+                    const bc = item.barcode ? String(item.barcode).trim() : ''
+                    const byBarcode = bc ? (existingByBarcodeMap[bc] || null) : null
+                    const byName = existingByNameMap[item.name] || null
+
+                    const target = byBarcode || byName
+                    if (target) {
+                        updateProducts.push({ item, existingProduct: target })
                     } else {
-                        // Es un producto nuevo
-                        newProducts.push(item);
+                        newProducts.push(item)
                     }
-                });
-                
+                })
+
+                // Validar que no existan barcodes duplicados en la misma plantilla
+                const seen = new Set()
+                const duplicates = []
+                for (const it of newProducts) {
+                    const bc = it.barcode ? String(it.barcode).trim() : ''
+                    if (!bc) continue
+                    if (seen.has(bc)) duplicates.push(bc)
+                    else seen.add(bc)
+                }
+                if (duplicates.length > 0) {
+                    throw new this.HttpError(`Códigos de barras duplicados en la plantilla: ${[...new Set(duplicates)].join(', ')}`, 400, 'VALIDATION_ERROR')
+                }
+
                 // Crear operaciones de inserción para productos nuevos
                 if (newProducts.length > 0) {
                     const Consecutive = require("../../../classes/Consecutive")
                     const consecutiveInstance = new Consecutive({ mongoose_model: require("../../../database/models/Product") })
                     const initial_consecutive = await consecutiveInstance.assign(company_id)
-                    
+
                     const insertOps = newProducts.map((item, index) => {
-                        return {
-                            insertOne: {
-                                document: { ...item, consecutive: (initial_consecutive + index), company: company_id }
-                            }
-                        };
+                        const document = { ...item, consecutive: (initial_consecutive + index), company: company_id }
+                        // Evitar guardar barcode vacío
+                        if (!document.barcode || String(document.barcode).trim() === '') {
+                            delete document.barcode
+                        } else {
+                            document.barcode = String(document.barcode).trim()
+                        }
+                        return { insertOne: { document } }
                     });
-                    
+
                     bulkOps = [...insertOps];
                 }
-                
+
                 // Crear operaciones de actualización para productos existentes
                 if (updateProducts.length > 0) {
                     const updateOps = updateProducts.map(({ item, existingProduct }) => {
-                        // Mantener el _id y consecutive originales
+                        // Construir $set sin barcode vacío
+                        const set = {
+                            name: item.name,
+                            description: item.description,
+                            stock: item.stock,
+                            min_stock: item.min_stock,
+                            skucode: item.skucode,
+                            cost: item.cost,
+                            prices: item.prices,
+                            isCompound: item.isCompound,
+                            category: item.category,
+                            packaging: item.packaging,
+                        }
+                        const bc = item.barcode ? String(item.barcode).trim() : ''
+                        if (bc) set.barcode = bc
+
                         return {
                             updateOne: {
                                 filter: { _id: existingProduct._id },
-                                update: { 
-                                    $set: {
-                                        name: item.name,
-                                        description: item.description,
-                                        stock: item.stock,
-                                        min_stock: item.min_stock,
-                                        skucode: item.skucode,
-                                        barcode: item.barcode,
-                                        cost: item.cost,
-                                        prices: item.prices,
-                                        isCompound: item.isCompound,
-                                        category: item.category,
-                                        packaging: item.packaging
-                                    }
-                                }
+                                update: { $set: set }
                             }
-                        };
+                        }
                     });
-                    
+
                     bulkOps = [...bulkOps, ...updateOps];
                 }
             }
@@ -429,13 +463,13 @@ module.exports = class BulkProducts {
             const base64 = this.validate(data)
             const products_collection = this.getData(base64)
             const normalize_data = this.clearFields(products_collection)
-            
+
             const resolvedData = await this.resolveReferences(normalize_data, company_id, user)
             const collection = this.validateItems(resolvedData)
-            
+
             const bulkOps = await this.bulkOps(collection, company_id)
             const bulkWrite = await this.bulkWrite(bulkOps)
-            
+
             const buffer = Buffer.from(data, "base64");
             this.storeFileInRegistry({ buffer, company_id, user })
 
