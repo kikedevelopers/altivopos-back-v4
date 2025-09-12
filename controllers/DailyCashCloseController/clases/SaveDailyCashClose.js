@@ -10,6 +10,9 @@ module.exports = class SaveDailyCashClose {
         this.variable_expense_model = require('../../../database/models/VariableExpense')
         this.invoice_payments_model = require('../../../database/models/InvoicePayments')
         this.purchase_payments_model = require('../../../database/models/PurchasePayments')
+        this.movement_model = require('../../../database/models/Movement')
+        this.users_model = require('../../../database/models/Users')
+        this.employees_model = require('../../../database/models/Employees')
 
         this.transactions = []
     }
@@ -42,7 +45,7 @@ module.exports = class SaveDailyCashClose {
             console.log('Fecha fin para filtros:', this.tomorrow);
 
             // Verificar si el usuario tiene cierres pendientes de días anteriores
-            await this.validatePendingClosures(user._id, company_id, daily_cash_close_id)
+            await this.generatePendingClosures(user._id, company_id, daily_cash_close_id)
 
             // Si es una actualización, verificar que el cierre exista
             if (daily_cash_close_id) {
@@ -68,6 +71,16 @@ module.exports = class SaveDailyCashClose {
             await this.collectPreviousCreditPayments(company_id, user._id)
             await this.collectPurchasePayments(company_id, user._id)
             await this.collectVariableExpenses(company_id, user._id)
+            await this.collectTransfers(company_id, user._id)
+
+            // Validar balance = 0 para el día actual antes de cerrar
+            const isCurrentDayClose = (this.today && this.today.toDateString() === new Date().toDateString())
+            if (isCurrentDayClose && !daily_cash_close_id) {
+                const currentBalance = await this.getUserOrEmployeeBalance(user._id)
+                if (Number(currentBalance || 0) !== 0) {
+                    throw new HttpError('No se puede generar el cierre: el saldo del usuario debe ser 0. Realiza los traslados necesarios.', 400)
+                }
+            }
 
             let dailyCashClose
 
@@ -540,79 +553,128 @@ module.exports = class SaveDailyCashClose {
     }
 
     /**
+     * Recopila traslados de caja (movements: transfer) del día, donde el usuario participe como origen o destino
+     */
+    async collectTransfers(company_id, user_id) {
+        const dayMovements = await this.movement_model.find({
+            company: company_id,
+            createdAt: { $gte: this.today, $lt: this.tomorrow },
+            movement_type: 'transfer',
+            isArchived: { $ne: true },
+            $or: [ { source: user_id }, { target: user_id } ]
+        }).select({ amount: 1, createdAt: 1, source: 1, target: 1, movement_type: 1 }).lean()
+
+        if (Array.isArray(dayMovements) && dayMovements.length > 0) {
+            const items = dayMovements.map(mv => ({
+                _id: mv._id,
+                total: mv.amount,
+                direction: String(mv.target) === String(user_id) ? 'in' : 'out',
+                date: mv.createdAt,
+            }))
+            const total = items.reduce((acc, it) => acc + (it.direction === 'in' ? it.total : -it.total), 0)
+
+            this.transactions.push({
+                closure_of: 'cash_transfers',
+                total,
+                items,
+            })
+        } else {
+            this.transactions.push({ closure_of: 'cash_transfers', total: 0, items: [] })
+        }
+    }
+
+    /** Obtiene el balance actual del usuario (buscando en Users o Employees) */
+    async getUserOrEmployeeBalance(user_id) {
+        const userDoc = await this.users_model.findOne({ _id: user_id }).select({ balance: 1 }).lean()
+        if (userDoc) return userDoc.balance || 0
+        const empDoc = await this.employees_model.findOne({ _id: user_id }).select({ balance: 1 }).lean()
+        return empDoc ? (empDoc.balance || 0) : 0
+    }
+
+    /** Verifica si hay actividad del usuario en un rango de fechas */
+    async hasActivityBetween(company_id, user_id, from, to) {
+        const [invPay, invCredit, prevCredPay, purchPay, varExp, transfers] = await Promise.all([
+            this.invoice_payments_model.countDocuments({ company: company_id, 'registered_by._id': user_id, createdAt: { $gte: from, $lt: to }, isArchived: { $ne: true } }),
+            this.invoices_model.countDocuments({ company: company_id, 'created_by._id': user_id, createdAt: { $gte: from, $lt: to }, 'credit_info.is_credit': true, isArchived: false }),
+            this.invoice_payments_model.countDocuments({ company: company_id, 'registered_by._id': user_id, createdAt: { $gte: from, $lt: to }, isArchived: { $ne: true } }),
+            this.purchase_payments_model.countDocuments({ company: company_id, 'registered_by._id': user_id, createdAt: { $gte: from, $lt: to }, isArchived: { $ne: true } }),
+            this.variable_expense_model.countDocuments({ company: company_id, 'created_by._id': user_id, createdAt: { $gte: from, $lt: to }, isArchived: { $ne: true } }),
+            this.movement_model.countDocuments({ company: company_id, createdAt: { $gte: from, $lt: to }, movement_type: 'transfer', isArchived: { $ne: true }, $or: [ { source: user_id }, { target: user_id } ] })
+        ])
+        return (invPay + invCredit + prevCredPay + purchPay + varExp + transfers) > 0
+    }
+
+    /** Genera automáticamente cierres pendientes (días con actividad sin cierre), hasta el día anterior */
+    async generatePendingClosures(user_id, company_id, daily_cash_close_id) {
+        // Solo aplica si el cierre es para hoy; para fechas anteriores se permite manual
+        const isCurrentDayClose = this.today && this.today.toDateString() === new Date().toDateString()
+        if (!isCurrentDayClose) return
+
+        // Último cierre existente
+        const lastClose = await this.daily_cash_close_model.findOne({ company: company_id, 'created_by._id': user_id })
+            .sort({ date: -1 }).lean()
+
+        // Empezar desde el día posterior al último cierre; si no hay, limitar búsqueda a últimos 30 días
+        const endDate = new Date(this.today) // inicio del día actual
+        const startDate = new Date(lastClose?.date || new Date(this.today))
+        if (!lastClose) startDate.setDate(startDate.getDate() - 30)
+
+        // Iterar día por día hasta el inicio de hoy (incluye ayer)
+        let cursor = new Date(startDate)
+        // Si existía lastClose, empezamos al día siguiente
+        if (lastClose) cursor.setDate(new Date(lastClose.date).getDate() + 1)
+
+        while (cursor < endDate) {
+            const dayStart = new Date(Date.UTC(cursor.getUTCFullYear(), cursor.getUTCMonth(), cursor.getUTCDate(), 0, 0, 0, 0))
+            const dayEnd = new Date(Date.UTC(cursor.getUTCFullYear(), cursor.getUTCMonth(), cursor.getUTCDate(), 23, 59, 59, 999))
+
+            const hasActivity = await this.hasActivityBetween(company_id, user_id, dayStart, dayEnd)
+            // Evitar duplicados si ya existe un cierre para ese día
+            const existsClose = await this.daily_cash_close_model.exists({ company: company_id, 'created_by._id': user_id, date: { $gte: dayStart, $lte: dayEnd } })
+            if (hasActivity && !existsClose) {
+                console.log('[DailyCashClose] Generando cierre pendiente para:', dayStart.toISOString())
+                // Preparar contexto de fechas y recopilar datos
+                const backupToday = this.today
+                const backupTomorrow = this.tomorrow
+                this.today = dayStart
+                this.tomorrow = new Date(Date.UTC(cursor.getUTCFullYear(), cursor.getUTCMonth(), cursor.getUTCDate() + 1, 0, 0, 0, 0))
+
+                this.transactions = []
+                await this.collectCashSales(company_id, user_id)
+                await this.collectConsignmentSales(company_id, user_id)
+                await this.collectCreditSales(company_id, user_id)
+                await this.collectCreditPayments(company_id, user_id)
+                await this.collectPreviousCreditPayments(company_id, user_id)
+                await this.collectPurchasePayments(company_id, user_id)
+                await this.collectVariableExpenses(company_id, user_id)
+                await this.collectTransfers(company_id, user_id)
+
+                const dateWithoutTimezone = new Date(dayStart.toISOString().split('T')[0] + 'T12:00:00.000Z')
+                await this.daily_cash_close_model.create({
+                    company: company_id,
+                    created_by: { _id: user_id },
+                    date: dateWithoutTimezone,
+                    status: 'closed',
+                    transactions: this.transactions
+                })
+
+                // Restaurar
+                this.today = backupToday
+                this.tomorrow = backupTomorrow
+                this.transactions = []
+            }
+
+            // Siguiente día
+            cursor.setUTCDate(cursor.getUTCDate() + 1)
+        }
+    }
+
+    /**
  * Valida si el usuario tiene cierres pendientes de días anteriores
  * @param {String} user_id - ID del usuario
  * @param {String} company_id - ID de la compañía
  * @param {String} daily_cash_close_id - ID del cierre actual (si es una actualización)
  * @throws {HttpError} - Si el usuario tiene cierres pendientes y está intentando crear un cierre para hoy
  */
-    async validatePendingClosures(user_id, company_id, daily_cash_close_id) {
-        // Verificar si estamos creando un cierre para una fecha anterior o para hoy
-        // this.today ya debe estar inicializado en el método exec
-        const isCurrentDayClose = this.today && this.today.toDateString() === new Date().toDateString();
-        
-        // Si no es un cierre para el día actual, permitir la creación sin validaciones adicionales
-        // Esto permite crear cierres para fechas anteriores incluso si hay cierres pendientes
-        if (!isCurrentDayClose) {
-            return;
-        }
-
-        // Obtener la fecha de ayer
-        const yesterday = new Date(new Date())
-        yesterday.setDate(yesterday.getDate() - 1)
-        yesterday.setHours(0, 0, 0, 0)
-
-        // Verificar si existe un cierre del día anterior para este usuario
-        const yesterdayClose = await this.daily_cash_close_model.findOne({
-            company: company_id,
-            'created_by._id': user_id,
-            date: { $gte: yesterday, $lt: new Date().setHours(0, 0, 0, 0) },
-            _id: { $ne: daily_cash_close_id } // Excluir el cierre actual si es una actualización
-        })
-
-        // Si no existe un cierre de ayer, verificar si hay transacciones de ayer que requieran cierre
-        if (!yesterdayClose) {
-
-            // Verificar si hay facturas creadas ayer por este usuario
-            const yesterdayInvoices = await this.invoices_model.findOne({
-                company: company_id,
-                'created_by._id': user_id,
-                createdAt: { $gte: yesterday, $lt: new Date().setHours(0, 0, 0, 0) },
-                isArchived: { $ne: true }
-            })
-
-            // Verificar si hay pagos de facturas registrados ayer por este usuario
-            const yesterdayInvoicePayments = await this.invoice_payments_model.findOne({
-                company: company_id,
-                'registered_by._id': user_id,
-                createdAt: { $gte: yesterday, $lt: new Date().setHours(0, 0, 0, 0) },
-                isArchived: { $ne: true }
-            })
-
-            // Verificar si hay pagos de compras registrados ayer por este usuario
-            const yesterdayPurchasePayments = await this.purchase_payments_model.findOne({
-                company: company_id,
-                'registered_by._id': user_id,
-                createdAt: { $gte: yesterday, $lt: new Date().setHours(0, 0, 0, 0) },
-                isArchived: { $ne: true }
-            })
-
-            // Verificar si hay gastos variables registrados ayer por este usuario
-            const yesterdayExpenses = await this.variable_expense_model.findOne({
-                company: company_id,
-                'created_by._id': user_id,
-                createdAt: { $gte: yesterday, $lt: new Date().setHours(0, 0, 0, 0) },
-                isArchived: { $ne: true }
-            })
-
-            // Si hay alguna transacción de ayer, el usuario debe hacer el cierre de ayer primero
-            // pero solo si está intentando crear un cierre para hoy
-            if (yesterdayInvoices || yesterdayInvoicePayments || yesterdayPurchasePayments || yesterdayExpenses) {
-                throw new HttpError(
-                    'Debes realizar el cierre del día anterior antes de hacer el cierre de hoy.',
-                    400
-                )
-            }
-        }
-    }
+    async validatePendingClosures() { return true } // deprecado por generatePendingClosures
 }

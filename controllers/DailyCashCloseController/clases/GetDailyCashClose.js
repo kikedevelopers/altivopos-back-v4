@@ -91,13 +91,30 @@ module.exports = class GetDailyCashClose {
             // Manejo de filtros de fecha
             if (filters.start_date && filters.end_date) {
                 try {
-                    // Convertir las fechas a objetos Date y ajustar las horas
-                    const startDate = new Date(filters.start_date)
-                    startDate.setHours(0, 0, 0, 0)
-                    
-                    const endDate = new Date(filters.end_date)
-                    endDate.setHours(23, 59, 59, 999) // Establecer al final del día
-                    
+                    // Construir límites en UTC para evitar descalces por zona horaria
+                    const toUTCInterval = (dateStr) => {
+                        // Si viene con tiempo (ISO), respetar la fecha y crear inicio/fin UTC
+                        if (String(dateStr).includes('T')) {
+                            const d = new Date(dateStr)
+                            const y = d.getUTCFullYear()
+                            const m = d.getUTCMonth()
+                            const day = d.getUTCDate()
+                            return {
+                                start: new Date(Date.UTC(y, m, day, 0, 0, 0, 0)),
+                                end: new Date(Date.UTC(y, m, day, 23, 59, 59, 999))
+                            }
+                        }
+                        // Si viene en formato YYYY-MM-DD
+                        const [y, m, d] = String(dateStr).split('-').map(n => parseInt(n, 10))
+                        return {
+                            start: new Date(Date.UTC(y, (m - 1), d, 0, 0, 0, 0)),
+                            end: new Date(Date.UTC(y, (m - 1), d, 23, 59, 59, 999))
+                        }
+                    }
+
+                    const { start: startDate } = toUTCInterval(filters.start_date)
+                    const { end: endDate } = toUTCInterval(filters.end_date)
+                     
                     // Asegurar que las fechas son válidas
                     if (!isNaN(startDate.getTime()) && !isNaN(endDate.getTime())) {
                         // Usar $gte (mayor o igual que) para la fecha de inicio

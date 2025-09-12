@@ -47,6 +47,10 @@ const transactionItemSchema = new mongoose.Schema({
     },
     description: {
         type: String
+    },
+    direction: {
+        type: String,
+        enum: ['in', 'out'],
     }
 }, { _id: false });
 
@@ -63,6 +67,7 @@ const transactionCategorySchema = new mongoose.Schema({
             'previous_credit_payments', // Abonos a créditos de días anteriores
             'purchase_payments',       // Abonos a compras
             'variable_expenses',       // Gastos variables
+            'cash_transfers',          // Traslados de caja (entradas/salidas)
             'cash_of_the_day'          // Efectivo del día
         ]
     },
@@ -133,6 +138,10 @@ const schema = new mongoose.Schema({
         type: Number,
         default: 0
     },
+    total_cash_transfers: {
+        type: Number,
+        default: 0
+    },
     
     // Balance final
     final_cash_balance: {
@@ -157,6 +166,7 @@ schema.methods.calculateTotals = function() {
     this.total_previous_credit_payments = 0;
     this.total_purchase_payments = 0;
     this.total_variable_expenses = 0;
+    this.total_cash_transfers = 0;
     
     // Calcular totales por categoría
     this.transactions.forEach(transaction => {
@@ -182,6 +192,10 @@ schema.methods.calculateTotals = function() {
             case 'variable_expenses':
                 this.total_variable_expenses = transaction.total;
                 break;
+            case 'cash_transfers':
+                // Valor neto del día (entradas - salidas)
+                this.total_cash_transfers = transaction.total;
+                break;
         }
     });
     
@@ -191,7 +205,8 @@ schema.methods.calculateTotals = function() {
         this.total_credit_payments + 
         this.total_previous_credit_payments - 
         this.total_purchase_payments - 
-        this.total_variable_expenses;
+        this.total_variable_expenses +
+        this.total_cash_transfers;
 };
 
 // Middleware para calcular totales antes de guardar

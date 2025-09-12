@@ -6,7 +6,7 @@ module.exports = class ValidateVariableExpense {
         const InjectSchema = require('../../../classes/Schema')
         const { z } = require('zod')
         const isValidObjectId = require('mongoose').isValidObjectId
-        const MAX_LENGTH_DESCRIPTION_CHARACTER = 15
+        const MAX_LENGTH_DESCRIPTION_CHARACTER = 5
 
         let schema = InjectSchema.documentMetadata({
             extend: {
