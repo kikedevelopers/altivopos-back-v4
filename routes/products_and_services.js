@@ -83,4 +83,22 @@ router.get('/GetProducts', requirePermissions('view_products', { mode: 'any' }),
     }
 })
 
+router.post('/ArchiveProduct{/:product_id}', requirePermissions('edit_products', {mode: 'any'}), async (req, res) => {
+    try {
+        const { product_id } = req.params
+        const { company_id } = routeLocals(req)
+
+        const resp = await ProductController.ArchiveProduct({
+            company_id,
+            product_id,
+        })
+        res.status(201).json(SuccessResponse({
+            message: "Lista de productos obtenida exitosamente.",
+            payload: resp
+        }))
+    } catch (error) {
+        throw error
+    }
+})
+
 module.exports = router

@@ -1,4 +1,5 @@
 const Product = require("./classes/Product")
+const ArchiveProduct = require("./classes/ArchiveProduct")
 
 module.exports = {
     SaveProduct: async (payload) => { // Registrar o Actualizar producto
@@ -29,6 +30,14 @@ module.exports = {
         try {
             const product = new Product()
             return await product.getAll(payload)
+        } catch (error) {
+            throw error
+        }
+    },
+    ArchiveProduct: async (payload) => { // Borrar un producto
+        try {
+            const product = new ArchiveProduct()
+            return await product.exec(payload)
         } catch (error) {
             throw error
         }
