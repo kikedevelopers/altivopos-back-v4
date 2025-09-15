@@ -130,6 +130,10 @@ const DEFAULT_ROLE_PERMISSIONS = {
     'register_client',
     'go_to_order_reports',
     'go_to_sale_reports',
+    'view_customers',
+    'create_customers',
+    'edit_customers',
+    'delete_customers',
 
     // Restaurant
     'view_restaurant',
