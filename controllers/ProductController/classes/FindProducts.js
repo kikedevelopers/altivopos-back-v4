@@ -15,7 +15,7 @@ module.exports = class FindProducts {
             isArchived: this.#validateBoleanParam(archived),
             ...this.#isCompound(compound)
         }
-        const select_default = { updatedAt: 0, company: 0, recipes: 0, sell_out_of_stock: 0 }
+        const select_default = { updatedAt: 0, company: 0, recipes: 0 }
         const select = this.#QueryConstructor.selectField(select_fields, select_default)
 
         const product = await this.model_product.find(QUERY)

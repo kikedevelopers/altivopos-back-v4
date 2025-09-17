@@ -35,7 +35,7 @@ module.exports = class FindUser {
 
             const users = await this.model_user.find({
                 company: company_oid,
-                user_type: { $in: ['admin', 'user'] },
+     
             })
             .select({ name: 1, last_name: 1, user_type: 1, email: 1, phone_number: 1, balance: 1, createdAt: 1 })
             .sort({ createdAt: -1 })

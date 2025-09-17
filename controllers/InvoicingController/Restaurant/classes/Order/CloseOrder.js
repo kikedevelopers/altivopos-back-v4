@@ -39,7 +39,7 @@ module.exports = class CloseOrder {
                 const products = await this.#model_product.find({
                     _id: { $in: itemIds },
                     company: order.company
-                }).select({ _id: 1, isCompound: 1, recipes: 1, sell_out_of_stock: 1 }).lean()
+                }).select({ _id: 1, isCompound: 1, recipes: 1 }).lean()
 
                 const prodMap = new Map(products.map(p => [String(p._id), p]));
 
@@ -47,8 +47,6 @@ module.exports = class CloseOrder {
                 for (const line of lines) {
                     const prod = prodMap.get(String(line.item_id));
                     if (prod && prod.isCompound === true && Array.isArray(prod.recipes)) {
-                        // Si el producto se vende sin control de inventario, no consumir insumos
-                        if (prod.sell_out_of_stock === true) continue;
                         for (const r of prod.recipes) {
                             const units = typeof r.units === 'number' && r.units > 0 ? r.units : 0;
                             const qty = typeof line.invoiced_quantity === 'number' && line.invoiced_quantity > 0 ? line.invoiced_quantity : 0;
@@ -62,20 +60,7 @@ module.exports = class CloseOrder {
                 }
 
                 if (consumption.size > 0) {
-                    const simpleIds = [...consumption.keys()];
-                    const simples = await this.#model_product.find({
-                        _id: { $in: simpleIds },
-                        company: order.company
-                    }).select({ _id: 1, stock: 1 }).lean()
-                    const stockMap = new Map(simples.map(s => [String(s._id), Number(s.stock) || 0]));
-
-                    for (const [sid, need] of consumption.entries()) {
-                        const current = stockMap.get(sid) ?? 0;
-                        if (current < need) {
-                            throw new this.#HttpError(`Stock insuficiente para insumo ${sid}. Requerido: ${need}, Disponible: ${current}.`, 400, 'INSUFFICIENT_STOCK');
-                        }
-                    }
-
+                    // Permitir stock negativo: no validar disponibilidad previa, solo descontar
                     const ops = [...consumption.entries()].map(([sid, need]) => ({
                         updateOne: {
                             filter: { _id: sid, company: order.company },
@@ -93,7 +78,6 @@ module.exports = class CloseOrder {
                     const prod = prodMap.get(String(line.item_id));
                     if (prod && prod.isCompound !== true) {
                         // Si el producto se vende sin control de inventario, no consumir stock
-                        if (prod.sell_out_of_stock === true) continue;
                         const qty = typeof line.invoiced_quantity === 'number' && line.invoiced_quantity > 0 ? line.invoiced_quantity : 0;
                         if (qty > 0) {
                             const key = String(line.item_id);
@@ -103,20 +87,7 @@ module.exports = class CloseOrder {
                 }
 
                 if (simpleConsumption.size > 0) {
-                    const simpleProdIds = [...simpleConsumption.keys()];
-                    const simpleStocks = await this.#model_product.find({
-                        _id: { $in: simpleProdIds },
-                        company: order.company
-                    }).select({ _id: 1, stock: 1 }).lean();
-                    const stockMapSimple = new Map(simpleStocks.map(s => [String(s._id), Number(s.stock) || 0]));
-
-                    for (const [pid, need] of simpleConsumption.entries()) {
-                        const current = stockMapSimple.get(pid) ?? 0;
-                        if (current < need) {
-                            throw new this.#HttpError(`Stock insuficiente para producto ${pid}. Requerido: ${need}, Disponible: ${current}.`, 400, 'INSUFFICIENT_STOCK');
-                        }
-                    }
-
+                    // Permitir stock negativo: no validar disponibilidad previa, solo descontar
                     const simpleOps = [...simpleConsumption.entries()].map(([pid, need]) => ({
                         updateOne: {
                             filter: { _id: pid, company: order.company },

@@ -57,11 +57,6 @@ const schema = new mongoose.Schema({
         required: true,
         default: false
     },
-    sell_out_of_stock: {
-        type: Boolean,
-        required: true,
-        default: true
-    },
     company: {
         type: mongoose.Schema.Types.ObjectId,
         ref: 'Company',

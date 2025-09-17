@@ -97,7 +97,6 @@ module.exports = class UpdateCompanySetting{
                             cost,
                             prices: [{ sale_price, profit, percentage }],
                             isCompound: false,
-                            sell_out_of_stock: true,
                             company: company_oid,
                             category: category?._id,
                             consecutive: nextCons++,

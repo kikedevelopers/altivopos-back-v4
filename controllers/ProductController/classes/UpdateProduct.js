@@ -53,7 +53,7 @@ module.exports = class UpdateProduct {
         await session.startTransaction();
 
         try {
-            const { product_id, name, description, stock, min_stock, skucode, barcode, cost, prices, recipes, isCompound, category, company_id, variant_recipes, sell_out_of_stock, files } = (payload || {})
+            const { product_id, name, description, stock, min_stock, skucode, barcode, cost, prices, recipes, isCompound, category, company_id, variant_recipes, files } = (payload || {})
 
             // Procesar variantes de recetas si existen
             let processedVariants = [];
@@ -142,7 +142,6 @@ module.exports = class UpdateProduct {
                 isCompound, 
                 category,
                 variant_recipes: processedVariants,
-                sell_out_of_stock
             };
 
             // Incluir imágenes si se procesaron
