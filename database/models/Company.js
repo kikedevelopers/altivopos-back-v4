@@ -16,6 +16,11 @@ const schema = new mongoose.Schema({
         default: 0,
         min: 0
     },
+    isArchived: {
+        type: Boolean,
+        required: true,
+        default: false,
+    },
 }, { timestamps: true, collection: "companies", versionKey: false });
 
 schema.index({ apidian_token: 1 });

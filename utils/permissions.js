@@ -111,7 +111,6 @@ const DEFAULT_ROLE_PERMISSIONS = {
   seller: [
     'view_products',
     'view_sales',
-    'create_sales',
     'apply_discounts',
 
     // POS genérico

@@ -61,5 +61,13 @@ module.exports = {
         } catch (error) {
             throw error
         }
+    },
+    archiveCompanyCascade: async (payload) => {
+        try {
+            const resp = await Super.archiveCompanyCascade(payload)
+            return resp
+        } catch (error) {
+            throw error
+        }
     }
 }

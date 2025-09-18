@@ -108,4 +108,21 @@ router.get('/GetDataBaseBackups', requirePermissions('configure_system', { mode:
     }
 })
 
+// Archivar compañía y datos relacionados (solo super admin)
+router.post('/ArchiveCompany/:company_id', requirePermissions('configure_system'), async (req, res) => {
+    try {
+        const { company_id } = req.params
+        const routeLocals = require('../utils/RouteLocals')
+        const { user } = routeLocals(req)
+
+        const resp = await SuperController.archiveCompanyCascade({ company_id, user })
+        res.status(200).json(SuccessResponse({
+            message: 'Compañía archivada exitosamente (cascada).',
+            payload: resp
+        }))
+    } catch (error) {
+        throw error
+    }
+})
+
 module.exports = router

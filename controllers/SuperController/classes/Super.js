@@ -158,4 +158,89 @@ module.exports = class Super {
         }
     }
 
+    static async archiveCompanyCascade({ company_id, user }) {
+        const mongoose = require('mongoose');
+        const isValidObjectId = (id) => mongoose.Types.ObjectId.isValid(id);
+
+        if (!isValidObjectId(company_id)) {
+            throw new Error('company_id inválido');
+        }
+
+        // Solo super admin puede archivar compañías
+        if (!user || (user.user_type !== 'super')) {
+            const err = new Error('No autorizado. Solo super admin.');
+            err.statusCode = 403;
+            throw err;
+        }
+
+        const Company = require('../../../database/models/Company');
+
+        // Modelos con campo isArchived y referencia a company
+        const Models = {
+            Product: require('../../../database/models/Product'),
+            Category: require('../../../database/models/Category'),
+            Provider: require('../../../database/models/Provider'),
+            Customer: require('../../../database/models/Customer'),
+            Packaging: require('../../../database/models/Packaging'),
+            VariantRecipes: require('../../../database/models/VariantRecipes'),
+            Purchases: require('../../../database/models/Purchases'),
+            PurchasePayments: require('../../../database/models/PurchasePayments'),
+            Invoices: require('../../../database/models/Invoices'),
+            InvoicePayments: require('../../../database/models/InvoicePayments'),
+            Movement: require('../../../database/models/Movement'),
+            Pocket: require('../../../database/models/Pocket'),
+            Bank: require('../../../database/models/Bank'),
+            Employees: require('../../../database/models/Employees'),
+            EmployeeBox: require('../../../database/models/EmployeeBox'),
+            Roles: require('../../../database/models/Roles'),
+            Tables: require('../../../database/models/Tables'),
+            TableCategory: require('../../../database/models/TableCategory'),
+            FoodStation: require('../../../database/models/FoodStation'),
+            VariableExpense: require('../../../database/models/VariableExpense'),
+            Hauliers: require('../../../database/models/Hauliers'),
+        };
+
+        const session = await mongoose.startSession();
+        session.startTransaction();
+        try {
+            const summary = {};
+
+            // Archivar compañía
+            const compRes = await Company.updateOne({ _id: company_id }, { $set: { isArchived: true } }).session(session);
+            summary.Company = compRes.modifiedCount || 0;
+
+            // Archivar colecciones relacionadas por company
+            for (const [key, Model] of Object.entries(Models)) {
+                if (key === 'Employees') {
+                    // Además de isArchived, bloquear acceso
+                    const res = await Model.updateMany(
+                        { company: company_id }, 
+                        { $set: { isArchived: true, status: 'locked', allow_login: false } }
+                    ).session(session);
+                    summary[key] = res.modifiedCount || res.matchedCount || 0;
+                } else if (key === 'Roles') {
+                    const res = await Model.updateMany(
+                        { company: company_id }, 
+                        { $set: { isArchived: true, status: 'locked' } }
+                    ).session(session);
+                    summary[key] = res.modifiedCount || res.matchedCount || 0;
+                } else {
+                    const res = await Model.updateMany(
+                        { company: company_id }, 
+                        { $set: { isArchived: true } }
+                    ).session(session);
+                    summary[key] = res.modifiedCount || res.matchedCount || 0;
+                }
+            }
+
+            await session.commitTransaction();
+            session.endSession();
+
+            return { success: true, summary };
+        } catch (error) {
+            await session.abortTransaction();
+            session.endSession();
+            throw error;
+        }
+    }
 }
