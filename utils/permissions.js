@@ -144,7 +144,7 @@ const DEFAULT_ROLE_PERMISSIONS = {
     'manage_cash',
     'record_variable_expenses',
     'register_cash_transfer',
-
+    'view_products',
     'view_sales',
     'create_sales',
     'print_last_invoice',
