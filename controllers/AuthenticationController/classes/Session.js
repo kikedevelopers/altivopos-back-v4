@@ -40,7 +40,10 @@ module.exports = class Session {
             const { email, password } = data
 
             // Primero buscamos en el modelo de usuarios
-            let user = await this.user_model.findOne({ email }).select({ name: 1, last_name: 1, user_type: 1, password: 1 }).lean()
+            let user = await this.user_model.findOne({ email }).select({ name: 1, last_name: 1, user_type: 1, password: 1}).populate({ path: 'company', select: { name: 1, isArchived: 1 }}).lean()
+            if(user && user.company && user.company.isArchived){
+                throw new HttpError('Usuario bloqueado.', 401, 'UNAUTHORIZED')
+            }
             let isEmployee = false
 
             // Si no encontramos un usuario, buscamos en el modelo de empleados

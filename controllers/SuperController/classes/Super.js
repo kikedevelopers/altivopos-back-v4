@@ -167,7 +167,7 @@ module.exports = class Super {
         }
 
         // Solo super admin puede archivar compañías
-        if (!user || (user.user_type !== 'super')) {
+        if (!user || (user.user_type !== 'super' && user.user_type !== 'development')) {
             const err = new Error('No autorizado. Solo super admin.');
             err.statusCode = 403;
             throw err;

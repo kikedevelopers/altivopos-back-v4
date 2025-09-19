@@ -11,7 +11,7 @@ module.exports = class FindOwners {
             const users = await this.model_user.find({})
                 .populate({
                     path: 'company',
-                    select: { name: 1 }
+                    select: { name: 1, isArchived: 1 }
                 })
                 .select({ updatedAt: 0, password: 0 })
                 .lean()
