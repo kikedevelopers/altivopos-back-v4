@@ -123,12 +123,6 @@ module.exports = class GetDailyCashClose {
                             $gte: startDate,
                             $lte: endDate
                         }
-                        
-                        console.log('Filtro de fechas aplicado:', {
-                            start_date: startDate.toISOString(),
-                            end_date: endDate.toISOString(),
-                            query: JSON.stringify(query)
-                        })
                     } else {
                         console.log('Fechas inválidas:', { start_date: filters.start_date, end_date: filters.end_date })
                     }

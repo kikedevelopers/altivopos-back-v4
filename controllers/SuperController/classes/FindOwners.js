@@ -15,7 +15,9 @@ module.exports = class FindOwners {
                 })
                 .select({ updatedAt: 0, password: 0 })
                 .lean()
-            return users
+
+            const owners = users.filter(user => user.company?.isArchived !== true && user.user_type === 'admin')
+            return owners
         } catch (error) {
             throw error
         }

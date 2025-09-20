@@ -8,7 +8,7 @@ const { requirePermissions } = require('../middlewares/AccessControl')
 /**
  * Ruta para crear un nuevo cierre de caja diario
  */
-router.post('/SaveDailyCashClose', requirePermissions(['manage_cash'], { mode: 'any' }), async (req, res) => { 
+router.post('/SaveDailyCashClose', requirePermissions(['manage_cash'], { mode: 'any' }), async (req, res) => {
     try {
         const { user, company_id } = routeLocals(req)
         const { date } = req.body
@@ -80,10 +80,13 @@ router.get('/GetDailyCashCloses', requirePermissions(['manage_cash'], { mode: 'a
     try {
         const { company_id } = routeLocals(req)
         const { page, limit, status, start_date, end_date } = req.query
+        console.log("🚀 ~ file: daily_cash_close.js:83 ~  req.query:",  req.query)
 
         const filters = {}
         if (status) filters.status = status
         if (start_date && end_date) {
+            console.log("🚀 ~ file: daily_cash_close.js:88 ~ end_date:", end_date)
+            console.log("🚀 ~ file: daily_cash_close.js:88 ~ start_date:", start_date)
             filters.start_date = start_date
             filters.end_date = end_date
         }
