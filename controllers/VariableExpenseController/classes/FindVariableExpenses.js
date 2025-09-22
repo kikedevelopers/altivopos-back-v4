@@ -37,8 +37,16 @@ module.exports = class FindVariableExpenses {
                 }
             }).exec()
 
+            // Filtro por usuario (solo si se recibe filter_user_id)
+            let createdByFilter = {}
+            if (payload?.filter_user_id) {
+                const user_oid = this.#Validation.oid(payload.filter_user_id, "El identificador del usuario no es válido.")
+                createdByFilter = { 'created_by._id': user_oid }
+            }
+
             const variable_expenses = await this.#variable_expense_model.find({
                 ...query,
+                ...createdByFilter,
             })
                 .select({ updatedAt: 0 })
                 .populate([

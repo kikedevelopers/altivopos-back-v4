@@ -28,13 +28,17 @@ router.post('/SaveExpense', requirePermissions(['register_expenses','manage_cash
 
 router.get('/GetVariableExpenses', requirePermissions(['view_finances','view_reports'], { mode: 'any' }), async (req, res) => {
     try {
-        const { user, company_id } = routeLocals(req)
+        const { user, company_id, is_employee, user_type } = routeLocals(req)
+        const role_privileges = req?.locals?.role_privileges || null
         const queries = req.query
+
+        const isAdminLike = (!is_employee && ['super','admin','development'].includes(user_type)) || role_privileges === 'all'
 
         const resp = await VariableExpenseController.getExpenses({
             user,
             company_id,
             ...queries,
+            filter_user_id: isAdminLike ? null : user?._id,
         })
 
         res.status(201).json(SuccessResponse({

@@ -71,7 +71,7 @@ module.exports = class FindOrders {
 
     async getOrders(params = {}) {
         // Usar el company_id del constructor si no viene en los parámetros
-        const { start_date, end_date } = params;
+        const { start_date, end_date, filter_user_id } = params;
         const company_id = params.company_id || this.company_id;
         try {
             const company_oid = this.#company_oid(company_id)
@@ -85,14 +85,22 @@ module.exports = class FindOrders {
                 ? this.#dayjs(end_date).endOf("day").toDate()
                 : this.#dayjs().endOf("day").toDate()
 
-            const orders = await this.#invoice_models.find({
+            const query = {
                 company: company_oid,
                 invoice_type: "order",
                 createdAt: {
                     $gte: init_date,
                     $lte: final_date,
-                }
-            })
+                },
+                ...(filter_user_id && this.#isValidObjectId(filter_user_id) ? {
+                    $or: [
+                        { created_by: filter_user_id },
+                        { 'created_by._id': filter_user_id },
+                    ]
+                } : {}),
+            }
+
+            const orders = await this.#invoice_models.find(query)
                 .select({ company: 0, updatedAt: 0 })
                 .sort({ createdAt: -1, isArchived: 1 })
                 .populate({
@@ -167,6 +175,4 @@ module.exports = class FindOrders {
         }
         return order_oid
     }
-
-
 }

@@ -11,7 +11,18 @@ module.exports = ({ socket, io, user_type }) => {
     socket.on('get_sale_reports', async (payload) => {
         const Invoicing = require("../../controllers/InvoicingController/classes/Invoicing");
         try {
-            const reports = await Invoicing.salesReport({...payload, company_id: COMPANY_ID})
+            const user = socket_context?.user || {}
+            const is_employee = Boolean(user?.is_employee)
+            const role_privileges = socket_context?.role_privileges || null
+            const utype = user?.user_type || user_type
+
+            const isAdminLike = (!is_employee && ['super','admin','development'].includes(utype)) || role_privileges === 'all'
+
+            const reports = await Invoicing.salesReport({
+                ...payload,
+                company_id: COMPANY_ID,
+                filter_user_id: isAdminLike ? null : user?._id,
+            })
             socket.emit("sale_reports", reports);
         } catch (error) {
             console.log(error)

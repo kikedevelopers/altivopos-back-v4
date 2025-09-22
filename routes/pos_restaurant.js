@@ -40,9 +40,17 @@ router.post('/Restaurant/SaveOrder{/:order_id}', requirePermissions(['register_o
 
 router.get('/Restaurant/GetOrders', requirePermissions(['see_order_list','view_sales'], { mode: 'any' }), async (req, res) => {
     try {
-        const { company_id } = routeLocals(req)
+        const { company_id, user_id, is_employee, user_type } = routeLocals(req)
+        const role_privileges = req?.locals?.role_privileges || null
         const { min_date, max_date } = req.query
-        const resp = await RestaurantController.getOrders({ company_id, start_date: min_date, end_date: max_date })
+
+        const isAdminLike = (!is_employee && ['super','admin','development'].includes(user_type)) || role_privileges === 'all'
+        const resp = await RestaurantController.getOrders({ 
+            company_id, 
+            start_date: min_date, 
+            end_date: max_date,
+            filter_user_id: isAdminLike ? null : user_id,
+        })
 
         res.status(201).json(SuccessResponse({
             message: `Lista de órdenes obtenida exitosamente.`,

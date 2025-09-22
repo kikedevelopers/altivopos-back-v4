@@ -107,9 +107,13 @@ module.exports = class Invoicing {
         const _ = require('lodash')
 
         try {
-            let { company_id, invoice_type, min_date, max_date, group_by, } = (payload || {})
+            let { company_id, invoice_type, min_date, max_date, group_by, filter_user_id } = (payload || {})
 
             company_id = Validation.oid(company_id, "El identificador de la empresa es requerido.")
+            // Validar opcionalmente el vendedor/creador si se envía
+            if (filter_user_id) {
+                filter_user_id = Validation.oid(filter_user_id, "El identificador del usuario no es válido.")
+            }
 
             const query_invoice_type = (invoice_type !== undefined) ?
                 ["order", "remission"].some((type) => type === invoice_type) ? {invoice_type} : (() => { throw new HttpError(`invoice_type: ${invoice_type} no valido.`) })()
@@ -128,6 +132,7 @@ module.exports = class Invoicing {
                 ...query_invoice_type,
                 isArchived: false,
                 ...query_date_range,
+                ...(filter_user_id ? { $or: [ { created_by: filter_user_id }, { 'created_by._id': filter_user_id } ] } : {}),
             }
 
             let invoices = await InvoiceModel.find(query)
@@ -198,9 +203,12 @@ module.exports = class Invoicing {
         const Validation = require('../../../classes/Validation')
         const dayjs = require('dayjs')
         try {
-            let { company_id, min_date, max_date } = (payload || {})
+            let { company_id, min_date, max_date, filter_user_id } = (payload || {})
 
             company_id = Validation.oid(company_id, "El identificador de la empresa es requerido.")
+            if (filter_user_id) {
+                filter_user_id = Validation.oid(filter_user_id, "El identificador del usuario no es válido.")
+            }
 
             // Set default date range if not provided (last 30 days)
             const endDate = max_date ? dayjs(max_date, "DD-MM-YYYY").endOf("day").toDate() : dayjs().endOf("day").toDate()
@@ -211,7 +219,8 @@ module.exports = class Invoicing {
                 company: company_id,
                 'credit_info.is_credit': true,
                 isArchived: false,
-                createdAt: { $gte: startDate, $lte: endDate }
+                createdAt: { $gte: startDate, $lte: endDate },
+                ...(filter_user_id ? { $or: [ { created_by: filter_user_id }, { 'created_by._id': filter_user_id } ] } : {}),
             })
             .populate({
                 path: 'customer',
