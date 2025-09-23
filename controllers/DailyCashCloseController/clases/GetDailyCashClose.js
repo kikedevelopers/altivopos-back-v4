@@ -83,6 +83,11 @@ module.exports = class GetDailyCashClose {
             // Construir la consulta base
             let query = { company: company_id }
 
+            // Filtrar por creador cuando se provee (para usuarios no-admin)
+            if (filters.created_by_id && isValidObjectId(filters.created_by_id)) {
+                query['created_by._id'] = new mongoose.Types.ObjectId(filters.created_by_id)
+            }
+
             // Aplicar filtros adicionales si existen
             if (filters.status) {
                 query.status = filters.status

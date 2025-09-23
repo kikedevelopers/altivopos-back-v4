@@ -26,6 +26,7 @@ module.exports = class SaveDailyCashClose {
      * @returns {Promise<Object>} - Cierre de caja guardado
      */
     async exec({ user, company_id, daily_cash_close_id, date }) {
+        console.log("🚀 ~ file: SaveDailyCashClose.js:29 ~ user:", user)
         try {
             if (!isValidObjectId(company_id)) {
                 throw new HttpError('El ID de la compañía no es válido.', 400)
@@ -74,7 +75,7 @@ module.exports = class SaveDailyCashClose {
             await this.collectTransfers(company_id, user._id)
 
             // Validar balance = 0 para el día actual antes de cerrar
-            const isCurrentDayClose = (this.today && this.today.toDateString() === new Date().toDateString())
+            const isCurrentDayClose = (this.today && (this.today.toISOString().split('T')[0] === new Date().toISOString().split('T')[0]))
             if (isCurrentDayClose && !daily_cash_close_id) {
                 const currentBalance = await this.getUserOrEmployeeBalance(user._id)
                 if (Number(currentBalance || 0) !== 0) {
@@ -591,6 +592,27 @@ module.exports = class SaveDailyCashClose {
         return empDoc ? (empDoc.balance || 0) : 0
     }
 
+    /** Obtiene el nombre del usuario/empleado para created_by.name */
+    async getUserOrEmployeeName(user_id) {
+        // Buscar primero en Users
+        const userDoc = await this.users_model.findOne({ _id: user_id }).select({ name: 1, last_name: 1, full_name: 1 }).lean()
+        if (userDoc) {
+            if (userDoc.full_name && typeof userDoc.full_name === 'string') return userDoc.full_name
+            if (userDoc.name && userDoc.last_name) return `${userDoc.name} ${userDoc.last_name}`.trim()
+            if (userDoc.name) return userDoc.name
+        }
+
+        // Buscar en Employees
+        const empDoc = await this.employees_model.findOne({ _id: user_id }).select({ name: 1, last_name: 1, full_name: 1 }).lean()
+        if (empDoc) {
+            if (empDoc.full_name && typeof empDoc.full_name === 'string') return empDoc.full_name
+            if (empDoc.name && empDoc.last_name) return `${empDoc.name} ${empDoc.last_name}`.trim()
+            if (empDoc.name) return empDoc.name
+        }
+
+        return 'Usuario'
+    }
+
     /** Verifica si hay actividad del usuario en un rango de fechas */
     async hasActivityBetween(company_id, user_id, from, to) {
         const [invPay, invCredit, prevCredPay, purchPay, varExp, transfers] = await Promise.all([
@@ -606,8 +628,8 @@ module.exports = class SaveDailyCashClose {
 
     /** Genera automáticamente cierres pendientes (días con actividad sin cierre), hasta el día anterior */
     async generatePendingClosures(user_id, company_id, daily_cash_close_id) {
-        // Solo aplica si el cierre es para hoy; para fechas anteriores se permite manual
-        const isCurrentDayClose = this.today && this.today.toDateString() === new Date().toDateString()
+        // Solo aplica si el cierre es para HOY (comparación en UTC para evitar descalces por zona horaria)
+        const isCurrentDayClose = this.today && (this.today.toISOString().split('T')[0] === new Date().toISOString().split('T')[0])
         if (!isCurrentDayClose) return
 
         // Último cierre existente
@@ -615,14 +637,18 @@ module.exports = class SaveDailyCashClose {
             .sort({ date: -1 }).lean()
 
         // Empezar desde el día posterior al último cierre; si no hay, limitar búsqueda a últimos 30 días
-        const endDate = new Date(this.today) // inicio del día actual
+        const endDate = new Date(this.today) // inicio del día actual (UTC 00:00)
         const startDate = new Date(lastClose?.date || new Date(this.today))
-        if (!lastClose) startDate.setDate(startDate.getDate() - 30)
+        // Si no hay último cierre, buscar hasta 30 días atrás (en UTC)
+        if (!lastClose) startDate.setUTCDate(startDate.getUTCDate() - 30)
 
         // Iterar día por día hasta el inicio de hoy (incluye ayer)
         let cursor = new Date(startDate)
-        // Si existía lastClose, empezamos al día siguiente
-        if (lastClose) cursor.setDate(new Date(lastClose.date).getDate() + 1)
+        // Si existía lastClose, empezar al día siguiente (en UTC)
+        if (lastClose) {
+            cursor = new Date(lastClose.date)
+            cursor.setUTCDate(cursor.getUTCDate() + 1)
+        }
 
         while (cursor < endDate) {
             const dayStart = new Date(Date.UTC(cursor.getUTCFullYear(), cursor.getUTCMonth(), cursor.getUTCDate(), 0, 0, 0, 0))
@@ -650,9 +676,10 @@ module.exports = class SaveDailyCashClose {
                 await this.collectTransfers(company_id, user_id)
 
                 const dateWithoutTimezone = new Date(dayStart.toISOString().split('T')[0] + 'T12:00:00.000Z')
+                const creatorName = await this.getUserOrEmployeeName(user_id)
                 await this.daily_cash_close_model.create({
                     company: company_id,
-                    created_by: { _id: user_id },
+                    created_by: { _id: user_id, name: creatorName },
                     date: dateWithoutTimezone,
                     status: 'closed',
                     transactions: this.transactions
@@ -664,7 +691,7 @@ module.exports = class SaveDailyCashClose {
                 this.transactions = []
             }
 
-            // Siguiente día
+            // Siguiente día (UTC)
             cursor.setUTCDate(cursor.getUTCDate() + 1)
         }
     }

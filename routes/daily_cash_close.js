@@ -8,7 +8,7 @@ const { requirePermissions } = require('../middlewares/AccessControl')
 /**
  * Ruta para crear un nuevo cierre de caja diario
  */
-router.post('/SaveDailyCashClose', requirePermissions(['manage_cash'], { mode: 'any' }), async (req, res) => {
+router.post('/SaveDailyCashClose', requirePermissions(['create_sales'], { mode: 'any' }), async (req, res) => {
     try {
         const { user, company_id } = routeLocals(req)
         const { date } = req.body
@@ -32,7 +32,7 @@ router.post('/SaveDailyCashClose', requirePermissions(['manage_cash'], { mode: '
 /**
  * Ruta para obtener el último cierre de caja diario 
  */
-router.get('/GetLastDailyCashClose', requirePermissions(['manage_cash'], { mode: 'any' }), async (req, res) => {
+router.get('/GetLastDailyCashClose', requirePermissions(['view_sales'], { mode: 'any' }), async (req, res) => {
     try {
         const { company_id } = routeLocals(req)
 
@@ -53,7 +53,7 @@ router.get('/GetLastDailyCashClose', requirePermissions(['manage_cash'], { mode:
 /**
  * Ruta para obtener un cierre de caja diario específico
  */
-router.get('/GetDailyCashClose/:daily_cash_close_id', requirePermissions(['manage_cash'], { mode: 'any' }), async (req, res) => {
+router.get('/GetDailyCashClose/:daily_cash_close_id', requirePermissions(['view_sales'], { mode: 'any' }), async (req, res) => {
     try {
         const { company_id } = routeLocals(req)
         const { daily_cash_close_id } = req.params
@@ -76,19 +76,25 @@ router.get('/GetDailyCashClose/:daily_cash_close_id', requirePermissions(['manag
 /**
  * Ruta para listar los cierres de caja diarios con paginación y filtros
  */
-router.get('/GetDailyCashCloses', requirePermissions(['manage_cash'], { mode: 'any' }), async (req, res) => {
+router.get('/GetDailyCashCloses', requirePermissions(['view_sales'], { mode: 'any' }), async (req, res) => {
     try {
-        const { company_id } = routeLocals(req)
+        const { company_id, user, user_type, is_employee } = routeLocals(req)
         const { page, limit, status, start_date, end_date } = req.query
-        console.log("🚀 ~ file: daily_cash_close.js:83 ~  req.query:",  req.query)
 
         const filters = {}
         if (status) filters.status = status
         if (start_date && end_date) {
-            console.log("🚀 ~ file: daily_cash_close.js:88 ~ end_date:", end_date)
-            console.log("🚀 ~ file: daily_cash_close.js:88 ~ start_date:", start_date)
             filters.start_date = start_date
             filters.end_date = end_date
+        }
+
+        // Determinar si el usuario es admin (puede ver todos los cierres)
+        const adminTypes = ['admin', 'owner', 'superadmin', 'development']
+        const isAdmin = (!is_employee) || adminTypes.includes(String(user_type || '').toLowerCase())
+
+        // Si no es admin, filtrar por sus propios cierres
+        if (!isAdmin && user?._id) {
+            filters.created_by_id = user._id
         }
 
         const resp = await DailyCashCloseController.GetDailyCashCloses({

@@ -63,6 +63,7 @@ const PERMISSIONS = [
   'register_expenses',
   'manage_cash',
 
+
   // Restaurant
   'view_restaurant',
   'manage_tables',
@@ -141,19 +142,24 @@ const DEFAULT_ROLE_PERMISSIONS = {
   // Rol de Cajero: foco en caja, movimientos de efectivo y reportes de ventas.
   cashier: [
     'view_finances',
+    'view_customers',
     'manage_cash',
     'record_variable_expenses',
-    'register_cash_transfer',
     'view_products',
     'view_sales',
     'create_sales',
     'print_last_invoice',
     'see_sales_list',
     'see_cash_raised',
+    'register_client',
+    'create_customers',
 
     // Acceso a vista restaurant para cobrar pedidos
     'view_restaurant',
     'register_order_and_print',
+    'add_customer_to_invoice',
+    'add_custom_price_to_item',
+    'add_observation_to_item',
   ],
 }
 
