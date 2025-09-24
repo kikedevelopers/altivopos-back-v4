@@ -8,7 +8,7 @@ const { requirePermissions } = require('../middlewares/AccessControl')
 /**
  * Ruta para crear un nuevo cierre diario de inventario
  */
-router.post('/SaveCloseDailyInventory', requirePermissions(['manage_cash','view_inventory'], { mode: 'any' }), async (req, res) => { 
+router.post('/SaveCloseDailyInventory', requirePermissions(['view_inventory', 'adjust_inventory', 'transfer_inventory'], { mode: 'any' }), async (req, res) => { 
     try {
         const { user, company_id } = routeLocals(req)
 
