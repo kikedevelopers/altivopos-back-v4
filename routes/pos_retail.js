@@ -37,6 +37,22 @@ router.post('/Retail/CloseOrder/:order_id', requirePermissions(['register_order_
     }
 })
 
+router.post('/Retail/ArchiveOrder{/:order_id}', requirePermissions(['void_sales'], { mode: 'any' }), async (req, res) => {
+    try {
+        const body = req.body
+        const { order_id } = req.params
+        const { user, company_id } = routeLocals(req)
+        const resp = await RetailController.archiveOrder({ ...body, order_id, user, company_id })
+
+        res.status(201).json(SuccessResponse({
+            message: "Pedido archivado exitosamente.",
+            payload: resp
+        }))
+    } catch (error) {
+        throw error
+    }
+})
+
 // router.get('/Restaurant/GetOrder/:order_id', async (req, res) => {
 //     try {
 //         const body = req.body

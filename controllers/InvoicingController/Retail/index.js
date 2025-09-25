@@ -15,4 +15,11 @@ module.exports = {
             throw error
         }
     },
+    archiveOrder: async (payload) => {
+        try {
+            return await Retail.archiveOrder(payload)
+        } catch (error) {
+            throw error
+        }
+    },
 }

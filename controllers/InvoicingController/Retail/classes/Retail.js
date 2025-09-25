@@ -93,7 +93,7 @@ module.exports = class Retail {
             if (invoice?._id && (is_credit === true)) {
                 // Validar fecha de expiración temprano
                 if (!expiration_date) {
-                    throw new Retail.#HttpError('La fecha de vencimiento es requerida para ventas a crédito', 400, 'MISSING_EXPIRATION_DATE');
+                    throw new Retail.#HttpError('La fecha de vencimiento es requerida para Ventas a crédito', 400, 'MISSING_EXPIRATION_DATE');
                 }
                 
                 await Remission.assignCreditDueDate({ 
@@ -110,7 +110,7 @@ module.exports = class Retail {
             await session.commitTransaction();
             await session.endSession();
 
-            // Siempre obtener la versión más actualizada de la factura después de confirmar la transacción
+            // Siemplo obtener la versión más actualizada de la factura después de confirmar la transacción
             // para asegurar que incluye todos los cambios realizados
             const finalInvoice = await Remission.getOne({ 
                 company_id, 
@@ -130,6 +130,16 @@ module.exports = class Retail {
             }
             await session.endSession();
             throw error;
+        }
+    }
+
+    static async archiveOrder(payload) {
+        try {
+            const ArchiveOrder = require('./Order/ArchiveOrder')
+            const archiveOrder = new ArchiveOrder()
+            return await archiveOrder.exec(payload)
+        } catch (error) {
+            throw error
         }
     }
 }
