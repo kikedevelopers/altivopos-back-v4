@@ -5,17 +5,18 @@ const { DEFAULT_ROLE_PERMISSIONS } = require('../../../utils/permissions')
 module.exports = class RegisterAdmin {
     constructor() {
         this.user_model = require('../../../database/models/Users'),
-        this.company_model = require('../../../database/models/Company'),
-        this.pass = require('../../../utils/Password')
+            this.company_model = require('../../../database/models/Company'),
+            this.pass = require('../../../utils/Password')
     }
 
-    schema(){
+    schema() {
         const { z } = require('zod')
         return z.object({
             name: z
                 .string({ message: "El nombre es requerido." })
                 .trim()
-                .min(3, { message: "El nombre es requerido." }),
+                .min(3, { message: "El nombre es requerido." })
+                .optional(),
             last_name: z
                 .string()
                 .trim()
@@ -33,10 +34,15 @@ module.exports = class RegisterAdmin {
                 .string({ message: "La razón social es requerida." })
                 .trim()
                 .min(2, { message: "La razón social es requerida." }),
-            phone_number: z
-                .string({ message: "El número de teléfono es requerido." })
+            type_point_of_sale: z
+                .string({ message: "El tipo de punto de venta es requerido." })
                 .trim()
-                .min(10, { message: "El número de teléfono es requerido." }),
+                .min(1, { message: "El tipo de punto de venta es requerido." }),
+            phone_number: z
+                //.string({ message: "El número de teléfono es requerido." })
+                //.trim()
+                //.min(10, { message: "El número de teléfono es requerido." })
+                .optional(),
         })
     }
 
@@ -46,11 +52,12 @@ module.exports = class RegisterAdmin {
         try {
             const registerAdmin_schema = this.schema()
             const { success, data, error } = registerAdmin_schema.safeParse(payload)
-            if( !success ) throw new HttpError( error.issues.map(err => err.message).join(', ') , 400, 'VALIDATION_ERROR')
+            if (!success) throw new HttpError(error.issues.map(err => err.message).join(', '), 400, 'VALIDATION_ERROR')
 
-            let { name, last_name, email, password, company_name, phone_number } = (data || {})
+            let { name, last_name, email, password, company_name,  type_point_of_sale, phone_number, } = (data || {})
+            console.log("🚀 ~ file: RegisterAdmin.js:58 ~ data:", data)
             password = await this.pass.encrypt(password)
-            
+
             session.startTransaction()
 
             const user = new this.user_model()
@@ -61,7 +68,7 @@ module.exports = class RegisterAdmin {
             user.phone_number = phone_number
             await user.save({ session })
             const user_id = user._id
-            if( !Boolean(user_id) ) throw new HttpError('Error al registrar el usuario.', 404, 'UNFINISHED_OPERATION')
+            if (!Boolean(user_id)) throw new HttpError('Error al registrar el usuario.', 404, 'UNFINISHED_OPERATION')
 
             const company = new this.company_model()
             company.name = company_name
@@ -70,17 +77,23 @@ module.exports = class RegisterAdmin {
             user.company = company._id
             await user.save({ session })
 
-            // Crear configuración por defecto de la compañía (POS retail1)
+            // Crear configuración por defecto de la compañía según el POS seleccionado (por defecto retail1)
             const CompanyConfig = require('../../../database/models/CompanyConfig')
             const TypePointOfSales = require('../../../database/models/TypePointOfSales')
-            const point_of_sale = await TypePointOfSales.findOne({ value: 'retail1' }).session(session)
-            if( !point_of_sale ) throw new HttpError('Error al registrar el punto de venta', 500, 'SAVE_POINT_OF_SALE_ERROR')
+
+            // Normalizar: si trae algo de restaurant -> 'restaurant1', por defecto 'retail1'
+            const desired = String(type_point_of_sale || '').toLowerCase()
+            const valueKey = desired.includes('rest') ? 'rest1' : 'retail1'
+
+            const point_of_sale = await TypePointOfSales.findOne({ value: valueKey }).session(session)
+            if (!point_of_sale) throw new HttpError('Error al registrar el punto de venta', 500, 'SAVE_POINT_OF_SALE_ERROR')
+
             const createdConfig = await CompanyConfig.create([{
                 company: company._id,
                 pos: point_of_sale._id,
                 is_electronic_billing_active: false
             }], { session })
-            if( !createdConfig ) throw new HttpError('Error al crear la configuración de la empresa', 500, 'SAVE_COMPANY_CONFIG_ERROR')
+            if (!createdConfig) throw new HttpError('Error al crear la configuración de la empresa', 500, 'SAVE_COMPANY_CONFIG_ERROR')
 
             // Crear registros por defecto: Categoría "VARIOS" y Empaque "UNIDAD"
             const Category = require('../../../database/models/Category')
@@ -143,7 +156,7 @@ module.exports = class RegisterAdmin {
 
             const resp = {
                 ...user.toJSON(),
-                company: {...company.toJSON()}
+                company: { ...company.toJSON() }
             }
             delete resp.password
 
