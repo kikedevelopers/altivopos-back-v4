@@ -1,4 +1,6 @@
 const MongoSession = require("../../../../../classes/MongoSession");
+const registerUserAction = require('../../utils/registerUserAction');
+
 
 module.exports = class SaveOrder extends MongoSession {
     constructor({ session }){
@@ -27,6 +29,7 @@ module.exports = class SaveOrder extends MongoSession {
             const data = await this.#OrderValidate.exec(payload) // validar pedido.
             let { invoice_lines, ...invoice_data } = (data || {})
 
+
             await this.#saveInvoiceData(invoice_data) // Registrar información de la factura.
             await this.#saveInvoiceLines(invoice_lines) // Registrar productos de la factura.
 
@@ -35,6 +38,17 @@ module.exports = class SaveOrder extends MongoSession {
                 .findOne({ _id: this.#order_id, company: this.#company_id })
                 .populate('invoice_lines')
                 .session(this.session)
+
+             // Registrar acción
+             await registerUserAction({
+                company_id: payload.company_id,
+                user_id: payload.user._id,
+                action_type: 'create_order_retail',
+                action_details: {
+                    order_id: this.#order_id,
+                    total: invoice_data.total
+                }
+            });
 
             await this.commitTransaction()
             return populated_order

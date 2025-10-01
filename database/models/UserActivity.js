@@ -20,22 +20,6 @@ const schema = new mongoose.Schema({
     action_type: {
         type: String,
         required: true,
-        enum: [
-            'login',
-            'logout',
-            'create_order',
-            'close_order',
-            'create_invoice',
-            'process_payment',
-            'create_product',
-            'update_product',
-            'create_purchase',
-            'process_purchase_payment',
-            'open_cash_register',
-            'close_cash_register',
-            'view_report',
-            'other'
-        ]
     },
     action_details: {
         type: mongoose.Schema.Types.Mixed,

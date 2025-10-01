@@ -76,10 +76,55 @@ module.exports = ({ socket, io, user_type }) => {
     });
 
     // Evento: Obtener acciones recientes
-    socket.on('user_activity:get_recent_actions', (payload) => {
+    socket.on('user_activity:get_recent_actions', async (payload) => {
         try {
             const { limit = 20 } = (payload || {});
-            const recentActions = tracker.getRecentActions(COMPANY_ID, limit);
+
+            // Primero intentar obtener de memoria
+            let recentActions = tracker.getRecentActions(COMPANY_ID, limit);
+
+            // Si no hay acciones en memoria, consultar MongoDB
+            if (recentActions.length === 0) {
+                console.log('[user_activity] No hay acciones en memoria, consultando MongoDB...');
+                const UserActivity = require('../../database/models/UserActivity');
+                const Users = require('../../database/models/Users');
+
+                const dbActions = await UserActivity.find({ company: COMPANY_ID })
+                    .sort({ createdAt: -1 })
+                    .limit(limit)
+                    .lean();
+
+                console.log(`[user_activity] Encontradas ${dbActions.length} acciones en MongoDB`);
+
+                // Obtener información de usuarios únicos
+                const userIds = [...new Set(dbActions.map(a => a.user.toString()))];
+                const users = await Users.find({ _id: { $in: userIds } })
+                    .select('_id name last_name user_type')
+                    .lean();
+
+                // Crear mapa de usuarios para búsqueda rápida
+                const usersMap = new Map(users.map(u => [
+                    u._id.toString(),
+                    {
+                        user_id: u._id.toString(),
+                        full_name: `${u.name} ${u.last_name}`.trim(),
+                        user_type: u.user_type
+                    }
+                ]));
+
+                // Formatear acciones con información de usuario
+                recentActions = dbActions.map((action, index) => ({
+                    _id: action._id.toString(),
+                    action_type: action.action_type,
+                    action_details: action.action_details || {},
+                    user: usersMap.get(action.user.toString()) || {
+                        user_id: action.user.toString(),
+                        full_name: action.user_name || 'Usuario desconocido',
+                        user_type: 'user'
+                    },
+                    timestamp: action.createdAt
+                }));
+            }
 
             socket.emit('user_activity:recent_actions', recentActions);
         } catch (error) {

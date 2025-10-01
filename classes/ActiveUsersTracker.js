@@ -73,7 +73,7 @@ class ActiveUsersTracker {
     /**
      * Registra una acción realizada por un usuario
      */
-    registerAction({ company_id, socket_id, action_type, action_details = {} }) {
+    async registerAction({ company_id, socket_id, action_type, action_details = {}, save_to_db = true }) {
         if (!company_id || !socket_id || !action_type) return;
 
         const companyUsers = this.activeUsers.get(company_id);
@@ -86,12 +86,14 @@ class ActiveUsersTracker {
         userData.last_activity = new Date().toISOString();
         userData.actions_count += 1;
 
-        // Registrar acción reciente
+        // Registrar acción reciente en memoria
         if (!this.recentActions.has(company_id)) {
             this.recentActions.set(company_id, []);
         }
 
         const actions = this.recentActions.get(company_id);
+        const timestamp = new Date().toISOString();
+
         actions.unshift({
             action_type,
             action_details,
@@ -100,7 +102,7 @@ class ActiveUsersTracker {
                 full_name: userData.full_name,
                 user_type: userData.user_type
             },
-            timestamp: new Date().toISOString()
+            timestamp
         });
 
         // Mantener solo las últimas N acciones
@@ -109,6 +111,23 @@ class ActiveUsersTracker {
         }
 
         console.log(`[ActiveUsersTracker] Acción registrada: ${action_type} por ${userData.full_name}`);
+
+        // Guardar en MongoDB si está habilitado
+        if (save_to_db) {
+            try {
+                const UserActivity = require('../database/models/UserActivity');
+                await UserActivity.create({
+                    company: company_id,
+                    user: userData.user_id,
+                    user_name: userData.full_name,
+                    action_type,
+                    action_details
+                });
+                console.log(`[ActiveUsersTracker] Acción guardada en BD: ${action_type}`);
+            } catch (error) {
+                console.error('[ActiveUsersTracker] Error al guardar acción en BD:', error);
+            }
+        }
     }
 
     /**

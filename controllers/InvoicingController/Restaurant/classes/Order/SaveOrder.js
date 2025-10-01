@@ -1,5 +1,5 @@
 module.exports = class SaveOrder {
-    constructor(){}
+    constructor() { }
 
     #OrderValidate = require("./OrderValidate")
     #Consecutive = require("../../../../../classes/Consecutive");
@@ -8,10 +8,10 @@ module.exports = class SaveOrder {
     #HttpError = require('../../../../../classes/HttpError')
     #isValidObjectId = require('mongoose').isValidObjectId
     #redis = require('../../../../../classes/Redis')
-
+    #registerUserAction = require('../../../../../utils/registerUserAction')
     #REDIS_CONSECUTIVE_KEY = `order_consecutive`
 
-    async exec(payload){
+    async exec(payload) {
         try {
             const consecutive = await this.#assignConsecutive(payload.company_id)
             payload.order_number = consecutive; // asignar numero consecutivo.)
@@ -21,7 +21,18 @@ module.exports = class SaveOrder {
 
             let new_order = await this.#saveInvoiceData(invoice_data) // Registrar información de la factura.
 
-            if( new_order ){
+            // Registrar acción
+            await this.#registerUserAction({
+                company_id: payload.company_id,
+                user_id: payload.user._id,
+                action_type: 'create_order_restaurant',
+                action_details: {
+                    order_id: new_order._id,
+                    total: invoice_data.total
+                }
+            });
+
+            if (new_order) {
                 const lines_collection = await this.#saveInvoiceLines(invoice_lines, new_order._id, new_order.company) // Registrar productos de la factura.
                 new_order.invoice_lines = lines_collection
                 await new_order.save()
@@ -49,23 +60,23 @@ module.exports = class SaveOrder {
         }
     }
 
-    async #saveInvoiceData(invoice_data){
+    async #saveInvoiceData(invoice_data) {
         let order = await this.#model_invoice.create(invoice_data)
-        if( this.#isValidObjectId((order?._id)) === false ){
+        if (this.#isValidObjectId((order?._id)) === false) {
             throw this.#HttpError("El pedido no pudo ser creado.", 400, 'VALIDATION_ERROR')
         }
         return order
     }
 
-    async #saveInvoiceLines(invoice_lines, order_id, company_id){
+    async #saveInvoiceLines(invoice_lines, order_id, company_id) {
         try {
-            if( this.#isValidObjectId(company_id) === false ) throw new this.#HttpError("El identificador del negocio es requerido.", 400, 'VALIDATION_ERROR')
-            if( this.#isValidObjectId(order_id) === false ) throw new this.#HttpError("El identificador del pedido es requerido.", 400, 'VALIDATION_ERROR')
-    
+            if (this.#isValidObjectId(company_id) === false) throw new this.#HttpError("El identificador del negocio es requerido.", 400, 'VALIDATION_ERROR')
+            if (this.#isValidObjectId(order_id) === false) throw new this.#HttpError("El identificador del pedido es requerido.", 400, 'VALIDATION_ERROR')
+
             invoice_lines = invoice_lines.map((line) => {
                 // Asegurarse de que recipe exista y tenga la estructura correcta
                 if (!line.recipe) line.recipe = [];
-                
+
                 // Asegurarse de que cada elemento de recipe tenga la propiedad items
                 if (line.recipe && Array.isArray(line.recipe)) {
                     line.recipe = line.recipe.map(recipeItem => {
@@ -76,22 +87,22 @@ module.exports = class SaveOrder {
                         return recipeItem;
                     });
                 }
-                
+
                 return {
                     ...line,
                     company: company_id,
                     invoice_id: order_id,
                 }
             })
-    
+
             const lines = await this.#model_invoice_lines.insertMany(invoice_lines)
-    
-            if( lines.length !== invoice_lines.length ){
+
+            if (lines.length !== invoice_lines.length) {
                 throw new this.#HttpError("El pedido no pudo ser creado.", 400, 'VALIDATION_ERROR')
             }
-    
+
             const lines_id = lines.map((line) => line._id)
-    
+
             return lines_id
         } catch (error) {
             await this.#model_invoice.findByIdAndDelete(order_id) // Eliminar la factura si ocurre un error.
@@ -99,12 +110,12 @@ module.exports = class SaveOrder {
         }
     }
 
-    async #assignConsecutive(company_id){
+    async #assignConsecutive(company_id) {
         const REDIS_CONSECUTIVE_KEY = `${this.#REDIS_CONSECUTIVE_KEY}:${company_id}`
 
         const redis_consecutive = await this.#redis.get(REDIS_CONSECUTIVE_KEY)
-        if( redis_consecutive ){
-            await this.#redis.set(REDIS_CONSECUTIVE_KEY, (redis_consecutive+1), 600)
+        if (redis_consecutive) {
+            await this.#redis.set(REDIS_CONSECUTIVE_KEY, (redis_consecutive + 1), 600)
             return redis_consecutive
         }
 
@@ -114,7 +125,7 @@ module.exports = class SaveOrder {
         })
 
         const consecutive = await new_consecutive.assign(company_id)
-        await this.#redis.set(REDIS_CONSECUTIVE_KEY, (consecutive+1), 600) // 10 minutos en caché
+        await this.#redis.set(REDIS_CONSECUTIVE_KEY, (consecutive + 1), 600) // 10 minutos en caché
         return consecutive
     }
 }

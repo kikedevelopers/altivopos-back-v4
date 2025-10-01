@@ -2,9 +2,10 @@ const emit = require("../emit");
 const TablesModel = require('../../database/models/Tables');
 const InvoiceModel = require('../../database/models/Invoices');
 const Redis = require('../../classes/Redis');
+const registerUserAction = require('../../utils/registerUserAction');
 
 module.exports = ({ socket, io, user_type }) => {
- 
+
 
     socket.on('pos_initial_data', async () => {
         const socket_context = (socket?.locals || {})
@@ -248,13 +249,13 @@ module.exports = ({ socket, io, user_type }) => {
 
     socket.on('pos:clear_table', async (payload) => {
         const isValidObjectId = require('mongoose').isValidObjectId
-        
+
         try {
             const { company } = (socket?.locals || {})
             const company_id = (company?._id || "")
             const { table_id } = (payload || {})
 
-            if( (isValidObjectId(table_id) === true) ){
+            if ((isValidObjectId(table_id) === true)) {
                 await TablesModel.updateOne({ _id: table_id, company: company_id }, { $set: { state: "free" } })
 
                 // Limpiar caché de mesas y emitir mesas actualizadas
@@ -275,7 +276,7 @@ module.exports = ({ socket, io, user_type }) => {
                 }
             }
 
-        }catch(err){
+        } catch (err) {
             console.log(err)
         }
     })
@@ -363,12 +364,25 @@ module.exports = ({ socket, io, user_type }) => {
     // Eventos para órdenes de Restaurant
     socket.on('pos:save_restaurant_order', async (payload) => {
         const socket_context = (socket?.locals || {})
-
-        const COMPANY_ID = socket_context?.company?._id 
+        const COMPANY_ID = socket_context?.company?._id
+        const USER_ID = socket_context?.user?._id;
         try {
             const Order = require("../../controllers/InvoicingController/Restaurant/classes/Order");
             const order = new Order();
             const result = await order.save(payload);
+
+
+            // Registrar acción
+            await registerUserAction({
+                company_id: COMPANY_ID,
+                user_id: USER_ID,
+                action_type: 'create_order',
+                action_details: {
+                    order_id: result._id,
+                    table_id: payload.table_id,
+                    total: result.total
+                }
+            });
 
             // Eliminar caché de órdenes para forzar una recarga fresca
             const cacheKey = `${COMPANY_ID}:pos_orders`;
@@ -387,12 +401,24 @@ module.exports = ({ socket, io, user_type }) => {
 
     socket.on('pos:close_restaurant_order', async (payload) => {
         const socket_context = (socket?.locals || {})
-
-        const COMPANY_ID = socket_context?.company?._id 
+        const COMPANY_ID = socket_context?.company?._id
+        const USER_ID = socket_context?.user?._id;
         try {
             const Order = require("../../controllers/InvoicingController/Restaurant/classes/Order");
             const order = new Order();
             const result = await order.closeOrder(payload, { REDIS_KEY_ORDER_DATA: `${COMPANY_ID}:pos_orders` });
+
+            // Registrar acción
+            await registerUserAction({
+                company_id: COMPANY_ID,
+                user_id: USER_ID,
+                action_type: 'close_order',
+                action_details: {
+                    order_id: result._id,
+                    table_id: payload.table_id,
+                    total: result.total
+                }
+            });
 
             // Eliminar caché de órdenes para forzar una recarga fresca
             const cacheKey = `${COMPANY_ID}:pos_orders`;
@@ -415,7 +441,7 @@ module.exports = ({ socket, io, user_type }) => {
     socket.on('pos:save_restaurant_remission', async (payload) => {
         const socket_context = (socket?.locals || {})
 
-        const COMPANY_ID = socket_context?.company?._id 
+        const COMPANY_ID = socket_context?.company?._id
         try {
             const Remission = require("../../controllers/InvoicingController/Restaurant/classes/Remission");
             const remission = new Remission();

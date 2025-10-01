@@ -2,7 +2,7 @@ const Validation = require("../../../../../classes/Validation")
 
 module.exports = class CloseOrder {
     constructor(props) {
-        const { REDIS_KEY_ORDER_DATA="" } = (props || {})
+        const { REDIS_KEY_ORDER_DATA = "" } = (props || {})
         this.REDIS_KEY_ORDER_DATA = REDIS_KEY_ORDER_DATA
     }
 
@@ -13,6 +13,7 @@ module.exports = class CloseOrder {
     #isValidObjectId = require('mongoose').isValidObjectId
     #HttpError = require('../../../../../classes/HttpError')
     #Consecutive = require("../../../../../classes/Consecutive")
+    #registerUserAction = require('../../../../../utils/registerUserAction')
 
     #redis = require('../../../../../classes/Redis')
     #REDIS_CONSECUTIVE_KEY = "remission_number"
@@ -26,7 +27,7 @@ module.exports = class CloseOrder {
             let order = await this.getOrder(order_oid, company_oid)
 
             if ((this.#isValidObjectId(order?._id) === false)) throw new this.#HttpError("Pedido no encontrado.", 400, 'VALIDATION_ERROR')
-            if( order.invoice_type === "remission" ) throw new this.#HttpError("El pedido ya es una remisión.", 400, 'VALIDATION_ERROR')
+            if (order.invoice_type === "remission") throw new this.#HttpError("El pedido ya es una remisión.", 400, 'VALIDATION_ERROR')
 
             // Descontar inventario para productos compuestos según recetas (en gramos)
             const lines = await this.#model_invoice_lines.find({
@@ -100,7 +101,16 @@ module.exports = class CloseOrder {
                 }
             }
 
-            console.time("Assign consecutive")
+            // Registrar acción
+            await this.#registerUserAction({
+                company_id: company_oid,
+                user_id: order.created_by._id,
+                action_type: 'close_order_restaurant',
+                action_details: {
+                    order_id: order._id,
+                    total: order.total
+                }
+            });
 
             const consecutive = await this.#assignConsecutive(company_oid)
             console.timeEnd("Assign consecutive")
@@ -116,9 +126,9 @@ module.exports = class CloseOrder {
                 $set: set_operation
             }, { lean: true })
 
-            if( (order_updated.modifiedCount === 0) ) throw new this.#HttpError("No se pudo actualizar el pedido.", 400, 'VALIDATION_ERROR')
+            if ((order_updated.modifiedCount === 0)) throw new this.#HttpError("No se pudo actualizar el pedido.", 400, 'VALIDATION_ERROR')
 
-            order = {...order, ...set_operation}
+            order = { ...order, ...set_operation }
 
             await this.#redis.set(this.REDIS_KEY_ORDER_DATA, order, 300)
         } catch (error) {
@@ -166,31 +176,31 @@ module.exports = class CloseOrder {
             invoice_type: "order",
             isArchived: false
         })
-        .populate([
-            { 
-                path: "invoice_payments",
-                match: { isArchived: false },
-                select: "amount isArchived",
-            },
-            { 
-                path: "invoice_lines",
-                select: "_id name invoiced_quantity subtotal total",
-                options: { lean: true }
-            },
-            { 
-                path: "company",
-                select: "name"
-            },
-            { 
-                path: "customer",
-                select: "name"
-            },
-            { 
-                path: "table",
-                select: "name"
-            }
-        ])
-        .lean()
+            .populate([
+                {
+                    path: "invoice_payments",
+                    match: { isArchived: false },
+                    select: "amount isArchived",
+                },
+                {
+                    path: "invoice_lines",
+                    select: "_id name invoiced_quantity subtotal total",
+                    options: { lean: true }
+                },
+                {
+                    path: "company",
+                    select: "name"
+                },
+                {
+                    path: "customer",
+                    select: "name"
+                },
+                {
+                    path: "table",
+                    select: "name"
+                }
+            ])
+            .lean()
         console.timeEnd("Find order")
         await this.#redis.set(REDIS_ORDER_KEY, order, 300) // 5 minutos en caché
         return order
