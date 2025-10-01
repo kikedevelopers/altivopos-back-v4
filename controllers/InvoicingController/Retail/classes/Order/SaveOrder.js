@@ -1,5 +1,4 @@
 const MongoSession = require("../../../../../classes/MongoSession");
-const registerUserAction = require('../../utils/registerUserAction');
 
 
 module.exports = class SaveOrder extends MongoSession {
@@ -13,6 +12,7 @@ module.exports = class SaveOrder extends MongoSession {
     #model_invoice_lines = require('../../../../../database/models/InvoiceLines')
     #HttpError = require('../../../../../classes/HttpError')
     #isValidObjectId = require('mongoose').isValidObjectId
+    #registerUserAction = require('../../../../../utils/registerUserAction');
 
     #order_id = null
     #company_id = null
@@ -40,12 +40,12 @@ module.exports = class SaveOrder extends MongoSession {
                 .session(this.session)
 
              // Registrar acción
-             await registerUserAction({
-                company_id: payload.company_id,
-                user_id: payload.user._id,
+             await this.#registerUserAction({
+                company_id: invoice_data.company_id,
+                user_id: invoice_data.created_by._id,
                 action_type: 'create_order_retail',
                 action_details: {
-                    order_id: this.#order_id,
+                    order_id:invoice_data._id,
                     total: invoice_data.total
                 }
             });
