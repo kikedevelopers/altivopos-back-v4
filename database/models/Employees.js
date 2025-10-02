@@ -60,6 +60,9 @@ let Schema = new mongoose.Schema({
     allow_login: {
         type: Boolean,
         default: false
+    },
+    last_login_date: {
+        type: String,
     }
 
 }, { timestamps: true, versionKey: false, collection: 'employees' });

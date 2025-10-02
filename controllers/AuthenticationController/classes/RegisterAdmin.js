@@ -24,7 +24,7 @@ module.exports = class RegisterAdmin {
             email: z
                 .string({ message: "El correo electrónico es requerido." })
                 .trim()
-                .email({ message: "El correo electrónico no tiene un formato válido." })
+                .email({ message: "El correo electrónico no tiene un formato válido." })
                 .min(5, { message: "El correo electrónico es requerido." }),
             password: z
                 .string({ message: "La contraseña es requerida." })
@@ -39,9 +39,7 @@ module.exports = class RegisterAdmin {
                 .trim()
                 .min(1, { message: "El tipo de punto de venta es requerido." }),
             phone_number: z
-                //.string({ message: "El número de teléfono es requerido." })
-                //.trim()
-                //.min(10, { message: "El número de teléfono es requerido." })
+                .string()
                 .optional(),
         })
     }
@@ -54,8 +52,8 @@ module.exports = class RegisterAdmin {
             const { success, data, error } = registerAdmin_schema.safeParse(payload)
             if (!success) throw new HttpError(error.issues.map(err => err.message).join(', '), 400, 'VALIDATION_ERROR')
 
-            let { name, last_name, email, password, company_name,  type_point_of_sale, phone_number, } = (data || {})
-            console.log("🚀 ~ file: RegisterAdmin.js:58 ~ data:", data)
+            let { name, last_name, email, password, company_name, type_point_of_sale, phone_number, } = (data || {})
+
             password = await this.pass.encrypt(password)
 
             session.startTransaction()
@@ -81,6 +79,11 @@ module.exports = class RegisterAdmin {
             const CompanyConfig = require('../../../database/models/CompanyConfig')
             const TypePointOfSales = require('../../../database/models/TypePointOfSales')
 
+            // Crear registros por defecto: Categoría "VARIOS" y Empaque "UNIDAD"
+            const Category = require('../../../database/models/Category')
+            const Packaging = require('../../../database/models/Packaging')
+            const Product = require('../../../database/models/Product')
+
             // Normalizar: si trae algo de restaurant -> 'restaurant1', por defecto 'retail1'
             const desired = String(type_point_of_sale || '').toLowerCase()
             const valueKey = desired.includes('rest') ? 'rest1' : 'retail1'
@@ -93,11 +96,8 @@ module.exports = class RegisterAdmin {
                 pos: point_of_sale._id,
                 is_electronic_billing_active: false
             }], { session })
-            if (!createdConfig) throw new HttpError('Error al crear la configuración de la empresa', 500, 'SAVE_COMPANY_CONFIG_ERROR')
 
-            // Crear registros por defecto: Categoría "VARIOS" y Empaque "UNIDAD"
-            const Category = require('../../../database/models/Category')
-            const Packaging = require('../../../database/models/Packaging')
+            if (!createdConfig) throw new HttpError('Error al crear la configuración de la empresa', 500, 'SAVE_COMPANY_CONFIG_ERROR')
 
             // Asegurar idempotencia por si se reintenta la transacción
             const existingDefaultCategory = await Category.countDocuments({
@@ -153,6 +153,162 @@ module.exports = class RegisterAdmin {
                     await Roles.create([{ ...baseRoleMeta, ...role }], { session })
                 }
             }
+
+            const createdBy = {
+                _id: user?._id,
+                name: [user?.name, user?.last_name].filter(Boolean).join(' ') || (user?.name || 'Administrador')
+            }
+
+
+            if (valueKey === 'rest1') {
+                const Tables = require('../../../database/models/Tables')
+
+
+                // Categorías: varios, menu, bebidas
+                const ensureCategory = async (name) => {
+                    const found = await Category.findOne({
+                        name: { $regex: `^${name}$`, $options: 'i' },
+                        company: company._id,
+                        isArchived: false,
+                    }).lean().session(session)
+                    if (found) return found
+                    const [created] = await Category.create([
+                        { name, company: company._id, created_by: createdBy }
+                    ], { session })
+                    return created
+                }
+
+                const catMenu = await ensureCategory('menu')
+                const catBebidas = await ensureCategory('bebidas')
+
+                // Mesas: mesa 1, mesa 2, mostrador
+                const defaultTables = ['mesa 1', 'mesa 2', 'mostrador']
+                for (const tName of defaultTables) {
+                    const exists = await Tables.countDocuments({
+                        name: { $regex: `^${tName}$`, $options: 'i' },
+                        company: company._id,
+                        isArchived: false,
+                    }).session(session)
+                    if (exists === 0) {
+                        await Tables.create([{ name: tName, company: company._id, state: 'free', created_by: createdBy }], { session })
+                    }
+                }
+
+                // Productos por defecto
+                const unidadPackaging = await Packaging.findOne({
+                    name: { $regex: '^UNIDAD$', $options: 'i' },
+                    company: company._id,
+                    isArchived: false,
+                }).lean().session(session)
+
+                // Consecutivo base seguro por compañía
+                const lastProduct = await Product.findOne({ company: company._id })
+                    .sort({ consecutive: -1 })
+                    .select({ consecutive: 1 })
+                    .lean()
+                    .session(session)
+                let nextCons = ((lastProduct?.consecutive || 0) + 1)
+
+                const ensureProduct = async ({ name, cost, sale_price, category }) => {
+                    const exists = await Product.countDocuments({
+                        name: { $regex: `^${name}$`, $options: 'i' },
+                        company: company._id,
+                        isArchived: false,
+                    }).session(session)
+                    if (exists > 0) return
+                    const profit = Math.max((sale_price - cost), 0)
+                    const percentage = (sale_price > 0) ? ((profit / sale_price) * 100) : 0
+                    await Product.create([
+                        {
+                            name,
+                            description: '',
+                            stock: 10,
+                            min_stock: 0,
+                            cost,
+                            prices: [{ sale_price, profit, percentage }],
+                            isCompound: false,
+                            company: company?._id,
+                            category: category?._id,
+                            consecutive: nextCons++,
+                            packaging: unidadPackaging?._id,
+                        }
+                    ], { session })
+                }
+
+                await ensureProduct({ name: 'agua', cost: 1000, sale_price: 2000, category: catBebidas })
+                await ensureProduct({ name: 'coca-cola', cost: 3000, sale_price: 5000, category: catBebidas })
+                await ensureProduct({ name: 'hamburguesa', cost: 8000, sale_price: 12000, category: catMenu })
+                await ensureProduct({ name: 'menu ejecutivo', cost: 12000, sale_price: 18000, category: catMenu })
+
+            } else {
+
+                const ensureCategory = async (name) => {
+                    const found = await Category.findOne({
+                        name: { $regex: `^${name}$`, $options: 'i' },
+                        company: company._id,
+                        isArchived: false,
+                    }).lean().session(session)
+                    if (found) return found
+                    const [created] = await Category.create([
+                        { name, company: company._id, created_by: createdBy }
+                    ], { session })
+                    return created
+                }
+
+                const catVarios = await ensureCategory('VARIOS')
+
+                // Productos por defecto
+                const unidadPackaging = await Packaging.findOne({
+                    name: { $regex: '^UNIDAD$', $options: 'i' },
+                    company: company._id,
+                    isArchived: false,
+                }).lean().session(session)
+
+                // Consecutivo base seguro por compañía
+                const lastProduct = await Product.findOne({ company: company._id })
+                    .sort({ consecutive: -1 })
+                    .select({ consecutive: 1 })
+                    .lean()
+                    .session(session)
+                let nextCons = ((lastProduct?.consecutive || 0) + 1)
+
+                const ensureProduct = async ({ name, cost, sale_price, category }) => {
+                    const exists = await Product.countDocuments({
+                        name: { $regex: `^${name}$`, $options: 'i' },
+                        company: company._id,
+                        isArchived: false,
+                    }).session(session)
+                    if (exists > 0) return
+                    const profit = Math.max((sale_price - cost), 0)
+                    const percentage = (sale_price > 0) ? ((profit / sale_price) * 100) : 0
+                    await Product.create([
+                        {
+                            name,
+                            description: '',
+                            stock: 10,
+                            min_stock: 0,
+                            cost,
+                            prices: [{ sale_price, profit, percentage }],
+                            isCompound: false,
+                            company: company?._id,
+                            category: category?._id,
+                            consecutive: nextCons++,
+                            packaging: unidadPackaging?._id,
+                        }
+                    ], { session })
+                }
+
+
+
+                await ensureProduct({ name: 'camisa talla m', cost: 1500, sale_price: 2000, category: catVarios })
+                await ensureProduct({ name: 'shampoo 2 en 1', cost: 2000, sale_price: 2500, category: catVarios })
+                await ensureProduct({ name: 'pollo kilo', cost: 2300, sale_price: 2800, category: catVarios })
+                await ensureProduct({ name: 'llave universal', cost: 3500, sale_price: 4000, category: catVarios })
+                await ensureProduct({ name: 'coca-cola', cost: 500, sale_price: 1000, category: catVarios })
+
+
+            }
+
 
             const resp = {
                 ...user.toJSON(),

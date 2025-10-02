@@ -14,7 +14,7 @@ module.exports = class Session {
             email: z
                 .string({ message: "El correo electrónico es requerido." })
                 .trim()
-                .email({ message: "El correo electrónico no tiene un formato válido." })
+                .email({ message: "El correo electrónico no tiene un formato válido." })
                 .min(5, { message: "El correo electrónico es requerido." }),
             password: z
                 .string({ message: "La contraseña es requerida." })
@@ -77,6 +77,20 @@ module.exports = class Session {
             // Extraemos los datos necesarios según el tipo de usuario
             const { _id, name, last_name } = user
             const user_type = isEmployee ? user.type_user : user.user_type
+            
+            // Actualizar la fecha del último inicio de sesión
+            const currentDate = new Date().toISOString()
+            if (isEmployee) {
+                await this.employee_model.updateOne(
+                    { _id },
+                    { $set: { last_login_date: currentDate } }
+                )
+            } else {
+                await this.user_model.updateOne(
+                    { _id },
+                    { $set: { last_login_date: currentDate } }
+                )
+            }
             
             // Creamos el token con datos adicionales para empleados
             const tokenData = { user_id: _id, user_type }
