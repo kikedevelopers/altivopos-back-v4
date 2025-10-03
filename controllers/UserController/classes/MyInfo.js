@@ -11,7 +11,10 @@ module.exports = class MyInfo {
             
             if(this.isValidObjectId(user_id) === false) throw new this.HttpError('ID de usuario inválido.', 400, 'INVALID_ID')
             
-            const user = await this.model.findById(user_id).select({ password: 0 })
+            const user = await this.model
+                .findById(user_id)
+                .select({ password: 0 })
+                .populate('company', 'name _id')
             if(!user) throw new this.HttpError('No se encontró el usuario.', 404, 'USER_NOT_FOUND')
             
             return user
