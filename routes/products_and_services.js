@@ -101,4 +101,23 @@ router.post('/ArchiveProduct{/:product_id}', requirePermissions('edit_products',
     }
 })
 
+// Informe de productos (Kardex)
+router.get('/GetProductKardex', requirePermissions('view_products', { mode: 'any' }), upload.none(), async (req, res) => {
+    try {
+        const queries = (req.query || {})
+        const { company_id } = routeLocals(req)
+
+        const resp = await ProductController.GetProductKardex({
+            company_id,
+            ...queries,
+        })
+        res.status(201).json(SuccessResponse({
+            message: "Kardex obtenido exitosamente.",
+            payload: resp
+        }))
+    } catch (error) {
+        throw error
+    }
+})
+
 module.exports = router

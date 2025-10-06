@@ -1,5 +1,6 @@
 const Product = require("./classes/Product")
 const ArchiveProduct = require("./classes/ArchiveProduct")
+const KardexReport = require("./classes/KardexReport")
 
 module.exports = {
     SaveProduct: async (payload) => { // Registrar o Actualizar producto
@@ -38,6 +39,14 @@ module.exports = {
         try {
             const product = new ArchiveProduct()
             return await product.exec(payload)
+        } catch (error) {
+            throw error
+        }
+    },
+    GetProductKardex: async (payload) => { // Informe Kardex por producto
+        try {
+            const kardex = new KardexReport()
+            return await kardex.exec(payload)
         } catch (error) {
             throw error
         }
