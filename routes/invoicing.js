@@ -1,5 +1,6 @@
 const { SuccessResponse } = require('../utils/AppResponse')
 const InvoicingController = require('../controllers/InvoicingController')
+const SellerReportsController = require('../controllers/SellerReportsController')
 const routeLocals = require('../utils/RouteLocals')
 
 const router = require('express').Router()
@@ -23,17 +24,30 @@ router.get('/InvoiceDetails/:invoice_id', requirePermissions(['view_sales','view
     }
 })
 
-router.get('/SalesReport', requirePermissions(['view_reports','view_sales'], { mode: 'any' }), async (req, res) => {
+router.get('/CompanySellers', requirePermissions(['view_reports','view_sales'], { mode: 'any' }), async (req, res) => {
+    try {
+        const { company_id } = routeLocals(req)
+        const resp = await SellerReportsController.listCompanySellers({ company_id })
+        res.status(200).json(SuccessResponse({
+            message: (resp?.length || 0) > 0 ? 'Listado de vendedores obtenido' : 'No se encontraron vendedores',
+            payload: resp
+        }))
+    } catch (error) {
+        throw error
+    }
+})
+
+router.get('/SellerSalesReport', requirePermissions(['view_reports','view_sales'], { mode: 'any' }), async (req, res) => {
     try {
         const queries = req.query
         const { company_id } = routeLocals(req)
 
-        const resp = await InvoicingController.salesReport({
+        const resp = await SellerReportsController.sellerSalesReport({
             ...queries,
             company_id,
         })
-        res.status(201).json(SuccessResponse({
-            message: ((resp??[]).length >= 1) ? `Reporte de venta obtenido` : `No se encontró un reporte`,
+        res.status(200).json(SuccessResponse({
+            message: 'Reporte de Ventas por vendedor obtenido',
             payload: resp
         }))
     } catch (error) {
