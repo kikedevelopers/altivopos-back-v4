@@ -26,19 +26,28 @@ module.exports = class UpdateCategory {
             return this.#result
         } catch (error) {
             await transaction.abortTransaction()
-            throw error
         }finally{
             await transaction.endSession()
         }
     }
 
     async #update(payload){
-        const exist = await this.category_model.countDocuments({ name: { $regex: `^${payload.name}$`, $options: "i" } })
-
-        if( (exist >= 1) ) throw new this.#HttpError(`Ya existe una categoría llamada ${payload.name}`, 400, "DUPLICATE_RECORD")
-
+        // Alinear validación con SaveCategory: duplicados por empresa y excluyendo el propio registro
         const { company, created_by, category_id, ...data } = (payload || {})
-        const category = await this.category_model.findOneAndUpdate({ _id: category_id, company }, { $set: { ...data } }, { new: true })
+
+        const exist = await this.category_model.countDocuments({
+            name: { $regex: `^${data.name}$`, $options: "i" },
+            company,
+            _id: { $ne: category_id }
+        })
+
+        if( (exist >= 1) ) throw new this.#HttpError(`Ya existe una categoría llamada ${data.name}`, 400, "DUPLICATE_RECORD")
+
+        const category = await this.category_model.findOneAndUpdate(
+                { _id: category_id, company },
+                { $set: { ...data } },
+                { new: true }
+            )
             .session(this.session)
             .lean()
         if( category ){
