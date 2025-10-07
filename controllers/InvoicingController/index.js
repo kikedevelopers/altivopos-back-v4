@@ -252,5 +252,44 @@ module.exports = {
             console.error("ProcessPayment - Error:", error.message);
             throw error;
         }
+    },
+    processMultipleInvoicePayments: async (payload) => {
+        try {
+            const { company_id, user, invoices = [] } = (payload || {})
+            if (!Array.isArray(invoices) || invoices.length === 0) {
+                throw new Error('No se proporcionaron facturas para procesar')
+            }
+            const Movement = require('../MovementsController/classes');
+            const movement = new Movement({ enable_transaction: false });
+            const successful = []
+            const failed = []
+            for (const inv of invoices) {
+                const invoice_id = inv?.invoice_id
+                const payments = Array.isArray(inv?.payments) ? inv.payments : []
+                if (!invoice_id || payments.length === 0) {
+                    failed.push({ invoice_id, error: 'Factura o pagos inválidos' })
+                    continue
+                }
+                for (const p of payments) {
+                    try {
+                        const { means_of_payment, payment_channel, amount } = (p || {})
+                        await movement.registerPaymentPosInvoice({
+                            means_of_payment,
+                            payment_channel,
+                            amount,
+                            invoice_id,
+                            company_id,
+                            user,
+                        })
+                        successful.push({ invoice_id, amount })
+                    } catch (err) {
+                        failed.push({ invoice_id, error: err?.message || 'Error al registrar el pago' })
+                    }
+                }
+            }
+            return { success: failed.length === 0, successful, failed }
+        } catch (error) {
+            throw error
+        }
     }
 }

@@ -86,7 +86,6 @@ router.post('/ProcessPayment', requirePermissions(['create_sales','manage_cash']
         const { user, company_id } = routeLocals(req)
         const body = req.body
         const resp = await InvoicingController.processPayment({ ...body, user, company_id })
-
         // Si el pago se procesó correctamente, invalidar cachés relacionados
         if (resp === true) {
             // Invalidar caché de facturas - usar el mismo formato que en Invoicing.js
@@ -100,6 +99,36 @@ router.post('/ProcessPayment', requirePermissions(['create_sales','manage_cash']
 
         res.status(201).json(SuccessResponse({
             message: `Proceso de pago completado exitosamente.`,
+            payload: resp
+        }))
+    } catch (error) {
+        throw error
+    }
+})
+
+router.post('/ProcessMultipleInvoicePayments', requirePermissions(['create_sales','manage_cash'], { mode: 'any' }), async (req, res) => {
+    try {
+        const { user, company_id } = routeLocals(req)
+        const body = req.body || {}
+        const resp = await InvoicingController.processMultipleInvoicePayments({ ...body, user, company_id })
+
+        // Invalidar caché de cada factura incluida y el reporte de crédito
+        try {
+            const invoices = Array.isArray(body?.invoices) ? body.invoices : []
+            for (const inv of invoices) {
+                if (inv?.invoice_id) {
+                    const invoiceCacheKey = `invoice_data_${company_id}:${inv.invoice_id}`
+                    await Redis.delete(invoiceCacheKey)
+                }
+            }
+            const creditReportCacheKey = `${company_id}:credit_report`
+            await Redis.delete(creditReportCacheKey)
+        } catch (err) {
+            console.warn('No fue posible invalidar algunas claves de cache en pagos múltiples:', err?.message)
+        }
+
+        res.status(201).json(SuccessResponse({
+            message: `Proceso de pagos múltiples completado exitosamente.`,
             payload: resp
         }))
     } catch (error) {
