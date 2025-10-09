@@ -13,12 +13,12 @@ module.exports = class GetPackaging {
 
             const packaging = await this.packaging_model.find({
                 company: company_id,
-                ...this.isArchived(archived)
             })
                 .select({ 
                     _id: 1, 
                     name: 1, 
-                   value: 1 
+                   value: 1,
+                   isArchived: 1,
                 })
                 .lean()
 
@@ -42,7 +42,6 @@ module.exports = class GetPackaging {
             const packaging = await this.packaging_model.findOne({
                 _id: packaging_id,
                 company: company_id,
-                ...this.isArchived(archived)
             })
                 .select({
                     _id: 1,

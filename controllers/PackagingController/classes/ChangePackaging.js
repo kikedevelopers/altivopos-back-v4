@@ -10,7 +10,9 @@ module.exports = class ChangePackaging {
         async exec({ packaging_id, company_id }) {
             try {
                 if( this.mongoose_types.ObjectId.isValid(packaging_id) === false ) throw new HttpError('El identificador del embalaje no es valido.', 400, 'INVALID_ID')
+
                 if( this.mongoose_types.ObjectId.isValid(company_id) === false ) throw new HttpError('El identificador del negocio no es valido.', 400, 'INVALID_ID')
+         
     
                 const packaging = await this.GetPackaging.one({ packaging_id, company_id })
     
