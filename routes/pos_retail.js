@@ -5,7 +5,7 @@ const routeLocals = require('../utils/RouteLocals')
 const router = require('express').Router()
 const { requirePermissions } = require('../middlewares/AccessControl')
 
-router.post('/Retail/SaveOrder{/:order_id}', requirePermissions(['register_order','create_sales'], { mode: 'any' }), async (req, res) => {
+router.post('/Retail/SaveOrder{/:order_id}', requirePermissions(['register_order', 'create_sales'], { mode: 'any' }), async (req, res) => {
     try {
         const body = req.body
         const { order_id } = req.params
@@ -46,6 +46,21 @@ router.post('/Retail/ArchiveOrder{/:order_id}', requirePermissions(['void_sales'
 
         res.status(201).json(SuccessResponse({
             message: "Pedido archivado exitosamente.",
+            payload: resp
+        }))
+    } catch (error) {
+        throw error
+    }
+})
+
+router.get('/Retail/GetOrder/:order_id', requirePermissions(['register_order', 'create_sales'], { mode: 'any' }), async (req, res) => {
+    try {
+        const { order_id } = req.params
+        const { user, company_id } = routeLocals(req)
+        const resp = await RetailController.getOrder({ order_id, user, company_id })
+
+        res.status(200).json(SuccessResponse({
+            message: "Pedido obtenido exitosamente.",
             payload: resp
         }))
     } catch (error) {

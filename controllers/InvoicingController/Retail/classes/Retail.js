@@ -142,4 +142,12 @@ module.exports = class Retail {
             throw error
         }
     }
+    static async getOrder(payload) {
+        try {
+            const Order = require('./Order')
+            return await Order.getOrder(payload)
+        } catch (error) {
+            throw error
+        }
+    }
 }

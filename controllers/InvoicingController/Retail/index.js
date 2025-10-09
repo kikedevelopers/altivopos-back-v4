@@ -22,4 +22,11 @@ module.exports = {
             throw error
         }
     },
+    getOrder: async (payload) => {
+        try {
+            return await Retail.getOrder(payload)
+        } catch (error) {
+            throw error
+        }
+    },
 }

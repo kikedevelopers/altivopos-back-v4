@@ -20,18 +20,46 @@ module.exports = class SaveOrder extends MongoSession {
     async exec(payload){
         await this.startTransaction()
         try {
-            const consecutive = new this.#Consecutive({
-                mongoose_model: this.#model_invoice,
-                consecutive_field: "order_number",
-            })
-            payload.order_number = await consecutive.assign(payload.company_id); // asignar numero consecutivo.
+            const isUpdate = Boolean(payload?.order_id)
 
-            const data = await this.#OrderValidate.exec(payload) // validar pedido.
+            // Solo asignar consecutivo cuando es creación
+            if (!isUpdate) {
+                const consecutive = new this.#Consecutive({
+                    mongoose_model: this.#model_invoice,
+                    consecutive_field: "order_number",
+                })
+                payload.order_number = await consecutive.assign(payload.company_id); // asignar numero consecutivo
+            }
+
+            const data = await this.#OrderValidate.exec(payload) // validar pedido
             let { invoice_lines, ...invoice_data } = (data || {})
 
+            if (isUpdate) {
+                // Modo actualización: usar order_id y company_id del payload
+                this.#order_id = payload.order_id
+                this.#company_id = payload.company_id
 
-            await this.#saveInvoiceData(invoice_data) // Registrar información de la factura.
-            await this.#saveInvoiceLines(invoice_lines) // Registrar productos de la factura.
+                // Asegurar que la orden existe y pertenece a la compañía
+                const exist = await this.#model_invoice.findOne({ _id: this.#order_id, company: this.#company_id }).session(this.session)
+                if (!exist) {
+                    throw new this.#HttpError("El pedido no existe o no pertenece al negocio.", 404, 'NOT_FOUND')
+                }
+
+                // No modificar order_number ni campos inmutables
+                delete invoice_data.order_number
+
+                // Actualizar datos de la factura
+                await this.#model_invoice.updateOne({ _id: this.#order_id, company: this.#company_id }, { $set: { ...invoice_data } }, { session: this.session })
+
+                // Eliminar líneas anteriores y guardar las nuevas
+                await this.#model_invoice_lines.deleteMany({ invoice_id: this.#order_id, company: this.#company_id }).session(this.session)
+                await this.#saveInvoiceLines(invoice_lines)
+
+            } else {
+                // Modo creación original
+                await this.#saveInvoiceData(invoice_data) // Registrar información de la factura
+                await this.#saveInvoiceLines(invoice_lines) // Registrar productos de la factura
+            }
 
             // Consultar la orden con las líneas pobladas dentro de la misma sesión
             const populated_order = await this.#model_invoice
@@ -41,11 +69,11 @@ module.exports = class SaveOrder extends MongoSession {
 
              // Registrar acción
              await this.#registerUserAction({
-                company_id: invoice_data.company_id,
+                company_id: (invoice_data.company_id || this.#company_id),
                 user_id: invoice_data.created_by._id,
-                action_type: 'create_order_retail',
+                action_type: isUpdate ? 'update_order_retail' : 'create_order_retail',
                 action_details: {
-                    order_id:invoice_data._id,
+                    order_id: this.#order_id,
                     total: invoice_data.total
                 }
             });
@@ -63,8 +91,8 @@ module.exports = class SaveOrder extends MongoSession {
     async #saveInvoiceData(invoice_data){
         let order = await this.#model_invoice.create([invoice_data], { session: this.session })
         order = order[0]
-        if( this.#isValidObjectId((order?._id)) === false ){
-            throw this.#HttpError("El pedido no pudo ser creado.", 400, 'VALIDATION_ERROR')
+        if( this.#isValidObjectId((order?._id)) === false){
+            throw new this.#HttpError("El pedido no pudo ser creado.", 400, 'VALIDATION_ERROR')
         }
         this.#order_id = order._id
         this.#company_id = order.company

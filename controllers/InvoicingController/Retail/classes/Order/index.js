@@ -33,4 +33,10 @@ module.exports = class Order {
         const findOrder = new FindOrders({})
         return await findOrder.getRestaurantOrders(payload)
     }
+
+    static async getOrder(payload){
+        const FindOrders = require('./FindOrders')
+        const findOrder = new FindOrders({})
+        return await findOrder.one(payload)
+    }
 }
