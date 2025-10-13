@@ -208,29 +208,33 @@ module.exports = class SaveProduct {
                         company: company_id,
                         // Agregar el producto actual como producto principal
                         product: product._id,
-                        // Si se proporcionan items, usarlos y agregar el producto actual
-                        // Si no, usar solo el producto actual
+                        // Los items ahora son strings (tags), no IDs de productos
                         items: Array.isArray(variant.items) && variant.items.length > 0 
-                            ? [...variant.items, product._id] 
-                            : [product._id]
+                            ? variant.items.filter(item => typeof item === 'string' && item.trim() !== '')
+                            : []
                     }));
 
-                    // Guardar las variantes usando la clase SaveVariantRecipe
-                    const saveVariantRecipe = new SaveVariantRecipe();
-                    const savedVariants = await saveVariantRecipe.saveMany(variantsToSave, { session });
+                    // Filtrar variantes que no tengan items válidos
+                    const validVariants = variantsToSave.filter(v => v.items.length > 0);
 
-                    // Extraer IDs de las variantes guardadas
-                    const variantIds = savedVariants.map(variant => variant._id);
+                    if (validVariants.length > 0) {
+                        // Guardar las variantes usando la clase SaveVariantRecipe
+                        const saveVariantRecipe = new SaveVariantRecipe();
+                        const savedVariants = await saveVariantRecipe.saveMany(validVariants, { session });
 
-                    // Actualizar el producto con las referencias a las variantes
-                    await this.#model_product.updateOne(
-                        { _id: product._id },
-                        { $set: { variant_recipes: variantIds } },
-                        useTransaction ? { session } : {}
-                    );
+                        // Extraer IDs de las variantes guardadas
+                        const variantIds = savedVariants.map(variant => variant._id);
 
-                    // Actualizar el producto en memoria
-                    product.variant_recipes = variantIds;
+                        // Actualizar el producto con las referencias a las variantes
+                        await this.#model_product.updateOne(
+                            { _id: product._id },
+                            { $set: { variant_recipes: variantIds } },
+                            useTransaction ? { session } : {}
+                        );
+
+                        // Actualizar el producto en memoria
+                        product.variant_recipes = variantIds;
+                    }
                 } catch (variantError) {
                     throw new this.#HttpError(`Error al guardar las variantes de recetas: ${variantError.message}`, 500, 'VARIANT_SAVE_ERROR');
                 }

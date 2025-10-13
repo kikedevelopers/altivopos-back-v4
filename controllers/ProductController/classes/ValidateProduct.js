@@ -63,9 +63,9 @@ module.exports = class ValidateProduct {
                     name: z.string({ message: "El nombre de la variante es requerido." })
                         .trim()
                         .min(2, { message: "El nombre de la variante debe tener al menos 2 caracteres." }),
-                    items: z.array(z.any().refine((val) => this.isValidObjectId(val), { 
-                        message: "Uno o más IDs de productos en la variante no son válidos." 
-                    }))
+                    items: z.array(z.string({ message: "Los items deben ser strings." })
+                        .trim()
+                        .min(1, { message: "Los items no pueden estar vacíos." }))
                         .default([])
                         .optional()
                 }))

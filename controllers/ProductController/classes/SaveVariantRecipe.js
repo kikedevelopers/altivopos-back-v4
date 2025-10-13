@@ -36,19 +36,19 @@ module.exports = class SaveVariantRecipe {
                 throw new this.#HttpError('ID de producto principal inválido', 400, 'INVALID_PRODUCT_ID');
             }
 
-            // Validar que items sea un array y que todos los elementos sean ObjectId válidos
+            // Validar que items sea un array de strings (tags)
             if (!Array.isArray(items)) {
-                throw new this.#HttpError('Los productos asociados deben ser un array', 400, 'INVALID_ITEMS_FORMAT');
+                throw new this.#HttpError('Los items deben ser un array', 400, 'INVALID_ITEMS_FORMAT');
             }
 
             if (items.length === 0) {
-                throw new this.#HttpError('Debe proporcionar al menos un producto asociado', 400, 'NO_ITEMS_PROVIDED');
+                throw new this.#HttpError('Debe proporcionar al menos un item', 400, 'NO_ITEMS_PROVIDED');
             }
 
-            // Verificar que todos los IDs de productos sean válidos
-            const invalidItems = items.filter(item => !this.#isValidObjectId(item));
+            // Verificar que todos los items sean strings válidos
+            const invalidItems = items.filter(item => typeof item !== 'string' || item.trim() === '');
             if (invalidItems.length > 0) {
-                throw new this.#HttpError('Uno o más IDs de productos son inválidos', 400, 'INVALID_PRODUCT_IDS');
+                throw new this.#HttpError('Todos los items deben ser strings no vacíos', 400, 'INVALID_ITEMS');
             }
 
             // Se eliminó la validación de nombre duplicado para permitir variantes con el mismo nombre
@@ -110,22 +110,28 @@ module.exports = class SaveVariantRecipe {
     }
 
     /**
-     * Asocia un producto a variantes existentes
-     * @param {Object} payload - Datos para la asociación
-     * @param {string} payload.product_id - ID del producto a asociar
-     * @param {Array} payload.variant_ids - IDs de las variantes a las que asociar el producto
+     * Añade tags a variantes existentes
+     * @param {Object} payload - Datos para añadir tags
+     * @param {Array} payload.tags - Tags (strings) a añadir
+     * @param {Array} payload.variant_ids - IDs de las variantes a las que añadir los tags
      * @param {Object} options - Opciones adicionales
      * @param {mongoose.ClientSession} options.session - Sesión de MongoDB para transacciones
      * @returns {Promise<Array>} - Variantes actualizadas
      */
-    async associateProductToVariants(payload = {}, options = {}) {
+    async addTagsToVariants(payload = {}, options = {}) {
         try {
-            const { product_id, variant_ids = [] } = payload;
+            const { tags = [], variant_ids = [] } = payload;
             const { session } = options;
 
             // Validaciones básicas
-            if (!this.#isValidObjectId(product_id)) {
-                throw new this.#HttpError('ID de producto inválido', 400, 'INVALID_PRODUCT_ID');
+            if (!Array.isArray(tags) || tags.length === 0) {
+                throw new this.#HttpError('Debe proporcionar al menos un tag', 400, 'NO_TAGS_PROVIDED');
+            }
+
+            // Verificar que todos los tags sean strings válidos
+            const invalidTags = tags.filter(tag => typeof tag !== 'string' || tag.trim() === '');
+            if (invalidTags.length > 0) {
+                throw new this.#HttpError('Todos los tags deben ser strings no vacíos', 400, 'INVALID_TAGS');
             }
 
             if (!Array.isArray(variant_ids) || variant_ids.length === 0) {
@@ -138,11 +144,11 @@ module.exports = class SaveVariantRecipe {
                 throw new this.#HttpError('Uno o más IDs de variantes son inválidos', 400, 'INVALID_VARIANT_IDS');
             }
 
-            // Actualizar cada variante para añadir el producto al array de items
+            // Actualizar cada variante para añadir los tags al array de items
             const updateOperations = variant_ids.map(variant_id => ({
                 updateOne: {
                     filter: { _id: variant_id },
-                    update: { $addToSet: { items: product_id } },
+                    update: { $addToSet: { items: { $each: tags } } },
                     session
                 }
             }));

@@ -32,14 +32,22 @@ module.exports = class UpdateProduct {
                 name: variant.name,
                 company: company_id,
                 product: product_id,
+                // Los items ahora son strings (tags), no IDs de productos
                 items: Array.isArray(variant.items) && variant.items.length > 0 
-                    ? [...variant.items] 
+                    ? variant.items.filter(item => typeof item === 'string' && item.trim() !== '')
                     : []
             }));
 
+            // Filtrar variantes que no tengan items válidos
+            const validVariants = variantsToSave.filter(v => v.items.length > 0);
+
+            if (validVariants.length === 0) {
+                return [];
+            }
+
             // Guardar las variantes usando la clase SaveVariantRecipe
             const saveVariantRecipe = new this.SaveVariantRecipe();
-            const savedVariants = await saveVariantRecipe.saveMany(variantsToSave, { session });
+            const savedVariants = await saveVariantRecipe.saveMany(validVariants, { session });
 
             // Extraer IDs de las variantes guardadas
             return savedVariants.map(variant => variant._id);

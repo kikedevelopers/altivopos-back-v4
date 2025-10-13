@@ -24,10 +24,6 @@ module.exports = class FindProducts {
                 path: 'variant_recipes',
                 select: { name: 1, _id: 1, items: 1, product: 1 },
                 match: { isArchived: false },
-                populate: {
-                    path: 'items',
-                    select: { name: 1, _id: 1, skucode: 1, barcode: 1 }
-                }
             })
             .populate({
                 path: 'packaging',
@@ -62,10 +58,6 @@ module.exports = class FindProducts {
                 path: 'variant_recipes',
                 select: { name: 1, _id: 1, items: 1, product: 1 },
                 match: { isArchived: false },
-                populate: {
-                    path: 'items',
-                    select: { name: 1, _id: 1, skucode: 1 }
-                }
             })
             .populate({
                 path: 'category',
@@ -120,10 +112,6 @@ module.exports = class FindProducts {
                 path: 'variant_recipes',
                 select: { name: 1, _id: 1, items: 1, product: 1 },
                 match: { isArchived: false },
-                populate: {
-                    path: 'items',
-                    select: { name: 1, _id: 1 }
-                }
             })
             .lean()
 

@@ -20,8 +20,8 @@ const schema = new mongoose.Schema({
         ref: "Product",
     },
     items: [{
-        type: mongoose.Schema.Types.ObjectId,
-        ref: "Product"
+        type: String,
+        trim: true
     }],
 }, { collection: "variant_recipes", versionKey: false, timestamps: true });
 
