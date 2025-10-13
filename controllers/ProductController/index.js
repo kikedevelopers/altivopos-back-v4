@@ -1,6 +1,7 @@
 const Product = require("./classes/Product")
 const ArchiveProduct = require("./classes/ArchiveProduct")
 const KardexReport = require("./classes/KardexReport")
+const SalesReport = require("./classes/SalesReport")
 
 module.exports = {
     SaveProduct: async (payload) => { // Registrar o Actualizar producto
@@ -47,6 +48,22 @@ module.exports = {
         try {
             const kardex = new KardexReport()
             return await kardex.exec(payload)
+        } catch (error) {
+            throw error
+        }
+    },
+    GetSalesSummary: async (payload) => { // Resumen de ventas agrupado por producto
+        try {
+            const salesReport = new SalesReport()
+            return await salesReport.getSalesSummary(payload)
+        } catch (error) {
+            throw error
+        }
+    },
+    GetProductSalesDetail: async (payload) => { // Detalle de ventas de un producto
+        try {
+            const salesReport = new SalesReport()
+            return await salesReport.getProductSalesDetail(payload)
         } catch (error) {
             throw error
         }

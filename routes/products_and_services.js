@@ -120,4 +120,44 @@ router.get('/GetProductKardex', requirePermissions('view_products', { mode: 'any
     }
 })
 
+// Reporte de ventas de productos - Resumen agrupado
+router.get('/GetSalesSummary', requirePermissions('view_products', { mode: 'any' }), upload.none(), async (req, res) => {
+    try {
+        const queries = (req.query || {})
+        const { company_id } = routeLocals(req)
+
+        const resp = await ProductController.GetSalesSummary({
+            company_id,
+            ...queries,
+        })
+        res.status(200).json(SuccessResponse({
+            message: "Resumen de ventas obtenido exitosamente.",
+            payload: resp
+        }))
+    } catch (error) {
+        throw error
+    }
+})
+
+// Reporte de ventas de productos - Detalle por producto
+router.get('/GetProductSalesDetail/:product_id', requirePermissions('view_products', { mode: 'any' }), upload.none(), async (req, res) => {
+    try {
+        const { product_id } = req.params
+        const queries = (req.query || {})
+        const { company_id } = routeLocals(req)
+
+        const resp = await ProductController.GetProductSalesDetail({
+            company_id,
+            product_id,
+            ...queries,
+        })
+        res.status(200).json(SuccessResponse({
+            message: "Detalle de ventas obtenido exitosamente.",
+            payload: resp
+        }))
+    } catch (error) {
+        throw error
+    }
+})
+
 module.exports = router
