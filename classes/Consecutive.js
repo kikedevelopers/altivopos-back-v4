@@ -30,12 +30,12 @@ module.exports = class Consecutive {
         }
     }
 
-    /**
- * Asigna un rango de consecutivos validando que todos estén disponibles
- * @param {string} company_id - ID de la compañía
- * @param {number} count - Cantidad de consecutivos a reservar
- * @returns {Promise<number>} - Consecutivo inicial del rango
- */
+     /**
+     * Asigna un rango de consecutivos validando que todos estén disponibles
+     * @param {string} company_id - ID de la compañía
+     * @param {number} count - Cantidad de consecutivos a reservar
+     * @returns {Promise<number>} - Consecutivo inicial del rango
+     */
     async assignRange(company_id, count) {
         try {
             if (this.isValidObjectId(company_id) === false) {
@@ -49,21 +49,24 @@ module.exports = class Consecutive {
             this.company_id = company_id
 
             let attempts = 0
-            const maxAttempts = 10
+            const maxAttempts = 20 // Aumentado de 10 a 20 para rangos grandes
+            let startFrom = 0 // Punto de inicio para buscar el siguiente rango
 
             while (attempts < maxAttempts) {
-                // Obtener el último consecutivo
-                const { invoice_type } = this.extend_filter || {}
+                // CORRECCIÓN 1: Ordenar por consecutive, NO por createdAt
                 const last_record = await this.model.findOne({
                     company: company_id,
-                    ...this.extend_filter
-                }).sort({
-                    ...(["remission", "order"].includes(invoice_type) ? { [`${invoice_type}_number`]: -1 } : { createdAt: -1 })
+                    ...this.extend_filter,
+                    [this.consecutive_field]: { $gte: startFrom } // Buscar desde el punto de inicio
+                }).sort({ 
+                    [this.consecutive_field]: -1 // ORDENAR POR EL CAMPO CONSECUTIVE
                 }).select({ [this.consecutive_field]: 1 }).lean()
 
                 const lastConsecutive = last_record?.[this.consecutive_field] || 0
-                const startConsecutive = lastConsecutive + 1
+                const startConsecutive = Math.max(lastConsecutive + 1, startFrom)
                 const endConsecutive = startConsecutive + count - 1
+
+                console.log(`[assignRange] Intento ${attempts + 1}: Validando rango ${startConsecutive}-${endConsecutive} (${count} productos)`)
 
                 // Validar que todo el rango esté disponible
                 const existingInRange = await this.model.findOne({
@@ -72,15 +75,17 @@ module.exports = class Consecutive {
                         $gte: startConsecutive,
                         $lte: endConsecutive
                     }
-                }).lean()
+                }).sort({ [this.consecutive_field]: 1 }).lean()
 
                 if (!existingInRange) {
                     // El rango completo está disponible
+                    console.log(`[assignRange] ✓ Rango ${startConsecutive}-${endConsecutive} disponible`)
                     return startConsecutive
                 }
 
-                // Si hay colisión, incrementar el skip y reintentar
-                this.skip = existingInRange[this.consecutive_field] - lastConsecutive + 1
+                // CORRECCIÓN 2: Si hay colisión, buscar desde DESPUÉS del consecutivo que causó la colisión
+                console.log(`[assignRange] ✗ Colisión en consecutivo ${existingInRange[this.consecutive_field]}, buscando siguiente rango...`)
+                startFrom = existingInRange[this.consecutive_field] + 1
                 attempts++
             }
 
