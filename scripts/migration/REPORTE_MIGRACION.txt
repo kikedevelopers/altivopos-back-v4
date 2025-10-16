@@ -1,0 +1,555 @@
+================================================================================
+  REPORTE DE ANÁLISIS DE MIGRACIÓN - SISTEMA POS
+  De: Facillv3 → Facillv4
+  Fecha: 15 de Octubre, 2025
+================================================================================
+
+1. RESUMEN EJECUTIVO
+================================================================================
+
+Este documento detalla el análisis completo para migrar datos de clientes 
+individuales desde la versión 3 (facillv3-back) a la versión 4 (app_backv4) 
+del sistema POS.
+
+Base de Datos: MongoDB
+Backend: Node.js
+Estrategia: Migración cliente por cliente (company_id)
+
+
+2. ANÁLISIS DE COLECCIONES
+================================================================================
+
+2.1 COLECCIONES CON MAPEO DIRECTO (11 colecciones)
+--------------------------------------------------------------------------------
+Estas colecciones tienen estructura similar y requieren transformación mínima:
+
+V3 (Origen)                    →  V4 (Destino)              Complejidad
+--------------------------------------------------------------------------------
+Banks.js                       →  Bank.js                   BAJA
+Categories.js                  →  Category.js               BAJA
+Customers.js                   →  Customer.js               MEDIA
+Employees.js                   →  Employees.js              MEDIA
+Hauliers.js                    →  Hauliers.js               BAJA
+Packaging.js                   →  Packaging.js              BAJA
+Product.js                     →  Product.js                ALTA
+Provider.js                    →  Provider.js               MEDIA
+Purchases.js                   →  Purchases.js              ALTA
+Roles.js                       →  Roles.js                  MEDIA
+Users.js                       →  Users.js                  MEDIA
+
+
+2.2 COLECCIONES CON TRANSFORMACIÓN COMPLEJA (8 colecciones)
+--------------------------------------------------------------------------------
+Requieren lógica de transformación y mapeo de campos:
+
+V3 (Origen)                    →  V4 (Destino)              Complejidad
+--------------------------------------------------------------------------------
+Business.js                    →  Company.js                ALTA
+BusinessSetting.js             →  CompanyConfig.js          ALTA
+Sale.js                        →  Invoices.js               MUY ALTA
+(Sale items embebidos)         →  InvoiceLines.js           MUY ALTA
+ClosingOfTheDay.js             →  DailyCashClose.js         ALTA
+FinancialClosure.js            →  TotalDailyCashClose.js    ALTA
+VariableExpends.js             →  VariableExpense.js        MEDIA
+PurchasePaymentHistory.js      →  PurchasePayments.js       MEDIA
+DynamicBoxes.js/MasterBox.js   →  Pocket.js                 ALTA
+
+
+2.3 COLECCIONES NUEVAS EN V4 (Sin equivalente en V3)
+--------------------------------------------------------------------------------
+Estas colecciones son nuevas funcionalidades que no existían en V3:
+
+- Tables.js                    (Sistema de mesas para Restaurant)
+- TableCategory.js             (Categorías de mesas)
+- FoodStation.js               (Estaciones de comida)
+- VariantRecipes.js            (Recetas y variantes de productos)
+- Movement.js                  (Sistema unificado de movimientos financieros)
+- InvoicePayments.js           (Pagos de facturas separados)
+- DatabaseBackup.js            (Sistema de respaldos)
+- UserActivity.js              (Registro de actividad de usuarios)
+
+ACCIÓN: Estas colecciones se crearán vacías o con datos por defecto.
+
+
+2.4 COLECCIONES DE V3 SIN EQUIVALENTE EN V4
+--------------------------------------------------------------------------------
+Estas colecciones no tienen un equivalente directo en V4:
+
+- BillingModes.js              (Modos de facturación)
+- Branches.js                  (Sucursales - ahora parte de Company)
+- BusinessBalanceSheet.js      (Balance general)
+- BusinessElectronicBillingSetup.js (Configuración facturación electrónica)
+- BusinessTypes.js             (Tipos de negocio)
+- CashierMovementRecord.js     (Registro de movimientos de caja)
+- CashTransfer.js              (Transferencias de efectivo)
+- Cities.js                    (Ciudades - ahora Municipality.js)
+- CreditNotes.js               (Notas de crédito)
+- CustomerType.js              (Tipos de cliente)
+- Deliveries.js                (Entregas)
+- DeliverySalesInformation.js  (Información de ventas a domicilio)
+- FixedCosts.js                (Costos fijos)
+- FixedExpenseRecordHistory.js (Historial de gastos fijos)
+- FreightPayable.js            (Fletes por pagar)
+- Geolocation.js               (Geolocalización)
+- HistoryOfAdvances.js         (Historial de anticipos)
+- HistoryPurchasedProducts.js  (Historial de productos comprados)
+- InventoryHistory.js          (Historial de inventario)
+- InventoryMovementTracking.js (Seguimiento de movimientos)
+- Neighborhoods.js             (Barrios)
+- Notifications.js             (Notificaciones)
+- OrderPurchaseProducts.js     (Órdenes de compra)
+- PaymentsToFixedCost.js       (Pagos a costos fijos)
+- Permissions.js               (Permisos - ahora parte de Roles)
+- ProductSalesHistory.js       (Historial de ventas)
+- ReceiptInvoicesFromOtherBusinesses.js
+- ReceivedInvoices.js
+- ReceivedProductsInvoices.js
+- SalesCreditHistory.js        (Historial de créditos)
+- SummaryOfTheDay.js           (Resumen del día)
+- Tags.js                      (Etiquetas)
+- Tax.js                       (Impuestos)
+- TaxesToPay.js                (Impuestos por pagar)
+- Zone.js                      (Zonas)
+
+ACCIÓN: Evaluar caso por caso si algunos datos deben integrarse en otras 
+colecciones o si se pueden descartar.
+
+
+3. ORDEN DE MIGRACIÓN RECOMENDADO
+================================================================================
+
+FASE 1: DATOS MAESTROS (Configuración base)
+--------------------------------------------------------------------------------
+1. Company                     (Business → Company)
+2. CompanyConfig               (BusinessSetting → CompanyConfig)
+3. Bank                        (Banks → Bank)
+4. Pocket                      (DynamicBoxes/MasterBox → Pocket)
+
+FASE 2: CATÁLOGOS (Datos de referencia)
+--------------------------------------------------------------------------------
+5. Category                    (Categories → Category)
+6. Packaging                   (Packaging → Packaging)
+7. Provider                    (Provider → Provider)
+8. Customer                    (Customers → Customer)
+
+FASE 3: PRODUCTOS (Inventario)
+--------------------------------------------------------------------------------
+9. Product                     (Product → Product)
+   - Incluye: precios, costos, stock, categorías
+   - Nota: VariantRecipes se crea vacío inicialmente
+
+FASE 4: COMPRAS (Historial de compras)
+--------------------------------------------------------------------------------
+10. Purchases                  (Purchases → Purchases)
+11. PurchaseLine               (Desglose de líneas de compra)
+12. PurchasePayments           (PurchasePaymentHistory → PurchasePayments)
+
+FASE 5: VENTAS (Historial de ventas)
+--------------------------------------------------------------------------------
+13. Invoices                   (Sale → Invoices)
+14. InvoiceLines               (Sale.items → InvoiceLines)
+15. InvoicePayments            (Pagos de facturas)
+
+FASE 6: CIERRES (Cierres de caja)
+--------------------------------------------------------------------------------
+16. DailyCashClose             (ClosingOfTheDay → DailyCashClose)
+17. TotalDailyCashClose        (FinancialClosure → TotalDailyCashClose)
+
+FASE 7: GASTOS (Gastos variables)
+--------------------------------------------------------------------------------
+18. VariableExpense            (VariableExpends → VariableExpense)
+
+FASE 8: USUARIOS Y PERMISOS (Seguridad)
+--------------------------------------------------------------------------------
+19. Roles                      (Roles → Roles)
+20. Employees                  (Employees → Employees)
+21. Users                      (Users → Users)
+
+
+4. TRANSFORMACIONES CRÍTICAS
+================================================================================
+
+4.1 BUSINESS → COMPANY
+--------------------------------------------------------------------------------
+Campos a mapear:
+- business_name → name
+- nit → nit
+- address → address
+- phone → phone
+- email → email
+- logo → logo
+
+Campos nuevos en V4:
+- type_point_of_sale (nuevo: referencia a TypePointOfSales)
+- type_regime (nuevo: referencia a TypeRegime)
+- type_liability (nuevo: referencia a TypeLiability)
+- type_organization (nuevo: referencia a TypeOrganization)
+- type_document_identification (nuevo)
+- municipality (nuevo: referencia a Municipality)
+
+ACCIÓN: Asignar valores por defecto o solicitar configuración manual.
+
+
+4.2 SALE → INVOICES + INVOICELINES
+--------------------------------------------------------------------------------
+Esta es la transformación MÁS COMPLEJA:
+
+Sale (V3):
+- Documento único con items embebidos
+- items: [{ product, quantity, price, ... }]
+
+Invoices + InvoiceLines (V4):
+- Documento principal: Invoices
+- Líneas separadas: InvoiceLines (un documento por cada item)
+
+Proceso:
+1. Crear documento en Invoices
+2. Por cada item en Sale.items:
+   - Crear documento en InvoiceLines
+   - Referenciar invoice_id
+   - Mapear campos de producto
+
+Campos críticos:
+- Sale.customer → Invoices.customer
+- Sale.total → Invoices.total
+- Sale.payment_method → Invoices.payment_method
+- Sale.items[].product → InvoiceLines.product
+- Sale.items[].quantity → InvoiceLines.quantity
+
+
+4.3 PRODUCT → PRODUCT
+--------------------------------------------------------------------------------
+Cambios importantes:
+
+V3 (campos embebidos):
+- prices: [{ sale_price, profit, percentage }]
+- stock_quantity (número simple)
+
+V4 (estructura más compleja):
+- prices: [{ sale_price, profit, percentage }]
+- stock: { quantity, min_stock, max_stock }
+- variant_recipes: [ObjectId] (nuevo: referencias a VariantRecipes)
+- sell_out_of_stock: Boolean (nuevo)
+
+ACCIÓN: 
+- Transformar stock_quantity → stock.quantity
+- Inicializar variant_recipes como array vacío
+- Establecer sell_out_of_stock según lógica de negocio
+
+
+4.4 DYNAMICBOXES/MASTERBOX → POCKET
+--------------------------------------------------------------------------------
+V3 tiene dos colecciones separadas para cajas:
+- DynamicBoxes: Cajas dinámicas
+- MasterBox: Caja principal
+
+V4 unifica en una sola colección:
+- Pocket: Todos los bolsillos/cajas
+
+Proceso:
+1. Migrar MasterBox como Pocket principal
+2. Migrar DynamicBoxes como Pockets adicionales
+3. Establecer relaciones correctas
+
+
+5. VALIDACIONES REQUERIDAS
+================================================================================
+
+5.1 PRE-MIGRACIÓN
+--------------------------------------------------------------------------------
+✓ Verificar que company_id existe en V3
+✓ Verificar que company_id NO existe en V4 (evitar duplicados)
+✓ Verificar integridad de referencias (productos, clientes, etc.)
+✓ Verificar que no hay datos corruptos
+✓ Crear backup de V4 antes de iniciar
+
+5.2 DURANTE MIGRACIÓN
+--------------------------------------------------------------------------------
+✓ Validar cada documento antes de insertar
+✓ Verificar referencias cruzadas
+✓ Mantener log detallado de operaciones
+✓ Implementar transacciones donde sea posible
+
+5.3 POST-MIGRACIÓN
+--------------------------------------------------------------------------------
+✓ Verificar conteo de documentos migrados
+✓ Verificar totales (ventas, compras, inventario)
+✓ Verificar referencias (que no haya ObjectIds rotos)
+✓ Generar reporte de migración
+✓ Validar datos críticos manualmente
+
+
+6. ESTRATEGIAS DE IMPLEMENTACIÓN
+================================================================================
+
+OPCIÓN 1: SCRIPT CLI (RECOMENDADA) ⭐
+--------------------------------------------------------------------------------
+Ventajas:
++ Rápido de implementar
++ Fácil de ejecutar y depurar
++ Control total del proceso
++ Ideal para migraciones individuales
++ No requiere interfaz gráfica
+
+Desventajas:
+- Requiere acceso a terminal
+- No es amigable para usuarios no técnicos
+
+Comando:
+node scripts/migration/migrate-client.js --company-id=<ID>
+
+
+OPCIÓN 2: ENDPOINT API REST
+--------------------------------------------------------------------------------
+Ventajas:
++ Puede integrarse con herramientas externas
++ Permite automatización
++ Fácil de monitorear con herramientas HTTP
+
+Desventajas:
+- Requiere servidor en ejecución
+- Posibles timeouts en migraciones largas
+
+Endpoint:
+POST /api/migration/migrate-client
+Body: { company_id: "xxx", options: {...} }
+
+
+OPCIÓN 3: INTERFAZ GRÁFICA WEB
+--------------------------------------------------------------------------------
+Ventajas:
++ Amigable para usuarios no técnicos
++ Visualización del progreso en tiempo real
++ Historial de migraciones
++ Puede incluir validaciones visuales
+
+Desventajas:
+- Requiere más tiempo de desarrollo
+- Mayor complejidad
+- Requiere autenticación y permisos
+
+Componentes:
+- Panel de administración
+- Formulario de selección de cliente
+- Barra de progreso
+- Log en tiempo real
+- Reporte de resultados
+
+
+OPCIÓN 4: SCRIPT BATCH AUTOMATIZADO
+--------------------------------------------------------------------------------
+Ventajas:
++ Migra múltiples clientes de una vez
++ Útil para migraciones masivas
++ Puede programarse para ejecutarse en horarios específicos
+
+Desventajas:
+- Menos control individual
+- Mayor riesgo si hay errores
+- Difícil de detener una vez iniciado
+
+
+7. ESTRUCTURA DE ARCHIVOS PROPUESTA
+================================================================================
+
+app_backv4/
+├── scripts/
+│   └── migration/
+│       ├── migrate-client.js              # Script principal
+│       ├── config.js                      # Configuración de conexiones
+│       │
+│       ├── mappers/                       # Transformadores de datos
+│       │   ├── company.mapper.js
+│       │   ├── company-config.mapper.js
+│       │   ├── bank.mapper.js
+│       │   ├── pocket.mapper.js
+│       │   ├── category.mapper.js
+│       │   ├── packaging.mapper.js
+│       │   ├── provider.mapper.js
+│       │   ├── customer.mapper.js
+│       │   ├── product.mapper.js
+│       │   ├── purchase.mapper.js
+│       │   ├── invoice.mapper.js
+│       │   ├── daily-cash-close.mapper.js
+│       │   ├── variable-expense.mapper.js
+│       │   ├── role.mapper.js
+│       │   ├── employee.mapper.js
+│       │   └── user.mapper.js
+│       │
+│       ├── validators/                    # Validadores
+│       │   ├── pre-migration.validator.js
+│       │   ├── data.validator.js
+│       │   └── post-migration.validator.js
+│       │
+│       ├── utils/                         # Utilidades
+│       │   ├── logger.js
+│       │   ├── rollback.js
+│       │   ├── progress.js
+│       │   └── report-generator.js
+│       │
+│       └── REPORTE_MIGRACION.txt          # Este documento
+
+
+8. RIESGOS Y MITIGACIONES
+================================================================================
+
+RIESGO 1: Pérdida de datos durante la migración
+--------------------------------------------------------------------------------
+Probabilidad: MEDIA
+Impacto: CRÍTICO
+
+Mitigación:
+✓ Crear backup completo de V4 antes de iniciar
+✓ Implementar transacciones de MongoDB
+✓ Implementar sistema de rollback
+✓ No eliminar datos de V3 (mantener como respaldo)
+
+
+RIESGO 2: Referencias rotas entre documentos
+--------------------------------------------------------------------------------
+Probabilidad: ALTA
+Impacto: ALTO
+
+Mitigación:
+✓ Mantener mapeo de IDs antiguos → nuevos
+✓ Validar referencias antes de insertar
+✓ Implementar verificación post-migración
+✓ Generar reporte de referencias faltantes
+
+
+RIESGO 3: Datos incompatibles o corruptos
+--------------------------------------------------------------------------------
+Probabilidad: MEDIA
+Impacto: MEDIO
+
+Mitigación:
+✓ Validar datos antes de migrar
+✓ Implementar manejo de errores robusto
+✓ Registrar datos problemáticos en log
+✓ Permitir migración parcial (omitir documentos con errores)
+
+
+RIESGO 4: Timeout en migraciones grandes
+--------------------------------------------------------------------------------
+Probabilidad: BAJA
+Impacto: MEDIO
+
+Mitigación:
+✓ Implementar migración por lotes (batch)
+✓ Permitir pausar y reanudar
+✓ Mostrar progreso en tiempo real
+✓ Optimizar consultas de base de datos
+
+
+RIESGO 5: Diferencias en lógica de negocio
+--------------------------------------------------------------------------------
+Probabilidad: ALTA
+Impacto: ALTO
+
+Mitigación:
+✓ Documentar todas las diferencias
+✓ Solicitar validación manual de datos críticos
+✓ Implementar flags de "migrado" para revisión posterior
+✓ Generar reporte de campos no mapeados
+
+
+9. ESTIMACIÓN DE TIEMPO
+================================================================================
+
+DESARROLLO DEL SISTEMA DE MIGRACIÓN
+--------------------------------------------------------------------------------
+- Configuración y estructura base:        2-3 horas
+- Mappers básicos (11 colecciones):       8-10 horas
+- Mappers complejos (8 colecciones):      12-16 horas
+- Sistema de validación:                  4-6 horas
+- Sistema de rollback:                    3-4 horas
+- Logger y reportes:                      2-3 horas
+- Pruebas y ajustes:                      6-8 horas
+                                          ─────────────
+TOTAL DESARROLLO:                         37-50 horas
+
+
+EJECUCIÓN POR CLIENTE
+--------------------------------------------------------------------------------
+- Cliente pequeño (<1000 documentos):     5-10 minutos
+- Cliente mediano (1000-10000 docs):      15-30 minutos
+- Cliente grande (>10000 documentos):     30-60 minutos
+
+Nota: Tiempos estimados para ejecución automatizada. 
+      Validación manual puede requerir tiempo adicional.
+
+
+10. RECOMENDACIONES FINALES
+================================================================================
+
+1. IMPLEMENTAR OPCIÓN 1 (Script CLI)
+   Es la más práctica para migraciones controladas cliente por cliente.
+
+2. CREAR AMBIENTE DE PRUEBAS
+   Probar la migración con datos de prueba antes de migrar clientes reales.
+
+3. MIGRAR EN HORARIOS DE BAJA ACTIVIDAD
+   Evitar migrar durante horarios pico de uso del sistema.
+
+4. MANTENER V3 OPERATIVO
+   No desconectar V3 hasta verificar que V4 funciona correctamente.
+
+5. CAPACITAR AL EQUIPO
+   Asegurar que el equipo entienda las diferencias entre V3 y V4.
+
+6. DOCUMENTAR CAMBIOS
+   Mantener registro de todas las decisiones tomadas durante la migración.
+
+7. VALIDACIÓN MANUAL
+   Después de cada migración, validar manualmente datos críticos:
+   - Totales de inventario
+   - Saldos de clientes
+   - Histórico de ventas
+   - Configuración de la empresa
+
+8. SOPORTE POST-MIGRACIÓN
+   Estar disponible para resolver problemas durante los primeros días.
+
+
+11. CHECKLIST DE MIGRACIÓN
+================================================================================
+
+ANTES DE INICIAR:
+□ Backup completo de V4
+□ Verificar conexión a ambas bases de datos
+□ Verificar que company_id existe en V3
+□ Verificar que company_id NO existe en V4
+□ Notificar al cliente sobre la migración
+□ Programar ventana de mantenimiento
+
+DURANTE LA MIGRACIÓN:
+□ Monitorear logs en tiempo real
+□ Verificar progreso de cada fase
+□ Anotar cualquier error o advertencia
+□ Mantener comunicación con el cliente
+
+DESPUÉS DE LA MIGRACIÓN:
+□ Verificar conteo de documentos
+□ Validar referencias cruzadas
+□ Verificar totales críticos
+□ Generar reporte de migración
+□ Validar funcionalidad en V4
+□ Obtener aprobación del cliente
+□ Mantener V3 como respaldo por 30 días
+
+
+12. CONTACTO Y SOPORTE
+================================================================================
+
+Para dudas o problemas durante la migración:
+- Revisar logs en: scripts/migration/logs/
+- Consultar documentación técnica
+- Contactar al equipo de desarrollo
+
+
+================================================================================
+FIN DEL REPORTE
+================================================================================
+
+Generado: 15 de Octubre, 2025
+Versión: 1.0

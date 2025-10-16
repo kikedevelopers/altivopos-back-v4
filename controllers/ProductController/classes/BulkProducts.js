@@ -34,16 +34,16 @@ module.exports = class BulkProducts {
         const ValidateProduct = require('./ValidateProduct')
         const validateProduct = new ValidateProduct()
         const schema = validateProduct.schema({
-            pick: { 
-                name: true, 
-                description: true, 
+            pick: {
+                name: true,
+                description: true,
                 category: true, // Agregamos el campo category
-                packaging: true, 
-                stock: true, 
-                min_stock: true, 
-                skucode: true, 
-                barcode: true, 
-                cost: true, 
+                packaging: true,
+                stock: true,
+                min_stock: true,
+                skucode: true,
+                barcode: true,
+                cost: true,
                 prices: true,
                 isCompound: true
             }
@@ -51,7 +51,7 @@ module.exports = class BulkProducts {
         const array_schema = z.array(schema).min(1, { message: "Añade al menos un item a la lista para continuar." })
         const { success, data, error } = array_schema.safeParse(collection)
         if (success === false) throw new this.HttpError(error.issues.map(err => err.message).join(', '), 400, 'VALIDATION_ERROR')
-        
+
         return data
     }
 
@@ -74,14 +74,14 @@ module.exports = class BulkProducts {
 
     normalizePrices(item_object, cost) {
         const prices = []
-        
+
         // Buscar directamente usando los nombres de columna del Excel
         const price1 = item_object['precio_de_venta_1']
         const price2 = item_object['precio_de_venta_2']
         const price3 = item_object['precio_de_venta_3']
-        
+
         const baseCost = Number(cost || 0)
-        
+
         if (price1 !== undefined && price1 !== null && price1 !== '') {
             const salePrice = Number(price1)
             const profit = salePrice - baseCost
@@ -136,12 +136,12 @@ module.exports = class BulkProducts {
                 const prices = this.normalizePrices(item, item['costo'] || item['cost'])
                 new_object.prices = prices
                 new_object.min_stock = item['stock_minimo'] || item['min_stock']
-                
+
                 // Asegurar que los campos skucode y barcode se conserven
                 if (!new_object.skucode && (item['codigo_sku'] || item['skucode'])) {
                     new_object.skucode = item['codigo_sku'] || item['skucode'] || ""
                 }
-                
+
                 if (!new_object.barcode && (item['codigo_de_barra'] || item['codigo_de_barras'] || item['barcode'])) {
                     const raw = item['codigo_de_barra'] || item['codigo_de_barras'] || item['barcode']
                     const normalized = String(raw).trim()
@@ -149,7 +149,7 @@ module.exports = class BulkProducts {
                         new_object.barcode = normalized
                     }
                 }
-                
+
                 // Si el barcode queda vacío, eliminar el campo para no violar el índice único parcial
                 if (typeof new_object.barcode === 'string' && new_object.barcode.trim() === '') {
                     delete new_object.barcode
@@ -184,7 +184,7 @@ module.exports = class BulkProducts {
             }
 
             const normalizedName = String(packagingName).trim();
-            
+
             if (!normalizedName) {
                 return undefined;
             }
@@ -198,7 +198,7 @@ module.exports = class BulkProducts {
             if (packaging) {
                 return packaging._id.toString();
             }
-            
+
             // Crear directamente el empaque
             packaging = await PackagingModel.create({
                 name: normalizedName,
@@ -209,7 +209,7 @@ module.exports = class BulkProducts {
                     name: `${user.name} ${user.last_name || ''}`.trim()
                 } : undefined
             });
-            
+
             return packaging._id.toString();
         } catch (error) {
             return undefined;
@@ -241,7 +241,7 @@ module.exports = class BulkProducts {
             if (category) {
                 return category._id.toString();
             }
-            
+
             category = await CategoryModel.create({
                 name: normalizedName,
                 company: company_id,
@@ -251,7 +251,7 @@ module.exports = class BulkProducts {
                 },
                 isArchived: false
             });
-            
+
             return category._id.toString();
         } catch (error) {
             return null;
@@ -389,7 +389,9 @@ module.exports = class BulkProducts {
                 if (newProducts.length > 0) {
                     const Consecutive = require("../../../classes/Consecutive")
                     const consecutiveInstance = new Consecutive({ mongoose_model: require("../../../database/models/Product") })
-                    const initial_consecutive = await consecutiveInstance.assign(company_id)
+                    // Usar assignRange para reservar un rango completo de consecutivos
+                    const initial_consecutive = await consecutiveInstance.assignRange(company_id, newProducts.length)
+                    console.log("🚀 ~ file: BulkProducts.js:393 ~ initial_consecutive:", initial_consecutive)
 
                     const insertOps = newProducts.map((item, index) => {
                         const document = { ...item, consecutive: (initial_consecutive + index), company: company_id }
