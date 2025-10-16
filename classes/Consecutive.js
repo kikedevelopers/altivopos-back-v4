@@ -65,8 +65,6 @@ module.exports = class Consecutive {
                 const startConsecutive = lastConsecutive + 1
                 const endConsecutive = startConsecutive + count - 1
 
-                console.log(`[assignRange] Intento ${attempts + 1}: Validando rango ${startConsecutive}-${endConsecutive} para ${count} productos`)
-
                 // Validar que todo el rango esté disponible
                 const existingInRange = await this.model.findOne({
                     company: company_id,
@@ -78,12 +76,10 @@ module.exports = class Consecutive {
 
                 if (!existingInRange) {
                     // El rango completo está disponible
-                    console.log(`[assignRange] ✓ Rango ${startConsecutive}-${endConsecutive} disponible`)
                     return startConsecutive
                 }
 
                 // Si hay colisión, incrementar el skip y reintentar
-                console.log(`[assignRange] ✗ Colisión detectada en consecutivo ${existingInRange[this.consecutive_field]}`)
                 this.skip = existingInRange[this.consecutive_field] - lastConsecutive + 1
                 attempts++
             }
@@ -107,9 +103,6 @@ module.exports = class Consecutive {
             const last_record = await this.model.findOne({ company: company_id, ...this.extend_filter }).sort({
                 ...(["remission", "order"].includes(invoice_type) ? { [`${invoice_type}_number`]: -1 } : { createdAt: -1 })
             }).select({ [this.consecutive_field]: 1 }).lean()
-            console.log("🚀 ~ file: C{ company: company_id, ...this.extend_filter }", { company: company_id, ...this.extend_filter }, {
-                ...(["remission", "order"].includes(invoice_type) ? { [`${invoice_type}_number`]: -1 } : { createdAt: -1 })
-            }, { [this.consecutive_field]: 1 })
             const data = (last_record || {})
             const consecutive = data[this.consecutive_field]
 
