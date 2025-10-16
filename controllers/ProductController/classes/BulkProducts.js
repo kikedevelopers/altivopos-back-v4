@@ -391,7 +391,6 @@ module.exports = class BulkProducts {
                     const consecutiveInstance = new Consecutive({ mongoose_model: require("../../../database/models/Product") })
                     // Usar assignRange para reservar un rango completo de consecutivos
                     const initial_consecutive = await consecutiveInstance.assignRange(company_id, newProducts.length)
-                    console.log("🚀 ~ file: BulkProducts.js:393 ~ initial_consecutive:", initial_consecutive)
 
                     const insertOps = newProducts.map((item, index) => {
                         const document = { ...item, consecutive: (initial_consecutive + index), company: company_id }
