@@ -59,7 +59,7 @@ class PreMigrationValidator {
             // Verificar productos sin categoría
             const ProductModel = v3Connection.model('Product');
             const productsWithoutCategory = await ProductModel.countDocuments({
-                company: companyId,
+                business: companyId, // V3 usa 'business'
                 category: { $exists: false }
             });
             
@@ -68,17 +68,78 @@ class PreMigrationValidator {
                 checks.push({ type: 'warning', message: `${productsWithoutCategory} productos sin categoría` });
             }
             
-            // Verificar ventas sin cliente
-            const SaleModel = v3Connection.model('Sale');
-            const salesWithoutCustomer = await SaleModel.countDocuments({
-                company: companyId,
-                customer: { $exists: false }
+            // Verificar que existen usuarios (necesarios para created_by en V4)
+            const UserModel = v3Connection.model('User');
+            const usersCount = await UserModel.countDocuments({});
+            
+            if (usersCount === 0) {
+                logger.error('No hay usuarios en V3. Se necesita al menos un usuario para la migración.');
+                checks.push({ type: 'error', message: 'No hay usuarios en V3' });
+                return { valid: false, checks };
+            } else {
+                logger.success(`${usersCount} usuarios encontrados en V3`);
+                checks.push({ type: 'success', message: `${usersCount} usuarios encontrados` });
+            }
+            
+            // Verificar compras sin items
+            const PurchaseModel = v3Connection.model('Purchases');
+            const HistoryPurchasedProductsModel = v3Connection.model('HistoryPurchasedProducts');
+            
+            const purchases = await PurchaseModel.find({ business: companyId }).select('_id');
+            let purchasesWithoutItems = 0;
+            
+            for (const purchase of purchases) {
+                const itemsCount = await HistoryPurchasedProductsModel.countDocuments({
+                    purchaseId: purchase._id
+                });
+                if (itemsCount === 0) {
+                    purchasesWithoutItems++;
+                }
+            }
+            
+            if (purchasesWithoutItems > 0) {
+                logger.warning(`${purchasesWithoutItems} compras sin items`);
+                checks.push({ type: 'warning', message: `${purchasesWithoutItems} compras sin items` });
+            }
+            
+            // Verificar proveedores sin nombre
+            const ProviderModel = v3Connection.model('Provider');
+            const providersWithoutName = await ProviderModel.countDocuments({
+                business: companyId,
+                name: { $exists: false }
             });
             
-            if (salesWithoutCustomer > 0) {
-                logger.warning(`${salesWithoutCustomer} ventas sin cliente`);
-                checks.push({ type: 'warning', message: `${salesWithoutCustomer} ventas sin cliente` });
+            if (providersWithoutName > 0) {
+                logger.warning(`${providersWithoutName} proveedores sin nombre`);
+                checks.push({ type: 'warning', message: `${providersWithoutName} proveedores sin nombre` });
             }
+            
+            // Verificar clientes sin nombre
+            const CustomerModel = v3Connection.model('Customer');
+            const customersWithoutName = await CustomerModel.countDocuments({
+                business: companyId,
+                name: { $exists: false }
+            });
+            
+            if (customersWithoutName > 0) {
+                logger.warning(`${customersWithoutName} clientes sin nombre`);
+                checks.push({ type: 'warning', message: `${customersWithoutName} clientes sin nombre` });
+            }
+            
+            // Resumen de datos a migrar
+            const productsCount = await ProductModel.countDocuments({ business: companyId });
+            const customersCount = await CustomerModel.countDocuments({ business: companyId });
+            const providersCount = await ProviderModel.countDocuments({ business: companyId });
+            const purchasesCount = await PurchaseModel.countDocuments({ business: companyId });
+            
+            logger.info('='.repeat(60));
+            logger.info('RESUMEN DE DATOS A MIGRAR:');
+            logger.info(`  - Productos: ${productsCount}`);
+            logger.info(`  - Clientes: ${customersCount}`);
+            logger.info(`  - Proveedores: ${providersCount}`);
+            logger.info(`  - Compras: ${purchasesCount}`);
+            logger.info(`  - Usuarios: ${usersCount}`);
+            logger.info('='.repeat(60));
             
             logger.success('Validación de integridad completada');
             return { valid: true, checks };
@@ -116,6 +177,53 @@ class PreMigrationValidator {
     }
 
     /**
+     * Valida que existen los modelos necesarios
+     */
+    async validateModelsExist(v3Connection, v4Connection) {
+        try {
+            logger.info('Validando modelos de Mongoose...');
+            
+            const v3Models = [
+                'Business', 'Product', 'Customer', 'Provider', 'Purchases', 
+                'HistoryPurchasedProducts', 'User', 'Roles', 'VariableExpends',
+                'ClosingOfTheDay', 'FinancialClosure', 'PurchasePaymentHistory'
+            ];
+            
+            const v4Models = [
+                'Company', 'Product', 'Customer', 'Provider', 'Purchase',
+                'PurchaseLine', 'Users', 'Roles', 'VariableExpense',
+                'DailyCashClose', 'TotalDailyCashClose', 'PurchasePayments'
+            ];
+            
+            // Verificar V3
+            for (const modelName of v3Models) {
+                try {
+                    v3Connection.model(modelName);
+                } catch (error) {
+                    logger.error(`Modelo V3 '${modelName}' no encontrado`);
+                    return false;
+                }
+            }
+            
+            // Verificar V4
+            for (const modelName of v4Models) {
+                try {
+                    v4Connection.model(modelName);
+                } catch (error) {
+                    logger.error(`Modelo V4 '${modelName}' no encontrado`);
+                    return false;
+                }
+            }
+            
+            logger.success('Todos los modelos necesarios están disponibles');
+            return true;
+        } catch (error) {
+            logger.error('Error al validar modelos', error);
+            return false;
+        }
+    }
+
+    /**
      * Ejecuta todas las validaciones pre-migración
      */
     async validateAll(v3Connection, v4Connection, companyId) {
@@ -125,6 +233,7 @@ class PreMigrationValidator {
         
         const results = {
             connections: false,
+            modelsExist: false,
             companyExistsV3: false,
             companyNotExistsV4: false,
             dataIntegrity: { valid: false, checks: [] }
@@ -137,22 +246,33 @@ class PreMigrationValidator {
             return { valid: false, results };
         }
         
-        // 2. Validar company existe en V3
+        // 2. Validar modelos existen
+        results.modelsExist = await this.validateModelsExist(v3Connection, v4Connection);
+        if (!results.modelsExist) {
+            logger.error('Validación de modelos falló. Abortando migración.');
+            return { valid: false, results };
+        }
+        
+        // 3. Validar company existe en V3
         results.companyExistsV3 = await this.validateCompanyExistsInV3(v3Connection, companyId);
         if (!results.companyExistsV3) {
             logger.error('Company no existe en V3. Abortando migración.');
             return { valid: false, results };
         }
         
-        // 3. Validar company NO existe en V4
+        // 4. Validar company NO existe en V4
         results.companyNotExistsV4 = await this.validateCompanyNotExistsInV4(v4Connection, companyId);
         if (!results.companyNotExistsV4) {
             logger.error('Company ya existe en V4. Abortando migración.');
             return { valid: false, results };
         }
         
-        // 4. Validar integridad de datos
+        // 5. Validar integridad de datos
         results.dataIntegrity = await this.validateDataIntegrity(v3Connection, companyId);
+        if (!results.dataIntegrity.valid) {
+            logger.error('Validación de integridad falló. Abortando migración.');
+            return { valid: false, results };
+        }
         
         logger.info('='.repeat(80));
         logger.success('TODAS LAS VALIDACIONES PRE-MIGRACIÓN COMPLETADAS');

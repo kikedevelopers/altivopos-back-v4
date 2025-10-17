@@ -1,5 +1,7 @@
 /**
  * Mapper para transformar Roles (V3) → Roles (V4)
+ * V3: Roles tiene business, name, internalName, createdBy, privileges, status, permissions
+ * V4: Roles tiene company, name, internalName, createdBy, privileges, status, permissions, isArchived
  */
 
 class RoleMapper {
@@ -11,21 +13,24 @@ class RoleMapper {
 
         return {
             _id: roleDoc._id,
-            company: roleDoc.company,
+            company: roleDoc.business, // V3: business → V4: company
             name: roleDoc.name || '',
-            internalName: roleDoc.internalName || roleDoc.internal_name || '',
-            description: roleDoc.description || '',
+            internalName: roleDoc.internalName || '',
             
-            // Privilegios y permisos
+            // Creador (mismo formato en V3 y V4)
+            createdBy: roleDoc.createdBy || 'user',
+            
+            // Privilegios y permisos (mismo formato en V3 y V4)
             privileges: roleDoc.privileges || 'limited',
             permissions: roleDoc.permissions || [],
             
-            // Estado
+            // Estado (mismo formato en V3 y V4)
             status: roleDoc.status || 'active',
             
-            // Campos de auditoría
-            createdBy: roleDoc.createdBy || roleDoc.created_by || null,
-            isArchived: roleDoc.isArchived || false,
+            // Campo nuevo en V4
+            isArchived: false, // V3 no tiene isArchived
+            
+            // Timestamps
             createdAt: roleDoc.createdAt || new Date(),
             updatedAt: new Date()
         };
@@ -43,6 +48,18 @@ class RoleMapper {
 
         if (!transformedDoc.company) {
             errors.push('La empresa es requerida');
+        }
+
+        if (!transformedDoc.createdBy || !['system', 'user'].includes(transformedDoc.createdBy)) {
+            errors.push('El campo createdBy debe ser "system" o "user"');
+        }
+
+        if (!transformedDoc.privileges || !['all', 'limited'].includes(transformedDoc.privileges)) {
+            errors.push('El campo privileges debe ser "all" o "limited"');
+        }
+
+        if (!transformedDoc.status || !['active', 'locked'].includes(transformedDoc.status)) {
+            errors.push('El campo status debe ser "active" o "locked"');
         }
 
         return {

@@ -1,7 +1,10 @@
+const mongoose = require('mongoose');
 const idMapper = require('../utils/id-mapper');
 
 /**
  * Mapper para transformar Product (V3) → Product (V4)
+ * V3: Product tiene business, category (objeto), packaging (objeto), provider, compound, skuCode, barCode
+ * V4: Product tiene company, category (ObjectId), packaging (ObjectId), isCompound, skucode, barcode
  */
 
 class ProductMapper {
@@ -11,63 +14,65 @@ class ProductMapper {
     transform(productDoc) {
         if (!productDoc) return null;
 
-        // Transformar stock de número simple a objeto
-        const stock = {
-            quantity: productDoc.stock_quantity || 0,
-            min_stock: productDoc.min_stock || 0,
-            max_stock: productDoc.max_stock || null
-        };
-
-        // Mapear categoría si existe
+        // Mapear categoría (V3: objeto → V4: ObjectId)
         let category = null;
-        if (productDoc.category) {
-            category = idMapper.get('Category', productDoc.category.toString());
+        if (productDoc.category && productDoc.category._id) {
+            category = idMapper.get('Category', productDoc.category._id.toString());
         }
 
-        // Mapear proveedor si existe
-        let provider = null;
-        if (productDoc.provider) {
-            provider = idMapper.get('Provider', productDoc.provider.toString());
-        }
-
-        // Mapear empaque si existe
+        // Mapear empaque (V3: objeto → V4: ObjectId)
         let packaging = null;
-        if (productDoc.packaging) {
-            packaging = idMapper.get('Packaging', productDoc.packaging.toString());
+        if (productDoc.packaging && productDoc.packaging._id) {
+            packaging = idMapper.get('Packaging', productDoc.packaging._id.toString());
+        }
+
+        // Transformar imágenes (V3: [String] → V4: [{ _id, url, thumbnail, order }])
+        let images = [];
+        if (productDoc.images && Array.isArray(productDoc.images)) {
+            images = productDoc.images.map((url, index) => ({
+                _id: new mongoose.Types.ObjectId(),
+                url: url,
+                thumbnail: url, // V3 no tiene thumbnail separado
+                order: index
+            }));
         }
 
         return {
             _id: productDoc._id,
-            company: productDoc.company,
+            company: productDoc.business, // V3: business → V4: company
             name: productDoc.name || '',
-            description: productDoc.description || '',
-            sku: productDoc.sku || '',
-            barcode: productDoc.barcode || '',
+            description: '', // V3 no tiene description
             
-            // Precios (mantener estructura)
-            prices: productDoc.prices || [],
+            // Stock (V3: stock Number → V4: stock Number)
+            stock: productDoc.stock || 0,
+            min_stock: productDoc.lowStockAlert || 0, // V3: lowStockAlert → V4: min_stock
+            
+            // Códigos (V3: skuCode, barCode → V4: skucode, barcode)
+            skucode: productDoc.skuCode || '',
+            barcode: productDoc.barCode || '',
+            
+            // Precios y costo
             cost: productDoc.cost || 0,
+            prices: productDoc.prices || [],
             
-            // Stock transformado
-            stock: stock,
+            // Recetas (V3 no tiene recipes, inicializar vacío)
+            recipes: [],
+            variant_recipes: [],
+            
+            // Tipo de producto (V3: compound → V4: isCompound)
+            isCompound: productDoc.compound || false,
             
             // Referencias mapeadas
             category: category,
-            provider: provider,
             packaging: packaging,
             
-            // Campos nuevos en V4
-            variant_recipes: [], // Inicializar vacío
-            sell_out_of_stock: productDoc.sell_out_of_stock || false,
+            // Consecutivo
+            consecutive: productDoc.consecutive || 1,
             
-            // Tipo de producto
-            product_type: productDoc.isCompound ? 'compound' : 'simple',
+            // Imágenes transformadas
+            images: images,
             
-            // Imágenes
-            images: productDoc.images || [],
-            
-            // Campos de auditoría
-            created_by: productDoc.created_by || null,
+            // Auditoría
             isArchived: productDoc.isArchived || false,
             createdAt: productDoc.createdAt || new Date(),
             updatedAt: new Date()
@@ -88,8 +93,24 @@ class ProductMapper {
             errors.push('La empresa es requerida');
         }
 
-        if (transformedDoc.prices && transformedDoc.prices.length === 0) {
+        if (transformedDoc.cost === undefined || transformedDoc.cost < 0) {
+            errors.push('El costo no puede ser negativo');
+        }
+
+        if (!transformedDoc.prices || transformedDoc.prices.length === 0) {
             errors.push('El producto debe tener al menos un precio');
+        }
+
+        if (!transformedDoc.consecutive || transformedDoc.consecutive < 1) {
+            errors.push('El consecutivo es requerido y debe ser mayor a 0');
+        }
+
+        if (transformedDoc.stock === undefined || transformedDoc.stock < 0) {
+            errors.push('El stock no puede ser negativo');
+        }
+
+        if (transformedDoc.min_stock === undefined || transformedDoc.min_stock < 0) {
+            errors.push('El stock mínimo no puede ser negativo');
         }
 
         return {

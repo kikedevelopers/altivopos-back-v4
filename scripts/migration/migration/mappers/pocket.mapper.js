@@ -1,33 +1,40 @@
 /**
- * Mapper para transformar DynamicBoxes/MasterBox (V3) → Pocket (V4)
+ * Mapper para transformar DynamicBoxes (V3) → Pocket (V4)
+ * V3: DynamicBoxes tiene business, name, amount, user
+ * V4: Pocket tiene company, name, balance, created_by, isArchived
  */
 
 class PocketMapper {
     /**
-     * Transforma un documento de DynamicBoxes o MasterBox V3 a Pocket V4
+     * Transforma un documento de DynamicBoxes V3 a Pocket V4
      */
-    transform(boxDoc, isMasterBox = false) {
+    transform(boxDoc) {
         if (!boxDoc) return null;
+
+        // Transformar user → created_by
+        let created_by = null;
+        if (boxDoc.user && boxDoc.user._id) {
+            created_by = {
+                _id: boxDoc.user._id,
+                name: `${boxDoc.user.name || ''} ${boxDoc.user.lastName || ''}`.trim()
+            };
+        }
 
         return {
             _id: boxDoc._id,
-            company: boxDoc.company,
-            name: boxDoc.name || (isMasterBox ? 'Caja Principal' : ''),
-            description: boxDoc.description || '',
+            company: boxDoc.business, // V3: business → V4: company
+            name: boxDoc.name || '',
             
-            // Balance inicial
-            initial_balance: boxDoc.initial_balance || 0,
-            current_balance: boxDoc.current_balance || boxDoc.balance || 0,
+            // V3: amount → V4: balance
+            balance: boxDoc.amount || 0,
             
-            // Tipo de bolsillo
-            pocket_type: isMasterBox ? 'main' : 'secondary',
+            // V3: user → V4: created_by
+            created_by: created_by,
             
-            // Estado
-            is_active: boxDoc.is_active !== undefined ? boxDoc.is_active : true,
+            // Estado (no existe en V3)
+            isArchived: false,
             
-            // Campos de auditoría
-            created_by: boxDoc.created_by || null,
-            isArchived: boxDoc.isArchived || false,
+            // Timestamps
             createdAt: boxDoc.createdAt || new Date(),
             updatedAt: new Date()
         };
@@ -45,6 +52,14 @@ class PocketMapper {
 
         if (!transformedDoc.company) {
             errors.push('La empresa es requerida');
+        }
+
+        if (!transformedDoc.created_by || !transformedDoc.created_by._id) {
+            errors.push('El usuario creador es requerido');
+        }
+
+        if (transformedDoc.balance === undefined || transformedDoc.balance < 0) {
+            errors.push('El balance no puede ser negativo');
         }
 
         return {

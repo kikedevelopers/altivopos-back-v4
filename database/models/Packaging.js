@@ -19,7 +19,7 @@ const schema = new mongoose.Schema({
         type: mongoose.Schema.Types.ObjectId,
         required: true,
     },
-}, { collection: "packaging", versionKey: false });
+}, {collection: "packaging", versionKey: false, timestamps: true  });
 
 schema.index({ company: 1, });
 schema.index({ name: 1, company: 1 }, { unique: true });

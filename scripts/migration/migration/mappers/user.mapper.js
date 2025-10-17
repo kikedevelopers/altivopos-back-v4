@@ -2,54 +2,52 @@ const idMapper = require('../utils/id-mapper');
 
 /**
  * Mapper para transformar Users (V3) → Users (V4)
+ * V3: Users tiene name, lastName, email, password, rol, active, verifiedAccount
+ * V4: Users tiene name, last_name, email, password, company, user_type, phone_number, balance
+ * 
+ * NOTA: V3 NO tiene campo company, se debe pasar como parámetro
  */
 
 class UserMapper {
     /**
      * Transforma un documento de Users V3 a Users V4
+     * @param {Object} userDoc - Documento de usuario de V3
+     * @param {ObjectId} companyId - ID de la empresa a asignar (V3 no tiene company)
      */
-    transform(userDoc) {
+    transform(userDoc, companyId = null) {
         if (!userDoc) return null;
 
-        // Mapear empresa si existe
-        let company = null;
-        if (userDoc.company) {
-            company = userDoc.company; // Ya debería estar migrada con el mismo ID
-        }
-
-        // Mapear rol si existe
-        let role = null;
-        if (userDoc.role) {
-            role = idMapper.get('Role', userDoc.role.toString());
-        }
+        // Determinar user_type basado en rol (si existe)
+        let user_type = 'user'; // Por defecto
+        // En V3 no podemos saber el tipo sin consultar el rol, usar 'user' por defecto
 
         return {
             _id: userDoc._id,
-            company: company,
             
-            // Información de autenticación
-            username: userDoc.username || userDoc.email || '',
+            // Empresa (NO existe en V3, se pasa como parámetro)
+            company: companyId,
+            
+            // Información personal (V3: lastName → V4: last_name)
+            name: userDoc.name || '',
+            last_name: userDoc.lastName || '',
+            
+            // Autenticación
             email: userDoc.email || '',
             password: userDoc.password || '', // Mantener hash de contraseña
             
-            // Información personal
-            name: userDoc.name || '',
-            lastname: userDoc.lastname || '',
-            phone: userDoc.phone || '',
+            // Tipo de usuario (NO existe en V3, usar default)
+            user_type: user_type,
             
-            // Rol
-            role: role,
+            // Última conexión (V3: lastConnection Date → V4: last_login_date String)
+            last_login_date: userDoc.lastConnection ? userDoc.lastConnection.toISOString() : null,
             
-            // Estado
-            status: userDoc.status || 'active',
-            isVerified: userDoc.isVerified || false,
+            // Teléfono (V3: phone → V4: phone_number)
+            phone_number: userDoc.phone || '',
             
-            // Tokens y sesiones
-            resetPasswordToken: userDoc.resetPasswordToken || null,
-            resetPasswordExpires: userDoc.resetPasswordExpires || null,
+            // Balance (mismo en V3 y V4)
+            balance: userDoc.balance || 0,
             
-            // Campos de auditoría
-            isArchived: userDoc.isArchived || false,
+            // Timestamps
             createdAt: userDoc.createdAt || new Date(),
             updatedAt: new Date()
         };
@@ -61,12 +59,24 @@ class UserMapper {
     validate(transformedDoc) {
         const errors = [];
 
+        if (!transformedDoc.name) {
+            errors.push('El nombre es requerido');
+        }
+
         if (!transformedDoc.email) {
             errors.push('El email es requerido');
         }
 
         if (!transformedDoc.password) {
             errors.push('La contraseña es requerida');
+        }
+
+        if (!transformedDoc.company) {
+            errors.push('La empresa es requerida');
+        }
+
+        if (!transformedDoc.user_type || !['super', 'admin', 'user'].includes(transformedDoc.user_type)) {
+            errors.push('El tipo de usuario debe ser "super", "admin" o "user"');
         }
 
         return {

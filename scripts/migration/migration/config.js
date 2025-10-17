@@ -16,12 +16,9 @@ class MigrationConfig {
      */
     async connectV3() {
         try {
-            const USERNAME = 'facillapp';
-            const PASSWORD = 'FacillAppDatabaseInstance0.2023';
-            const DB_HOST = 'atlascluster.mongodb.net';
             const DB_NAME = 'facillv3';
 
-            const connectionString = `mongodb+srv://${USERNAME}:${PASSWORD}@${DB_HOST}/${DB_NAME}?retryWrites=true&w=majority`;
+            const connectionString = `mongodb://34.134.238.196:27017/${DB_NAME}`; 
 
             this.v3Connection = await mongoose.createConnection(connectionString, {
                 useNewUrlParser: true,
@@ -41,7 +38,8 @@ class MigrationConfig {
      */
     async connectV4() {
         try {
-            const DB_HOST = 'mongodb://altivopos_admindb:Alt1v0p02m0ng0DB@18.117.233.135:27017';
+            const DB_HOST = 'mongodb://34.134.2.46:27027,34.134.2.46:27028,34.134.2.46:27029';
+            //'mongodb://altivopos_admindb:Alt1v0p02m0ng0DB@18.117.233.135:27017';
             const DB_NAME = 'altivopos';
 
             const connectionString = `${DB_HOST}/${DB_NAME}?authSource=admin`;
