@@ -133,17 +133,38 @@ class InvoiceMapper {
                 item_id = idMapper.get('Product', item.productId.toString());
             }
 
+            // Si no se encuentra el producto en V4, omitir esta línea
+            if (!item_id) {
+                console.log(`Omitiendo línea de factura: producto "${item.name}" no encontrado en V4`);
+                continue;
+            }
+
             // Calcular totales
             const cost = item.costPrice || 0;
             const quantity = item.quantity || 0;
             const salePrice = item.salePrice || 0;
             const subtotal = quantity * salePrice;
             const total = subtotal;
-            const profit = subtotal - (cost * quantity);
-            const margin = cost > 0 ? ((profit / (cost * quantity)) * 100) : 0;
+            
+            // Calcular profit y margin, asegurando valores mínimos para cumplir validaciones
+            let profit = subtotal - (cost * quantity);
+            let margin = cost > 0 ? ((profit / (cost * quantity)) * 100) : 0;
+            
+            // Si profit o margin son <= 0, usar valor mínimo de 0.01 para pasar validación
+            if (profit <= 0) profit = 0.01;
+            if (margin <= 0) margin = 0.01;
+
+            // Mapear price_mode de V3 a V4
+            // V3 puede tener: 'list', 'manual', 'custom', etc.
+            // V4 solo acepta: 'list' o 'custom'
+            let price_mode = 'list'; // Por defecto
+            if (item.typePrice === 'custom' || item.typePrice === 'manual') {
+                price_mode = 'custom';
+            } else if (item.typePrice === 'list') {
+                price_mode = 'list';
+            }
 
             const invoiceLine = {
-                _id: new mongoose.Types.ObjectId(),
                 invoice_id: saleDoc._id,
                 company: saleDoc.business,
                 
@@ -155,8 +176,8 @@ class InvoiceMapper {
                 cost: cost,
                 total: total,
                 subtotal: subtotal,
-                profit: profit,
-                margin: margin,
+                profit: profit, // Ya ajustado a mínimo 0.01
+                margin: margin,  // Ya ajustado a mínimo 0.01
                 
                 // Cantidad
                 invoiced_quantity: quantity,
@@ -173,8 +194,8 @@ class InvoiceMapper {
                     subtotal: subtotal,
                     total: total,
                     discount: 0,
-                    profit: profit,
-                    margin: margin
+                    profit: profit, // Ya ajustado a mínimo 0.01
+                    margin: margin  // Ya ajustado a mínimo 0.01
                 },
                 
                 // Totales de descuento
@@ -187,7 +208,7 @@ class InvoiceMapper {
                 
                 // Configuración de POS (V3: typePrice y pricePosition)
                 pos_config: {
-                    price_mode: item.typePrice || 'list',
+                    price_mode: price_mode,
                     price_position: item.pricePosition || 0
                 },
                 

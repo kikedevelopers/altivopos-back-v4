@@ -13,8 +13,10 @@ class CompanyMapper {
     transform(businessDoc) {
         if (!businessDoc) return null;
 
+        const { ObjectId } = require('mongodb');
+
         return {
-            _id: businessDoc._id, // Mantener el mismo ID
+            _id: new ObjectId(businessDoc._id), // Ya es string gracias a cleanV3Document()
             name: businessDoc.name || '',
             
             // Token de facturación electrónica (no existe en V3)

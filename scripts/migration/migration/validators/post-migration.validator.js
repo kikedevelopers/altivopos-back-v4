@@ -11,11 +11,38 @@ class PostMigrationValidator {
     async validateDocumentCounts(v3Connection, v4Connection, companyId, collections) {
         logger.info('Validando conteo de documentos...');
         
+        const { ObjectId } = require('mongodb');
         const results = {};
+        
+        // Mapeo de nombres de colecciones V3 a nombres de colecciones en MongoDB
+        const v3CollectionMap = {
+            'Business': 'businesses',
+            'BusinessSetting': 'BusinessSetting',
+            'User': 'users',
+            'Roles': 'roles',
+            'Employees': 'employees',
+            'Category': 'categories',
+            'Packaging': 'packaging',
+            'Hauliers': 'hauliers',
+            'Provider': 'providers',
+            'Customer': 'customers',
+            'Product': 'products',
+            'Purchases': 'purchases',
+            'PurchasePaymentHistory': 'purchasePaymentHistory',
+            'Sale': 'sales',
+            'SalesCreditHistory': 'salesCreditHistory',
+            'Banks': 'banks',
+            'DynamicBoxes': 'dynamicBoxes',
+            'VariableExpends': 'variableExpends',
+            'ClosingOfTheDay': 'closingOfTheDay',
+            'FinancialClosure': 'financialClosure'
+        };
         
         for (const collection of collections) {
             try {
-                const v3Model = v3Connection.model(collection.v3Name);
+                // Usar driver nativo para V3 para evitar conflictos de BSON
+                const v3CollectionName = v3CollectionMap[collection.v3Name] || collection.v3Name.toLowerCase();
+                const v3Collection = v3Connection.db.collection(v3CollectionName);
                 const v4Model = v4Connection.model(collection.v4Name);
                 
                 // V3 usa 'business' o 'BusinessID', V4 usa 'company'
@@ -24,15 +51,15 @@ class PostMigrationValidator {
                 
                 // Determinar el campo correcto para V3
                 if (collection.v3Name === 'ClosingOfTheDay') {
-                    v3Query = { BusinessID: companyId };
+                    v3Query = { BusinessID: new ObjectId(companyId) };
                 } else if (collection.v3Name === 'User') {
-                    // Users en V3 no tienen campo business/company
-                    v3Query = {};
+                    // Users en V3 no tienen campo business/company - skip
+                    continue;
                 } else {
-                    v3Query = { business: companyId };
+                    v3Query = { business: new ObjectId(companyId) };
                 }
                 
-                const v3Count = await v3Model.countDocuments(v3Query);
+                const v3Count = await v3Collection.countDocuments(v3Query);
                 const v4Count = await v4Model.countDocuments(v4Query);
                 
                 results[collection.v4Name] = {

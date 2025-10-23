@@ -26,11 +26,34 @@ class ProductMapper {
             packaging = idMapper.get('Packaging', productDoc.packaging._id.toString());
         }
 
+        // Transformar precios (V3 → V4: mapear campos)
+        // V3: sellPrice, profit, percentageProfit
+        // V4: sale_price, profit, percentage
+        let prices = [];
+        if (productDoc.prices && Array.isArray(productDoc.prices)) {
+            prices = productDoc.prices.map(price => {
+                return {
+                    sale_price: price.sellPrice || 0,
+                    profit: price.profit || 0,
+                    percentage: price.percentageProfit || 0
+                };
+            });
+        }
+
+        // Si no hay precios, crear uno por defecto
+        if (prices.length === 0) {
+            const cost = productDoc.cost || 0;
+            prices = [{
+                sale_price: cost,
+                profit: 0,
+                percentage: 0
+            }];
+        }
+
         // Transformar imágenes (V3: [String] → V4: [{ _id, url, thumbnail, order }])
         let images = [];
         if (productDoc.images && Array.isArray(productDoc.images)) {
             images = productDoc.images.map((url, index) => ({
-                _id: new mongoose.Types.ObjectId(),
                 url: url,
                 thumbnail: url, // V3 no tiene thumbnail separado
                 order: index
@@ -53,7 +76,7 @@ class ProductMapper {
             
             // Precios y costo
             cost: productDoc.cost || 0,
-            prices: productDoc.prices || [],
+            prices: prices, // ✅ Usar el array transformado
             
             // Recetas (V3 no tiene recipes, inicializar vacío)
             recipes: [],

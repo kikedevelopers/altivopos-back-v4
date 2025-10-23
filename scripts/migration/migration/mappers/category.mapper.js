@@ -15,8 +15,8 @@ class CategoryMapper {
 
         // V4 requiere created_by
         const created_by = defaultUser ? {
-            _id: defaultUser._id,
-            name: defaultUser.name || 'Usuario'
+            _id: defaultUser._id || '', 
+            name: defaultUser.name || ''
         } : null;
 
         return {

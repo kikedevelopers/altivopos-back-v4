@@ -1,3 +1,4 @@
+const { Types } = require('mongoose');
 const idMapper = require('../utils/id-mapper');
 
 /**
@@ -34,7 +35,7 @@ class EmployeeMapper {
         // Convertir última conexión a string
         let last_login_date = null;
         if (employeeDoc.lastConnection) {
-            last_login_date = employeeDoc.lastConnection.toISOString();
+            last_login_date = null//employeeDoc.lastConnection.toISOString();
         }
 
         return {
@@ -44,14 +45,14 @@ class EmployeeMapper {
             // Información personal
             name: employeeDoc.name || '',
             last_name: employeeDoc.lastName || '', // V3: lastName → V4: last_name
-            email: employeeDoc.email || '',
+            email: employeeDoc.email || 'employeeDoc.name@test.com',
             number_phone: employeeDoc.numberPhone || '', // V3: numberPhone → V4: number_phone
             
             // Contraseña
             password: employeeDoc.password || null,
             
             // Rol (V3: rol → V4: roles)
-            roles: roles,
+            roles: roles || new Types.ObjectId('68d2c373e86688f2f888c8d5'),
             
             // Estado
             status: employeeDoc.status || 'active',

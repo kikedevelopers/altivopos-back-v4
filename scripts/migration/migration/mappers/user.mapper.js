@@ -18,7 +18,7 @@ class UserMapper {
         if (!userDoc) return null;
 
         // Determinar user_type basado en rol (si existe)
-        let user_type = 'user'; // Por defecto
+        let user_type = 'admin'; // Por defecto
         // En V3 no podemos saber el tipo sin consultar el rol, usar 'user' por defecto
 
         return {
@@ -39,7 +39,8 @@ class UserMapper {
             user_type: user_type,
             
             // Última conexión (V3: lastConnection Date → V4: last_login_date String)
-            last_login_date: userDoc.lastConnection ? userDoc.lastConnection.toISOString() : null,
+            // cleanV3Document() ya convirtió las fechas a strings ISO
+            last_login_date: userDoc.lastConnection || null,
             
             // Teléfono (V3: phone → V4: phone_number)
             phone_number: userDoc.phone || '',

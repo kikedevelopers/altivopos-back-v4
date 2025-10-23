@@ -55,14 +55,14 @@ class PurchasePaymentMapper {
             } else {
                 // Fallback: usar la compra como canal
                 payment_channel = {
-                    _id: purchase_id || new mongoose.Types.ObjectId(),
+                    _id: purchase_id || null,
                     name: paymentDoc.box || 'Compra'
                 };
             }
         } else {
             // Sin boxRef, usar la compra como canal
             payment_channel = {
-                _id: purchase_id || new mongoose.Types.ObjectId(),
+                _id: purchase_id || null,
                 name: paymentDoc.box || 'Compra'
             };
         }

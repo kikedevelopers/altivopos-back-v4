@@ -76,18 +76,22 @@ class PurchaseMapper {
         if (items && items.length > 0) {
             const ivaMap = new Map();
             items.forEach(item => {
-                if (item.tax && item.tax.tax) {
-                    const percentage = item.tax.tax;
-                    const baseAmount = item.purchaseCost * item.quantity;
-                    const amount = (baseAmount * percentage) / 100;
+                // Verificar que exista el campo tax y que tenga un valor numérico
+                const ivaPercentage = (item.tax && typeof item.tax.tax === 'number') ? item.tax.tax : 0;
+                
+                if (ivaPercentage > 0) {
+                    const unitCost = item.purchaseCost || 0;
+                    const quantity = item.quantity || 0;
+                    const baseAmount = unitCost * quantity; // Subtotal total
+                    const amount = (baseAmount * ivaPercentage) / 100; // IVA total
                     
-                    if (ivaMap.has(percentage)) {
-                        const existing = ivaMap.get(percentage);
+                    if (ivaMap.has(ivaPercentage)) {
+                        const existing = ivaMap.get(ivaPercentage);
                         existing.base_amount += baseAmount;
                         existing.amount += amount;
                     } else {
-                        ivaMap.set(percentage, {
-                            percentage,
+                        ivaMap.set(ivaPercentage, {
+                            percentage: ivaPercentage,
                             base_amount: baseAmount,
                             amount
                         });
@@ -148,6 +152,13 @@ class PurchaseMapper {
      * Transforma los items de HistoryPurchasedProducts V3 a PurchaseLine V4
      * @param {Object} purchaseDoc - Documento de compra de V3
      * @param {Array} items - Items de HistoryPurchasedProducts de V3
+     * 
+     * IMPORTANTE: En V3, purchaseCost es el costo UNITARIO del producto
+     * En V4:
+     * - subtotal: costo unitario (sin IVA)
+     * - iva: información del IVA unitario
+     * - total: costo unitario + IVA unitario
+     * - item_totals: totales agregados (subtotal * cantidad)
      */
     transformPurchaseLines(purchaseDoc, items = []) {
         if (!items || items.length === 0) {
@@ -173,40 +184,51 @@ class PurchaseMapper {
                 };
             }
 
-            // Calcular subtotal e IVA
-            const subtotal = (item.purchaseCost || 0) * (item.quantity || 0);
-            const ivaPercentage = item.tax && item.tax.tax ? item.tax.tax : 0;
-            const ivaAmount = (subtotal * ivaPercentage) / 100;
-            const total = subtotal + ivaAmount;
+            // En V3, purchaseCost es el costo UNITARIO
+            const unitCost = item.purchaseCost || 0;
+            const quantity = item.quantity || 0;
+            
+            // Obtener porcentaje de IVA (puede no existir en V3)
+            const ivaPercentage = (item.tax && typeof item.tax.tax === 'number') ? item.tax.tax : 0;
+            
+            // Calcular IVA unitario
+            const unitIvaAmount = (unitCost * ivaPercentage) / 100;
+            
+            // Calcular total unitario
+            const unitTotal = unitCost + unitIvaAmount;
+            
+            // Calcular totales agregados (unitario * cantidad)
+            const totalSubtotal = unitCost * quantity;
+            const totalIvaAmount = unitIvaAmount * quantity;
+            const totalAmount = unitTotal * quantity;
 
             const purchaseLine = {
-                _id: new mongoose.Types.ObjectId(),
                 invoice_id: purchaseDoc._id, // Referencia a la compra
                 item_id: item_id,
                 packaging: packaging,
                 name: item.name || '',
                 
-                // Subtotal
-                subtotal: subtotal,
+                // Subtotal UNITARIO (costo sin IVA por unidad)
+                subtotal: unitCost,
                 
-                // IVA
+                // IVA UNITARIO
                 iva: {
                     percentage: ivaPercentage,
-                    base_amount: subtotal,
-                    amount: ivaAmount
+                    base_amount: totalSubtotal, // Base para el cálculo del IVA total
+                    amount: totalIvaAmount // Monto total de IVA
                 },
                 
-                // Total
-                total: total,
+                // Total UNITARIO (costo + IVA por unidad)
+                total: unitTotal,
                 
                 // Cantidad facturada
-                invoiced_quantity: item.quantity || 0,
+                invoiced_quantity: quantity,
                 
-                // Totales del item
+                // Totales AGREGADOS (subtotal * cantidad)
                 item_totals: {
-                    subtotal: subtotal,
-                    iva: ivaAmount,
-                    total: total
+                    subtotal: totalSubtotal,
+                    iva: totalIvaAmount,
+                    total: totalAmount
                 },
                 
                 // Empresa

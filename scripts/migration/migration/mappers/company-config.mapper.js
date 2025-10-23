@@ -20,7 +20,7 @@ class CompanyConfigMapper {
             company: settingDoc.business, // V3: business → V4: company
             
             // POS por defecto (requerido en V4, no existe en V3)
-            pos: new mongoose.Types.ObjectId(defaultPosId),
+            pos: defaultPosId,
             
             // Facturación electrónica (no existe en V3)
             is_electronic_billing_active: false,

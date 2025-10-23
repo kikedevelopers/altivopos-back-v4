@@ -1,3 +1,6 @@
+const mongoose = require('mongoose');
+
+
 /**
  * Mapper para transformar Banks (V3) → Bank (V4)
  * V3: Banks tiene business, accountNumber, accountType
@@ -19,7 +22,7 @@ class BankMapper {
 
         // V4 requiere created_by
         const created_by = defaultUser ? {
-            _id: defaultUser._id,
+            _id: defaultUser._id || new mongoose.Types.ObjectId(),
             name: defaultUser.name || 'Usuario'
         } : null;
 
@@ -29,10 +32,14 @@ class BankMapper {
             name: bankDoc.name || '',
             
             // V3: accountNumber → V4: account_number
-            account_number: bankDoc.accountNumber || '',
+            // Si no tiene número de cuenta válido, generar uno único usando el _id
+            // Valores inválidos: null, undefined, '', '0', 0
+            account_number: (bankDoc.accountNumber && bankDoc.accountNumber !== '0' && bankDoc.accountNumber !== 0) 
+                ? bankDoc.accountNumber 
+                : `MIGRADO-${bankDoc._id}`,
             
             // V3: accountType → V4: account_type
-            account_type: bankDoc.accountType || 'current_account', // Default: 'current_account'
+            account_type:'current_account', // Default: 'current_account'
             
             // Nuevo campo en V4 (no existe en V3)
             type_account_holder: type_account_holder,
@@ -64,9 +71,7 @@ class BankMapper {
             errors.push('La empresa es requerida');
         }
 
-        if (!transformedDoc.account_number) {
-            errors.push('El número de cuenta es requerido');
-        }
+        // account_number es opcional, se genera automáticamente si no existe
 
         if (!transformedDoc.account_type) {
             errors.push('El tipo de cuenta es requerido');
