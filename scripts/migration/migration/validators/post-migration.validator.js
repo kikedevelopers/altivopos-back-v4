@@ -28,6 +28,7 @@ class PostMigrationValidator {
             'Customer': 'customers',
             'Product': 'products',
             'Purchases': 'purchases',
+            'HistoryPurchasedProducts': 'historyPurchasedProducts',
             'PurchasePaymentHistory': 'purchasePaymentHistory',
             'Sale': 'sales',
             'SalesCreditHistory': 'salesCreditHistory',

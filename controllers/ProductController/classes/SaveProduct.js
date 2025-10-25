@@ -127,6 +127,25 @@ module.exports = class SaveProduct {
     }
 
     /**
+ * Valida si un código de barras ya existe para otra compañía
+ * @param {string} barcode - Código de barras a validar
+ * @param {string} company_id - ID de la compañía
+ * @returns {Promise<Object|null>} - Producto existente o null
+ */
+    async #validateBarcodeUniqueness(barcode, company_id) {
+        if (!barcode || String(barcode).trim() === '') return null;
+
+        const normalizedBarcode = String(barcode).trim();
+
+        const existingProduct = await this.#model_product.findOne({
+            barcode: normalizedBarcode,
+            company: company_id
+        }, { _id: 1, name: 1, consecutive: 1 }).lean();
+
+        return existingProduct;
+    }
+
+    /**
      * Método principal para guardar un producto
      * @param {Object} payload - Datos del producto
      * @returns {Promise<Object>} - Producto creado
@@ -149,9 +168,21 @@ module.exports = class SaveProduct {
                 throw new this.#HttpError(`Ya existe un producto con el nombre "${name}" en esta compañía.`, 400, 'DUPLICATE_PRODUCT_NAME');
             }
 
+            // NUEVA VALIDACIÓN: Barcode único
+            if (barcode) {
+                const barcodeExists = await this.#validateBarcodeUniqueness(barcode, company_id);
+                if (barcodeExists) {
+                    throw new this.#HttpError(
+                        `El código de barras "${barcode}" ya está asignado al producto "${barcodeExists.name}" (Consecutivo: ${barcodeExists.consecutive}).`,
+                        400,
+                        'DUPLICATE_BARCODE'
+                    );
+                }
+            }
+
             // Iniciar transacción si hay archivos o variantes de recetas
-            const useTransaction = (Array.isArray(files) && files.length > 0) || 
-                                 (Array.isArray(variant_recipes) && variant_recipes.length > 0);
+            const useTransaction = (Array.isArray(files) && files.length > 0) ||
+                (Array.isArray(variant_recipes) && variant_recipes.length > 0);
 
             if (useTransaction) {
                 session = await this.#mongoose.startSession();
@@ -209,7 +240,7 @@ module.exports = class SaveProduct {
                         // Agregar el producto actual como producto principal
                         product: product._id,
                         // Los items ahora son strings (tags), no IDs de productos
-                        items: Array.isArray(variant.items) && variant.items.length > 0 
+                        items: Array.isArray(variant.items) && variant.items.length > 0
                             ? variant.items.filter(item => typeof item === 'string' && item.trim() !== '')
                             : []
                     }));

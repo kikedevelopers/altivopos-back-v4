@@ -105,14 +105,14 @@ class ClientMigration {
 
             // Cada fase tiene su propia transacción
             // Si falla una fase, las anteriores ya están guardadas
-            //await this.migratePhase1();
-            //await this.migratePhase2();
+            await this.migratePhase1();
+            await this.migratePhase2();
             await this.migratePhase3();
-            //await this.migratePhase4();
+            await this.migratePhase4();
             await this.migratePhase5();
-            //await this.migratePhase6();
-            //await this.migratePhase7();
-            //await this.migratePhase8();
+            await this.migratePhase6();
+            await this.migratePhase7();
+            await this.migratePhase8();
 
             await postValidator.validateAll(this.v3Connection, this.v4Connection, this.companyId, this.migratedCollections);
             logger.success('¡MIGRACIÓN COMPLETADA EXITOSAMENTE!');
@@ -161,6 +161,7 @@ class ClientMigration {
                 'purchasepayments',
                 'invoices',
                 'invoicelines',
+                'invoicepayments', // ✅ Agregado: se migra en Fase 5
                 'banks',
                 'pockets',
                 'variableexpenses',
@@ -193,55 +194,53 @@ class ClientMigration {
     }
 
     async migratePhase1() {
-        const session = await this.v4Connection.startSession();
+        const session = undefined; //await this.v4Connection.startSession();
         try {
-            await session.withTransaction(async () => {
-                logger.info('='.repeat(80));
-                logger.info('FASE 1: MIGRANDO DATOS MAESTROS');
-                logger.info('='.repeat(80));
-                await this.migrateCompany(session);
-                await this.migrateCompanyConfig(session);
-                await this.migrateUsers(session);
-                await this.migrateRoles(session);
-                await this.migrateEmployees(session);
-            });
+            logger.info('='.repeat(80));
+            logger.info('FASE 1: MIGRANDO DATOS MAESTROS');
+            logger.info('='.repeat(80));
+            await this.migrateCompany(session);
+            await this.migrateCompanyConfig(session);
+            await this.migrateUsers(session);
+            await this.migrateRoles(session);
+            await this.migrateEmployees(session);
             logger.success('FASE 1 COMPLETADA');
         } finally {
-            await session.endSession();
+            //await session.endSession();
         }
     }
 
     async migratePhase2() {
-        const session = await this.v4Connection.startSession();
+        const session = undefined; //await this.v4Connection.startSession();
         try {
-            await session.withTransaction(async () => {
-                logger.info('='.repeat(80));
-                logger.info('FASE 2: MIGRANDO CATÁLOGOS');
-                logger.info('='.repeat(80));
-                await this.migrateCategories(session);
-                await this.migratePackaging(session);
-                await this.migrateHauliers(session);
-                await this.migrateProviders(session);
-                await this.migrateCustomers(session);
-            });
+
+            logger.info('='.repeat(80));
+            logger.info('FASE 2: MIGRANDO CATÁLOGOS');
+            logger.info('='.repeat(80));
+            await this.migrateCategories(session);
+            await this.migratePackaging(session);
+            await this.migrateHauliers(session);
+            await this.migrateProviders(session);
+            await this.migrateCustomers(session);
+
             logger.success('FASE 2 COMPLETADA');
         } finally {
-            await session.endSession();
+            //await session.endSession();
         }
     }
 
     async migratePhase3() {
-        const session = await this.v4Connection.startSession();
+        const session = undefined; //await this.v4Connection.startSession();
         try {
-            await session.withTransaction(async () => {
-                logger.info('='.repeat(80));
-                logger.info('FASE 3: MIGRANDO PRODUCTOS');
-                logger.info('='.repeat(80));
-                await this.migrateProducts(session);
-            });
+
+            logger.info('='.repeat(80));
+            logger.info('FASE 3: MIGRANDO PRODUCTOS');
+            logger.info('='.repeat(80));
+            await this.migrateProducts(session);
+
             logger.success('FASE 3 COMPLETADA');
         } finally {
-            await session.endSession();
+            //await session.endSession();
         }
     }
 
@@ -253,77 +252,77 @@ class ClientMigration {
         await this.migratePurchases(null); // null porque cada compra tiene su propia transacción
 
         // Los pagos sí necesitan transacción
-        const session = await this.v4Connection.startSession();
+        const session = undefined; //await this.v4Connection.startSession();
         try {
-            await session.withTransaction(async () => {
-                await this.migratePurchasePayments(session);
-            });
+
+            await this.migratePurchasePayments(session);
+
             logger.success('FASE 4 COMPLETADA');
         } finally {
-            await session.endSession();
+            //await session.endSession();
         }
     }
 
     async migratePhase5() {
-        const session = await this.v4Connection.startSession();
+        const session = undefined; //await this.v4Connection.startSession();
         try {
-            await session.withTransaction(async () => {
-                logger.info('='.repeat(80));
-                logger.info('FASE 5: MIGRANDO VENTAS');
-                logger.info('='.repeat(80));
-                await this.migrateInvoices(session);
-                await this.migrateInvoicePayments(session);
-            });
+
+            logger.info('='.repeat(80));
+            logger.info('FASE 5: MIGRANDO VENTAS');
+            logger.info('='.repeat(80));
+            await this.migrateInvoices(session);
+            await this.migrateInvoicePayments(session);
+
             logger.success('FASE 5 COMPLETADA');
         } finally {
-            await session.endSession();
+            //await session.endSession();
         }
     }
 
     async migratePhase6() {
-        const session = await this.v4Connection.startSession();
+        const session = undefined; //await this.v4Connection.startSession();
         try {
-            await session.withTransaction(async () => {
-                logger.info('='.repeat(80));
-                logger.info('FASE 6: MIGRANDO BANCOS Y CAJAS');
-                logger.info('='.repeat(80));
-                await this.migrateBanks(session);
-                await this.migratePockets(session);
-            });
+
+            logger.info('='.repeat(80));
+            logger.info('FASE 6: MIGRANDO BANCOS Y CAJAS');
+            logger.info('='.repeat(80));
+            await this.migrateBanks(session);
+            await this.migratePockets(session);
+
             logger.success('FASE 6 COMPLETADA');
         } finally {
-            await session.endSession();
+            //await session.endSession();
         }
     }
 
     async migratePhase7() {
-        const session = await this.v4Connection.startSession();
+        const session = undefined; //await this.v4Connection.startSession();
         try {
-            await session.withTransaction(async () => {
-                logger.info('='.repeat(80));
-                logger.info('FASE 7: MIGRANDO GASTOS');
-                logger.info('='.repeat(80));
-                await this.migrateVariableExpenses(session);
-            });
+
+            logger.info('='.repeat(80));
+            logger.info('FASE 7: MIGRANDO GASTOS');
+            logger.info('='.repeat(80));
+            await this.migrateVariableExpenses(session);
+
             logger.success('FASE 7 COMPLETADA');
         } finally {
-            await session.endSession();
+            //await session.endSession();
         }
     }
 
     async migratePhase8() {
-        const session = await this.v4Connection.startSession();
+        const session = undefined; //await this.v4Connection.startSession();
         try {
-            await session.withTransaction(async () => {
-                logger.info('='.repeat(80));
-                logger.info('FASE 8: MIGRANDO CIERRES');
-                logger.info('='.repeat(80));
-                await this.migrateDailyCashClose(session);
-                await this.migrateTotalDailyCashClose(session);
-            });
+
+            logger.info('='.repeat(80));
+            logger.info('FASE 8: MIGRANDO CIERRES');
+            logger.info('='.repeat(80));
+            await this.migrateDailyCashClose(session);
+            await this.migrateTotalDailyCashClose(session);
+
             logger.success('FASE 8 COMPLETADA');
         } finally {
-            await session.endSession();
+            //await session.endSession();
         }
     }
 
@@ -550,24 +549,63 @@ class ClientMigration {
             const PackagingModelV4 = this.v4Connection.model('Packaging');
 
             const packagings = await PackagingModelV3.find({ business: new ObjectId(this.companyId) }).toArray();
-            logger.info(`Encontrados ${packagings.length} empaques`);
+            logger.info(`Encontrados ${packagings.length} empaques en V3`);
 
             let migrated = 0;
-            for (const packaging of packagings) {
-                const plainPackaging = cleanV3Document(packaging);
+
+            // Buscar si existe un paquete llamado "UNIDAD" en V3
+            const unidadPackaging = packagings.find(p =>
+                p.name && p.name.toUpperCase().trim() === 'UNIDAD'
+            );
+
+            if (unidadPackaging) {
+                // Si existe "UNIDAD" en V3, migrarlo primero
+                logger.info('Encontrado empaque "UNIDAD" en V3, migrándolo...');
+                const plainPackaging = cleanV3Document(unidadPackaging);
                 const transformed = packagingMapper.transform(plainPackaging);
                 const validation = packagingMapper.validate(transformed);
 
                 if (validation.valid) {
                     await PackagingModelV4.create([transformed], { session });
-                    idMapper.set('Packaging', packaging._id.toString(), transformed._id);
+                    idMapper.set('Packaging', unidadPackaging._id.toString(), transformed._id);
                     migrated++;
+                    logger.success('Empaque "UNIDAD" migrado desde V3');
                 } else {
-                    logger.warning(`Empaque ${packaging._id} (${packaging.name}) omitido: ${validation.errors.join(', ')}`);
+                    logger.warning(`Empaque UNIDAD de V3 inválido: ${validation.errors.join(', ')}`);
+                }
+            } else {
+                // Si no existe "UNIDAD" en V3, crearlo
+                logger.info('No se encontró empaque "UNIDAD" en V3, creando uno por defecto...');
+                const defaultPackaging = packagingMapper.createDefault(this.companyId);
+                await PackagingModelV4.create([defaultPackaging], { session });
+                idMapper.set('Packaging', 'default_unidad', defaultPackaging._id);
+                migrated++;
+                logger.success('Empaque por defecto "UNIDAD" creado');
+            }
+
+            // Migrar el resto de empaques (excluyendo "UNIDAD" si ya se migró)
+            const otherPackagings = packagings.filter(p =>
+                !p.name || p.name.toUpperCase().trim() !== 'UNIDAD'
+            );
+
+            if (otherPackagings.length > 0) {
+                logger.info(`Migrando ${otherPackagings.length} empaques adicionales...`);
+                for (const packaging of otherPackagings) {
+                    const plainPackaging = cleanV3Document(packaging);
+                    const transformed = packagingMapper.transform(plainPackaging);
+                    const validation = packagingMapper.validate(transformed);
+
+                    if (validation.valid) {
+                        await PackagingModelV4.create([transformed], { session });
+                        idMapper.set('Packaging', packaging._id.toString(), transformed._id);
+                        migrated++;
+                    } else {
+                        logger.warning(`Empaque ${packaging._id} (${packaging.name}) omitido: ${validation.errors.join(', ')}`);
+                    }
                 }
             }
 
-            logger.success(`${migrated}/${packagings.length} empaques migrados`);
+            logger.success(`${migrated} empaque(s) migrado(s) en total`);
             this.migratedCollections.push({ v3Name: 'Packaging', v4Name: 'Packaging' });
         } catch (error) {
             logger.error('Error al migrar empaques', error);
@@ -725,10 +763,51 @@ class ClientMigration {
             const products = await ProductModelV3.find({ business: new ObjectId(this.companyId) }).toArray();
             logger.info(`Encontrados ${products.length} productos`);
 
-            let migrated = 0;
+            // ✅ PASO 1: Transformar TODOS los productos primero para obtener los nombres finales
+            const transformedProducts = [];
             for (const product of products) {
                 const plainProduct = cleanV3Document(product);
                 const transformed = productMapper.transform(plainProduct);
+                transformedProducts.push({ original: product, transformed });
+            }
+
+            // ✅ PASO 2: Detectar duplicados usando los nombres TRANSFORMADOS
+            const nameOccurrences = {};
+            for (const { transformed } of transformedProducts) {
+                const name = transformed.name || '';
+                nameOccurrences[name] = (nameOccurrences[name] || 0) + 1;
+            }
+
+            // Mostrar duplicados encontrados
+            const duplicates = Object.entries(nameOccurrences).filter(([name, count]) => count > 1);
+            if (duplicates.length > 0) {
+                logger.info(`Encontrados ${duplicates.length} nombres de productos duplicados (después de transformación)`);
+            }
+
+            // ✅ PASO 3: Insertar productos con sufijos si hay duplicados
+            const nameSuffixCounter = {};
+            let migrated = 0;
+            let consecutiveCounter = 1;
+
+            for (let i = 0; i < transformedProducts.length; i++) {
+                const { original: product, transformed: originalTransformed } = transformedProducts[i];
+
+                // ✅ Crear una COPIA del objeto transformado para evitar modificar el original
+                const transformed = { ...originalTransformed };
+
+                // RECALCULAR CONSECUTIVO automáticamente
+                transformed.consecutive = consecutiveCounter;
+                consecutiveCounter++;
+
+                // MANEJAR NOMBRES DUPLICADOS con índice numérico
+                const transformedName = originalTransformed.name || ''; // Usar el nombre ORIGINAL para la comparación
+                if (nameOccurrences[transformedName] > 1) {
+                    nameSuffixCounter[transformedName] = (nameSuffixCounter[transformedName] || 0) + 1;
+                    // Agregar sufijo desde el PRIMER duplicado
+                    transformed.name = `${transformedName} (${nameSuffixCounter[transformedName]})`;
+                    logger.info(`Producto duplicado renombrado: "${transformedName}" → "${transformed.name}"`);
+                }
+
                 const validation = productMapper.validate(transformed);
 
                 if (validation.valid) {
@@ -738,9 +817,15 @@ class ClientMigration {
                 } else {
                     logger.warning(`Producto ${product._id} (${product.name}) omitido: ${validation.errors.join(', ')}`);
                 }
+
+                // Mostrar progreso cada 50 productos
+                if ((i + 1) % 50 === 0) {
+                    logger.progress(i + 1, products.length, 'Productos');
+                }
             }
 
             logger.success(`${migrated}/${products.length} productos migrados`);
+            logger.success(`Consecutivos recalculados del 1 al ${consecutiveCounter - 1}`);
             this.migratedCollections.push({ v3Name: 'Product', v4Name: 'Product' });
         } catch (error) {
             logger.error('Error al migrar productos', error);
@@ -832,11 +917,9 @@ class ClientMigration {
 
             logger.success(`${migrated}/${purchases.length} compras migradas`);
             logger.success(`${linesCreated} líneas de compra creadas`);
-            // ...
-            this.migratedCollections.push({
-                v3Name: 'Purchases + HistoryPurchasedProducts',
-                v4Name: 'Purchase + PurchaseLine'
-            });
+            // Agregar ambas colecciones por separado para validación
+            this.migratedCollections.push({ v3Name: 'Purchases', v4Name: 'Purchase' });
+            this.migratedCollections.push({ v3Name: 'HistoryPurchasedProducts', v4Name: 'PurchaseLine' });
         } catch (error) {
             logger.error('Error al migrar compras', error);
         }
@@ -1183,9 +1266,94 @@ class ClientMigration {
             const rolesCollection = this.v3Connection.db.collection('roles');
             const RolesModelV4 = this.v4Connection.model('Roles');
 
+            // Crear roles por defecto primero
+            logger.info('Creando roles por defecto (Cajero y Vendedor)...');
+            const defaultRoles = [
+                {
+                    _id: new ObjectId(),
+                    company: new ObjectId(this.companyId),
+                    name: 'Cajero',
+                    internalName: 'cashier',
+                    createdBy: 'system',
+                    privileges: 'limited',
+                    status: 'active',
+                    permissions: [
+                        'view_finances',
+                        'view_customers',
+                        'manage_cash',
+                        'record_variable_expenses',
+                        'view_products',
+                        'view_sales',
+                        'create_sales',
+                        'print_last_invoice',
+                        'see_sales_list',
+                        'see_cash_raised',
+                        'register_client',
+                        'create_customers',
+                        'view_restaurant',
+                        'register_order_and_print',
+                        'add_customer_to_invoice',
+                        'add_custom_price_to_item',
+                        'add_observation_to_item'
+                    ],
+                    isArchived: false,
+                    createdAt: new Date(),
+                    updatedAt: new Date()
+                },
+                {
+                    _id: new ObjectId(),
+                    company: new ObjectId(this.companyId),
+                    name: 'Vendedor',
+                    internalName: 'seller',
+                    createdBy: 'system',
+                    privileges: 'limited',
+                    status: 'active',
+                    permissions: [
+                        'view_products',
+                        'view_sales',
+                        'apply_discounts',
+                        'save_for_later',
+                        'clean_biller',
+                        'register_order',
+                        'register_order_and_print',
+                        'register_quote',
+                        'print_last_invoice',
+                        'show_profit_from_sale',
+                        'see_order_list',
+                        'see_sales_list',
+                        'add_customer_to_invoice',
+                        'add_custom_price_to_item',
+                        'add_observation_to_item',
+                        'register_client',
+                        'go_to_order_reports',
+                        'go_to_sale_reports',
+                        'view_customers',
+                        'create_customers',
+                        'edit_customers',
+                        'delete_customers',
+                        'view_restaurant'
+                    ],
+                    isArchived: false,
+                    createdAt: new Date(),
+                    updatedAt: new Date()
+                }
+            ];
+
+            console.log('Roles por defecto:', defaultRoles);
+
+            // Crear roles por defecto
+            await RolesModelV4.insertMany(defaultRoles, { session });
+
+            // Guardar el ID del rol Vendedor para usarlo como default en empleados
+            const sellerRole = defaultRoles.find(r => r.internalName === 'seller');
+            idMapper.set('Role', 'default_seller', sellerRole._id);
+
+            logger.success('Roles por defecto creados: Cajero y Vendedor');
+
+            // Migrar roles existentes de V3
             let roles = await rolesCollection.find({ business: new ObjectId(this.companyId) }).toArray();
             roles = JSON.parse(JSON.stringify(roles));
-            logger.info(`Encontrados ${roles.length} roles`);
+            logger.info(`Encontrados ${roles.length} roles en V3`);
 
             let migrated = 0;
             for (const role of roles) {
@@ -1202,10 +1370,11 @@ class ClientMigration {
                 }
             }
 
-            logger.success(`${migrated}/${roles.length} roles migrados`);
+            logger.success(`${migrated}/${roles.length} roles de V3 migrados + 2 roles por defecto`);
             this.migratedCollections.push({ v3Name: 'Roles', v4Name: 'Roles' });
         } catch (error) {
             logger.error('Error al migrar roles', error);
+            throw error; // Re-lanzar para abortar la transacción correctamente
         }
     }
 
@@ -1220,10 +1389,27 @@ class ClientMigration {
             employees = JSON.parse(JSON.stringify(employees));
             logger.info(`Encontrados ${employees.length} empleados`);
 
+            // Obtener el ID del rol Vendedor por defecto
+            const defaultSellerRoleId = idMapper.get('Role', 'default_seller');
+
+            if (!defaultSellerRoleId) {
+                logger.warning('No se encontró el rol Vendedor por defecto, los empleados sin rol no tendrán rol asignado');
+            }
+
             let migrated = 0;
+            let assignedDefaultRole = 0;
+
             for (const employee of employees) {
                 const plainEmployee = cleanV3Document(employee);
                 const transformed = employeeMapper.transform(plainEmployee);
+
+                // Si el empleado no tiene rol, asignar el rol Vendedor por defecto
+                if (!transformed.role && defaultSellerRoleId) {
+                    transformed.role = defaultSellerRoleId;
+                    assignedDefaultRole++;
+                    logger.info(`Empleado ${employee.name || employee._id} sin rol, asignando rol Vendedor por defecto`);
+                }
+
                 const validation = employeeMapper.validate(transformed);
 
                 if (validation.valid) {
@@ -1236,6 +1422,9 @@ class ClientMigration {
             }
 
             logger.success(`${migrated}/${employees.length} empleados migrados`);
+            if (assignedDefaultRole > 0) {
+                logger.success(`${assignedDefaultRole} empleados sin rol recibieron el rol Vendedor por defecto`);
+            }
             this.migratedCollections.push({ v3Name: 'Employees', v4Name: 'Employees' });
         } catch (error) {
             logger.error('Error al migrar empleados', error);

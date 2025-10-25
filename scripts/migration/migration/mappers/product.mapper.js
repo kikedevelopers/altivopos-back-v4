@@ -60,19 +60,18 @@ class ProductMapper {
             }));
         }
 
-        return {
+        const transformed = {
             _id: productDoc._id,
             company: productDoc.business, // V3: business → V4: company
-            name: productDoc.name || '',
+            name: (productDoc.name || '').trim(), // ✅ Limpiar espacios al inicio y final
             description: '', // V3 no tiene description
             
             // Stock (V3: stock Number → V4: stock Number)
             stock: productDoc.stock || 0,
             min_stock: productDoc.lowStockAlert || 0, // V3: lowStockAlert → V4: min_stock
             
-            // Códigos (V3: skuCode, barCode → V4: skucode, barcode)
+            // Códigos (V3: skuCode → V4: skucode)
             skucode: productDoc.skuCode || '',
-            barcode: productDoc.barCode || '',
             
             // Precios y costo
             cost: productDoc.cost || 0,
@@ -100,6 +99,13 @@ class ProductMapper {
             createdAt: productDoc.createdAt || new Date(),
             updatedAt: new Date()
         };
+
+        // ✅ Solo incluir barcode si tiene un valor no vacío
+        if (productDoc.barCode && productDoc.barCode.trim() !== '') {
+            transformed.barcode = productDoc.barCode;
+        }
+
+        return transformed;
     }
 
     /**

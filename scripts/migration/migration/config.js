@@ -53,8 +53,13 @@ class MigrationConfig {
      */
     async connectV4() {
         try {
-            const DB_HOST = 'mongodb://34.134.2.46:27027,34.134.2.46:27028,34.134.2.46:27029';
-            //'mongodb://altivopos_admindb:Alt1v0p02m0ng0DB@18.117.233.135:27017';
+            // DESARROLLO: Usar túnel SSH local con autenticación
+            // Ejecutar primero: ssh -i aws-main-key.unknown -L 27019:localhost:27017 ubuntu@18.117.233.135
+            const DB_HOST = 'mongodb://altivopos_admindb:Alt1v0p02m0ng0DB@localhost:27019';
+            
+            // PRODUCCIÓN: Conexión directa
+            // const DB_HOST = 'mongodb://altivopos_admindb:Alt1v0p02m0ng0DB@18.117.233.135:27017';
+            
             const DB_NAME = 'altivopos';
 
             const connectionString = `${DB_HOST}/${DB_NAME}?authSource=admin`;

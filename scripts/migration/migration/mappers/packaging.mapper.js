@@ -6,6 +6,21 @@
 
 class PackagingMapper {
     /**
+     * Crea un empaque por defecto "UNIDAD"
+     */
+    createDefault(companyId) {
+        const { ObjectId } = require('mongodb');
+        
+        return {
+            _id: new ObjectId(),
+            company: new ObjectId(companyId),
+            name: 'UNIDAD',
+            value: 1,
+            isArchived: false
+        };
+    }
+
+    /**
      * Transforma un documento de Packaging V3 a Packaging V4
      */
     transform(packagingDoc) {

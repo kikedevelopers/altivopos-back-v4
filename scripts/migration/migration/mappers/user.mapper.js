@@ -32,7 +32,7 @@ class UserMapper {
             last_name: userDoc.lastName || '',
             
             // Autenticación
-            email: userDoc.email || '',
+            email:  userDoc.email || '',
             password: userDoc.password || '', // Mantener hash de contraseña
             
             // Tipo de usuario (NO existe en V3, usar default)
