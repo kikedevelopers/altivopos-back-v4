@@ -2,35 +2,33 @@ const mongoose = require('mongoose');
 
 /**
  * Mapper para transformar Business (V3) → Company (V4)
+ * V3: Business tiene name, phone, email, address, nit, userId, businessCode
+ * V4: Company tiene name, apidian_token, balance, isArchived
  */
 
 class CompanyMapper {
     /**
-     * Transforma un documento de Business a Company
+     * Transforma un documento de Business V3 a Company V4
      */
     transform(businessDoc) {
         if (!businessDoc) return null;
 
+        const { ObjectId } = require('mongodb');
+
         return {
-            _id: businessDoc._id, // Mantener el mismo ID
-            name: businessDoc.business_name || '',
-            nit: businessDoc.nit || '',
-            address: businessDoc.address || '',
-            phone: businessDoc.phone || '',
-            email: businessDoc.email || '',
-            logo: businessDoc.logo || null,
+            _id: new ObjectId(businessDoc._id), // Ya es string gracias a cleanV3Document()
+            name: businessDoc.name || '',
             
-            // Campos nuevos en V4 - asignar valores por defecto
-            type_point_of_sale: null, // Debe configurarse manualmente
-            type_regime: null, // Debe configurarse manualmente
-            type_liability: null, // Debe configurarse manualmente
-            type_organization: null, // Debe configurarse manualmente
-            type_document_identification: businessDoc.document_type || null,
-            municipality: null, // Debe configurarse manualmente
+            // Token de facturación electrónica (no existe en V3)
+            apidian_token: null,
             
-            // Campos de auditoría
-            created_by: businessDoc.created_by || null,
-            isArchived: businessDoc.isArchived || false,
+            // Balance inicial (no existe en V3)
+            balance: 0,
+            
+            // Estado de archivo
+            isArchived: !businessDoc.active, // V3: active → V4: isArchived (invertido)
+            
+            // Timestamps
             createdAt: businessDoc.createdAt || new Date(),
             updatedAt: new Date()
         };
@@ -46,8 +44,8 @@ class CompanyMapper {
             errors.push('El nombre de la empresa es requerido');
         }
 
-        if (!transformedDoc.nit) {
-            errors.push('El NIT es requerido');
+        if (transformedDoc.balance === undefined || transformedDoc.balance < 0) {
+            errors.push('El balance no puede ser negativo');
         }
 
         return {

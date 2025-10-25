@@ -1,5 +1,7 @@
 /**
  * Mapper para transformar Hauliers (V3) → Hauliers (V4)
+ * V3: Hauliers tiene business, name
+ * V4: Hauliers tiene company, name, isArchived
  */
 
 class HaulierMapper {
@@ -11,17 +13,13 @@ class HaulierMapper {
 
         return {
             _id: haulierDoc._id,
-            company: haulierDoc.company,
+            company: haulierDoc.business, // V3: business → V4: company
             name: haulierDoc.name || '',
-            contact_name: haulierDoc.contact_name || '',
-            phone: haulierDoc.phone || '',
-            email: haulierDoc.email || '',
-            address: haulierDoc.address || '',
-            vehicle_plate: haulierDoc.vehicle_plate || '',
             
-            // Campos de auditoría
-            created_by: haulierDoc.created_by || null,
-            isArchived: haulierDoc.isArchived || false,
+            // Campo nuevo en V4
+            isArchived: false, // V3 no tiene este campo
+            
+            // Timestamps
             createdAt: haulierDoc.createdAt || new Date(),
             updatedAt: new Date()
         };

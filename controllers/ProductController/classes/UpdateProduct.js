@@ -1,5 +1,5 @@
 module.exports = class UpdateProduct {
-    constructor(){
+    constructor() {
         this.model_product = require('../../../database/models/Product');
         this.isValidObjectId = require('mongoose').isValidObjectId;
         this.HttpError = require('../../../classes/HttpError');
@@ -33,7 +33,7 @@ module.exports = class UpdateProduct {
                 company: company_id,
                 product: product_id,
                 // Los items ahora son strings (tags), no IDs de productos
-                items: Array.isArray(variant.items) && variant.items.length > 0 
+                items: Array.isArray(variant.items) && variant.items.length > 0
                     ? variant.items.filter(item => typeof item === 'string' && item.trim() !== '')
                     : []
             }));
@@ -56,20 +56,54 @@ module.exports = class UpdateProduct {
         }
     }
 
-    async exec(payload={}){
-        const  session = await require('mongoose').startSession()
+    /**
+     * Valida si un código de barras ya existe para otro producto
+     * @param {string} barcode - Código de barras a validar
+     * @param {string} company_id - ID de la compañía
+     * @param {string} product_id - ID del producto actual (para excluirlo)
+     * @returns {Promise<Object|null>} - Producto existente o null
+    */
+    async #validateBarcodeUniqueness(barcode, company_id, product_id) {
+        if (!barcode || String(barcode).trim() === '') return null;
+
+        const normalizedBarcode = String(barcode).trim();
+
+        const existingProduct = await this.model_product.findOne({
+            barcode: normalizedBarcode,
+            company: company_id,
+            _id: { $ne: product_id } // Excluir el producto actual
+        }, { _id: 1, name: 1, consecutive: 1 }).lean();
+
+        return existingProduct;
+    }
+
+    async exec(payload = {}) {
+        const session = await require('mongoose').startSession()
         await session.startTransaction();
 
         try {
             const { product_id, name, description, stock, min_stock, skucode, barcode, cost, prices, recipes, isCompound, category, company_id, variant_recipes, files } = (payload || {})
 
+
+            // NUEVA VALIDACIÓN: Barcode único
+            if (barcode) {
+                const barcodeExists = await this.#validateBarcodeUniqueness(barcode, company_id, product_id);
+                if (barcodeExists) {
+                    throw new this.HttpError(
+                        `El código de barras "${barcode}" ya está asignado al producto "${barcodeExists.name}" (Consecutivo: ${barcodeExists.consecutive}).`,
+                        400,
+                        'DUPLICATE_BARCODE'
+                    );
+                }
+            }
+
             // Procesar variantes de recetas si existen
             let processedVariants = [];
             if (Array.isArray(variant_recipes) && variant_recipes.length > 0) {
                 processedVariants = await this.#processVariantRecipes(
-                    variant_recipes, 
-                    product_id, 
-                    company_id, 
+                    variant_recipes,
+                    product_id,
+                    company_id,
                     { session }
                 );
             }
@@ -137,17 +171,17 @@ module.exports = class UpdateProduct {
             }
 
             // Construir $set base
-            const setData = { 
-                name, 
-                description, 
-                stock, 
-                min_stock, 
-                skucode, 
-                barcode, 
-                cost: (isCompound ? computedCost : cost), 
-                prices, 
-                recipes, 
-                isCompound, 
+            const setData = {
+                name,
+                description,
+                stock,
+                min_stock,
+                skucode,
+                barcode,
+                cost: (isCompound ? computedCost : cost),
+                prices,
+                recipes,
+                isCompound,
                 category,
                 variant_recipes: processedVariants,
             };
@@ -158,14 +192,14 @@ module.exports = class UpdateProduct {
             }
 
             // Actualizar producto
-            const result = await this.model_product.findOneAndUpdate({ _id: product_id, company: company_id },{
+            const result = await this.model_product.findOneAndUpdate({ _id: product_id, company: company_id }, {
                 $set: setData
             }, { new: true, session })
 
-            if( this.isValidObjectId(result?._id) === false ) throw new this.HttpError('Error al actualizar el producto.', 404, 'UNFINISHED_OPERATION')
+            if (this.isValidObjectId(result?._id) === false) throw new this.HttpError('Error al actualizar el producto.', 404, 'UNFINISHED_OPERATION')
 
             await session.commitTransaction();
-            
+
             // Limpiar el caché de productos en Redis para asegurar que se obtengan datos actualizados
             try {
                 const cacheKey = `${company_id}:pos_products`;
@@ -173,7 +207,7 @@ module.exports = class UpdateProduct {
             } catch (cacheError) {
                 console.error('Error al limpiar el caché de productos:', cacheError);
             }
-            
+
             return result
         } catch (error) {
             await session.abortTransaction()

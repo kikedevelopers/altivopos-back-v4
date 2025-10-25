@@ -16,19 +16,31 @@ class MigrationConfig {
      */
     async connectV3() {
         try {
-            const USERNAME = 'facillapp';
-            const PASSWORD = 'FacillAppDatabaseInstance0.2023';
-            const DB_HOST = 'atlascluster.mongodb.net';
-            const DB_NAME = 'facillv3';
+            const DB_NAME = 'FacillDB_V3';
 
-            const connectionString = `mongodb+srv://${USERNAME}:${PASSWORD}@${DB_HOST}/${DB_NAME}?retryWrites=true&w=majority`;
+            const connectionString =  `mongodb://localhost:27017/${DB_NAME}`;
+            //`mongodb://34.134.238.196:27017/${DB_NAME}`;
 
-            this.v3Connection = await mongoose.createConnection(connectionString, {
+            this.v3Connection = mongoose.createConnection(connectionString, {
                 useNewUrlParser: true,
                 useUnifiedTopology: true,
             });
 
-            console.log('✓ Conexión establecida con MongoDB V3 (facillv3-back)');
+            // Esperar a que la conexión esté completamente lista
+            await new Promise((resolve, reject) => {
+                this.v3Connection.once('open', () => {
+                    console.log('✓ Conexión establecida con MongoDB V3 (facillv3-back)');
+                    resolve();
+                });
+                this.v3Connection.once('error', (error) => {
+                    console.error('✗ Error al conectar con MongoDB V3:', error.message);
+                    reject(error);
+                });
+            });
+            
+            // Registrar schemas de V3
+            this.registerV3Schemas();
+            
             return this.v3Connection;
         } catch (error) {
             console.error('✗ Error al conectar con MongoDB V3:', error.message);
@@ -41,17 +53,36 @@ class MigrationConfig {
      */
     async connectV4() {
         try {
-            const DB_HOST = 'mongodb://altivopos_admindb:Alt1v0p02m0ng0DB@18.117.233.135:27017';
+            // DESARROLLO: Usar túnel SSH local con autenticación
+            // Ejecutar primero: ssh -i aws-main-key.unknown -L 27019:localhost:27017 ubuntu@18.117.233.135
+            const DB_HOST = 'mongodb://altivopos_admindb:Alt1v0p02m0ng0DB@localhost:27019';
+            
+            // PRODUCCIÓN: Conexión directa
+            // const DB_HOST = 'mongodb://altivopos_admindb:Alt1v0p02m0ng0DB@18.117.233.135:27017';
+            
             const DB_NAME = 'altivopos';
 
             const connectionString = `${DB_HOST}/${DB_NAME}?authSource=admin`;
 
-            this.v4Connection = await mongoose.createConnection(connectionString, {
+            this.v4Connection = mongoose.createConnection(connectionString, {
                 useNewUrlParser: true,
                 useUnifiedTopology: true,
             });
 
-            console.log('✓ Conexión establecida con MongoDB V4 (app_backv4)');
+            // Esperar a que la conexión esté completamente lista
+            await new Promise((resolve, reject) => {
+                this.v4Connection.once('open', () => {
+                    console.log('✓ Conexión establecida con MongoDB V4 (app_backv4)');
+                    resolve();
+                });
+                this.v4Connection.once('error', (error) => {
+                    console.error('✗ Error al conectar con MongoDB V4:', error.message);
+                    reject(error);
+                });
+            });
+
+            // Registrar schemas de V4
+            this.registerV4Schemas();
             return this.v4Connection;
         } catch (error) {
             console.error('✗ Error al conectar con MongoDB V4:', error.message);
@@ -74,6 +105,78 @@ class MigrationConfig {
             }
         } catch (error) {
             console.error('✗ Error al cerrar conexiones:', error.message);
+            throw error;
+        }
+    }
+
+    /**
+     * Registra todos los schemas de V3
+     */
+    registerV3Schemas() {
+        try {
+            const basePath = '../../../../facillv3-back/database/models';
+            
+            // Registrar modelos de V3 (extraer schema del modelo exportado)
+            this.v3Connection.model('Business', require(`${basePath}/Business`).schema);
+            this.v3Connection.model('BusinessSetting', require(`${basePath}/BusinessSetting`).schema);
+            this.v3Connection.model('User', require(`${basePath}/Users`).schema);
+            this.v3Connection.model('Roles', require(`${basePath}/Roles`).schema);
+            this.v3Connection.model('Product', require(`${basePath}/Product`).schema);
+            this.v3Connection.model('Customer', require(`${basePath}/Customers`).schema);
+            this.v3Connection.model('Provider', require(`${basePath}/Provider`).schema);
+            this.v3Connection.model('Purchases', require(`${basePath}/Purchases`).schema);
+            this.v3Connection.model('HistoryPurchasedProducts', require(`${basePath}/HistoryPurchasedProducts`).schema);
+            this.v3Connection.model('PurchasePaymentHistory', require(`${basePath}/PurchasePaymentHistory`).schema);
+            this.v3Connection.model('SalesCreditHistory', require(`${basePath}/SalesCreditHistory`).schema);
+            this.v3Connection.model('VariableExpends', require(`${basePath}/VariableExpends`).schema);
+            this.v3Connection.model('ClosingOfTheDay', require(`${basePath}/ClosingOfTheDay`).schema);
+            this.v3Connection.model('FinancialClosure', require(`${basePath}/FinancialClosure`).schema);
+            this.v3Connection.model('Banks', require(`${basePath}/Banks`).schema);
+            this.v3Connection.model('Categories', require(`${basePath}/Categories`).schema);
+            this.v3Connection.model('Employees', require(`${basePath}/Employees`).schema);
+            
+            console.log('✓ Schemas V3 registrados correctamente');
+        } catch (error) {
+            console.error('✗ Error al registrar schemas V3:', error.message);
+            throw error;
+        }
+    }
+
+    /**
+     * Registra todos los schemas de V4
+     */
+    registerV4Schemas() {
+        try {
+            const basePath = '../../../database/models';
+            
+            // Registrar modelos de V4 (extraer schema del modelo exportado)
+            this.v4Connection.model('Company', require(`${basePath}/Company`).schema);
+            this.v4Connection.model('CompanyConfig', require(`${basePath}/CompanyConfig`).schema);
+            this.v4Connection.model('Users', require(`${basePath}/Users`).schema);
+            this.v4Connection.model('Roles', require(`${basePath}/Roles`).schema);
+            this.v4Connection.model('Product', require(`${basePath}/Product`).schema);
+            this.v4Connection.model('Customer', require(`${basePath}/Customer`).schema);
+            this.v4Connection.model('Provider', require(`${basePath}/Provider`).schema);
+            this.v4Connection.model('Purchase', require(`${basePath}/Purchases`).schema);
+            this.v4Connection.model('PurchaseLine', require(`${basePath}/PurchaseLine`).schema);
+            this.v4Connection.model('PurchasePayments', require(`${basePath}/PurchasePayments`).schema);
+            this.v4Connection.model('VariableExpense', require(`${basePath}/VariableExpense`).schema);
+            this.v4Connection.model('DailyCashClose', require(`${basePath}/DailyCashClose`).schema);
+            this.v4Connection.model('TotalDailyCashClose', require(`${basePath}/TotalDailyCashClose`).schema);
+            this.v4Connection.model('Bank', require(`${basePath}/Bank`).schema);
+            this.v4Connection.model('Category', require(`${basePath}/Category`).schema);
+            this.v4Connection.model('Employees', require(`${basePath}/Employees`).schema);
+            this.v4Connection.model('Packaging', require(`${basePath}/Packaging`).schema);
+            this.v4Connection.model('Pocket', require(`${basePath}/Pocket`).schema);
+            this.v4Connection.model('Hauliers', require(`${basePath}/Hauliers`).schema);
+            this.v4Connection.model('Invoices', require(`${basePath}/Invoices`).schema);
+            this.v4Connection.model('InvoiceLines', require(`${basePath}/InvoiceLines`).schema);
+            this.v4Connection.model('InvoicePayments', require(`${basePath}/InvoicePayments`).schema);
+            this.v4Connection.model('TypePaymentsMode', require(`${basePath}/TypePaymentsMode`).schema);
+            
+            console.log('✓ Schemas V4 registrados correctamente');
+        } catch (error) {
+            console.error('✗ Error al registrar schemas V4:', error.message);
             throw error;
         }
     }

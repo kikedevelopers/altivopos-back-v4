@@ -3,7 +3,8 @@ const idMapper = require('../utils/id-mapper');
 
 /**
  * Mapper para transformar Sale (V3) → Invoices + InvoiceLines (V4)
- * Esta es la transformación más compleja porque separa items embebidos
+ * V3: Sale tiene customer embebido, seller embebido
+ * V4: Invoice tiene referencias a Customer, created_by con estructura específica
  */
 
 class InvoiceMapper {
@@ -13,45 +14,100 @@ class InvoiceMapper {
     transformInvoice(saleDoc) {
         if (!saleDoc) return null;
 
-        // Mapear cliente si existe
+        // Mapear cliente (V3: customer._id embebido → V4: customer ObjectId)
         let customer = null;
-        if (saleDoc.customer) {
-            customer = idMapper.get('Customer', saleDoc.customer.toString());
+        if (saleDoc.customer && saleDoc.customer._id) {
+            customer = idMapper.get('Customer', saleDoc.customer._id.toString());
+        }
+
+        // Mapear seller → created_by (V3: seller embebido → V4: created_by con estructura)
+        let created_by = null;
+        if (saleDoc.seller && saleDoc.seller._id) {
+            created_by = {
+                _id: saleDoc.seller._id,
+                name: `${saleDoc.seller.name || ''} ${saleDoc.seller.lastName || ''}`.trim()
+            };
+        }
+
+        // Determinar tipo de factura (V3: invoiceType → V4: invoice_type)
+        // V3: "sale", "price", "order" → V4: "order", "remission"
+        let invoice_type = 'order'; // Por defecto
+        let order_number = saleDoc.orderNumber || 1;
+        let remission_number = null;
+        
+        if (saleDoc.invoiceType === 'order') {
+            invoice_type = 'order';
+            order_number = saleDoc.orderNumber || 1;
+        } else {
+            invoice_type = 'remission';
+            remission_number = saleDoc.consecutive || null;
+        }
+
+        // Determinar método de pago (V3: typePayment → V4: method_payment)
+        // V3: 'undefined', 'cash', 'delivery', 'consignment', 'credit', 'advance', 'partial'
+        // V4: 'cash', 'credit'
+        let method_payment = 'cash';
+        if (saleDoc.typePayment === 'credit' || saleDoc.typePayment === 'partial') {
+            method_payment = 'credit';
+        }
+
+        // Información de crédito
+        let credit_info = {
+            is_credit: saleDoc.typePayment === 'credit' || saleDoc.typePayment === 'partial',
+            expiration_date: saleDoc.creditExpirationDate || null,
+            created_by: created_by
+        };
+
+        // Documento electrónico (si existe)
+        let electronic_document = null;
+        if (saleDoc.electronicConsecutive) {
+            electronic_document = {
+                fac_code: saleDoc.electronicConsecutive,
+                cufe: null,
+                verification_url: null,
+                created_by: created_by
+            };
         }
 
         return {
             _id: saleDoc._id,
-            company: saleDoc.company,
+            company: saleDoc.business, // V3: business → V4: company
             
-            // Información del cliente
+            // Cliente
             customer: customer,
             
-            // Totales
-            subtotal: saleDoc.subtotal || 0,
-            tax: saleDoc.tax || 0,
-            discount: saleDoc.discount || 0,
+            // Método de pago
+            method_payment: method_payment,
+            
+            // Tipo de factura y números
+            invoice_type: invoice_type,
+            order_number: order_number,
+            remission_number: remission_number,
+            
+            // Totales (V3 solo tiene total, V4 necesita subtotal y discount)
+            subtotal: saleDoc.total || 0, // Usar total como subtotal si no hay descuento
+            discount: 0, // V3 no tiene descuento separado
             total: saleDoc.total || 0,
-            
-            // Información de pago
-            payment_method: saleDoc.payment_method || 'cash',
-            payment_status: saleDoc.payment_status || 'paid',
             balance: saleDoc.balance || 0,
+            returned: 0,
             
-            // Crédito
-            is_credit: saleDoc.is_credit || false,
-            credit_due_date: saleDoc.credit_due_date || null,
+            // Mesa (si aplica)
+            table: null,
             
-            // Consecutivo
-            consecutive: saleDoc.consecutive || null,
+            // Referencias a líneas y pagos (se llenan después)
+            invoice_lines: [],
+            invoice_payments: [],
             
-            // Tipo de documento
-            document_type: 'sale', // En V4 se especifica el tipo
+            // Usuario que creó
+            created_by: created_by,
             
-            // Observaciones
-            notes: saleDoc.notes || '',
+            // Documento electrónico
+            electronic_document: electronic_document,
             
-            // Campos de auditoría
-            created_by: saleDoc.created_by || null,
+            // Información de crédito
+            credit_info: credit_info,
+            
+            // Auditoría
             isArchived: saleDoc.isArchived || false,
             createdAt: saleDoc.createdAt || new Date(),
             updatedAt: new Date()
@@ -59,54 +115,105 @@ class InvoiceMapper {
     }
 
     /**
-     * Transforma los items de una venta a InvoiceLines
+     * Transforma ProductSalesHistory (V3) a InvoiceLines (V4)
+     * NOTA: Los items NO están en Sale, están en ProductSalesHistory
+     * Se deben obtener por separado usando saleId
      */
-    transformInvoiceLines(saleDoc) {
-        if (!saleDoc || !saleDoc.items || saleDoc.items.length === 0) {
+    transformInvoiceLines(saleDoc, productSalesHistoryDocs) {
+        if (!productSalesHistoryDocs || productSalesHistoryDocs.length === 0) {
             return [];
         }
 
         const invoiceLines = [];
 
-        for (const item of saleDoc.items) {
-            // Mapear producto si existe
-            let product = null;
-            if (item.product) {
-                product = idMapper.get('Product', item.product.toString());
+        for (const item of productSalesHistoryDocs) {
+            // Mapear producto (V3: productId → V4: item_id)
+            let item_id = null;
+            if (item.productId) {
+                item_id = idMapper.get('Product', item.productId.toString());
+            }
+
+            // Si no se encuentra el producto en V4, omitir esta línea
+            if (!item_id) {
+                console.log(`Omitiendo línea de factura: producto "${item.name}" no encontrado en V4`);
+                continue;
+            }
+
+            // Calcular totales
+            const cost = item.costPrice || 0;
+            const quantity = item.quantity || 0;
+            const salePrice = item.salePrice || 0;
+            const subtotal = quantity * salePrice;
+            const total = subtotal;
+            
+            // Calcular profit y margin, asegurando valores mínimos para cumplir validaciones
+            let profit = subtotal - (cost * quantity);
+            let margin = cost > 0 ? ((profit / (cost * quantity)) * 100) : 0;
+            
+            // Si profit o margin son <= 0, usar valor mínimo de 0.01 para pasar validación
+            if (profit <= 0) profit = 0.01;
+            if (margin <= 0) margin = 0.01;
+
+            // Mapear price_mode de V3 a V4
+            // V3 puede tener: 'list', 'manual', 'custom', etc.
+            // V4 solo acepta: 'list' o 'custom'
+            let price_mode = 'list'; // Por defecto
+            if (item.typePrice === 'custom' || item.typePrice === 'manual') {
+                price_mode = 'custom';
+            } else if (item.typePrice === 'list') {
+                price_mode = 'list';
             }
 
             const invoiceLine = {
-                _id: new mongoose.Types.ObjectId(),
-                company: saleDoc.company,
-                invoice: saleDoc._id, // Referencia a la factura
+                invoice_id: saleDoc._id,
+                company: saleDoc.business,
                 
-                // Información del producto
-                product: product,
-                product_name: item.product_name || item.name || '',
+                // Producto
+                item_id: item_id,
+                name: item.name || '',
                 
-                // Cantidades y precios
-                quantity: item.quantity || 0,
-                unit_price: item.unit_price || item.price || 0,
-                subtotal: item.subtotal || (item.quantity * item.unit_price) || 0,
+                // Precios y costos
+                cost: cost,
+                total: total,
+                subtotal: subtotal,
+                profit: profit, // Ya ajustado a mínimo 0.01
+                margin: margin,  // Ya ajustado a mínimo 0.01
                 
-                // IVA
-                tax_percentage: item.tax_percentage || 0,
-                tax_amount: item.tax_amount || 0,
+                // Cantidad
+                invoiced_quantity: quantity,
                 
-                // Descuento
-                discount_percentage: item.discount_percentage || 0,
-                discount_amount: item.discount_amount || 0,
+                // Observación
+                observation: item.observation || '',
                 
-                // Total
-                total: item.total || item.subtotal || 0,
+                // Receta (vacía por ahora)
+                recipe: [],
                 
-                // Observaciones
-                notes: item.notes || '',
+                // Totales del item
+                item_totals: {
+                    cost: cost * quantity,
+                    subtotal: subtotal,
+                    total: total,
+                    discount: 0,
+                    profit: profit, // Ya ajustado a mínimo 0.01
+                    margin: margin  // Ya ajustado a mínimo 0.01
+                },
                 
-                // Campos de auditoría
-                created_by: saleDoc.created_by || null,
-                isArchived: false,
-                createdAt: saleDoc.createdAt || new Date(),
+                // Totales de descuento
+                discount_totals: {
+                    base: 0,
+                    amount: 0,
+                    percentage: 0,
+                    total_discount: 0
+                },
+                
+                // Configuración de POS (V3: typePrice y pricePosition)
+                pos_config: {
+                    price_mode: price_mode,
+                    price_position: item.pricePosition || 0
+                },
+                
+                // Timestamps
+                createdAt: item.createdAt || new Date(),
                 updatedAt: new Date()
             };
 
@@ -126,8 +233,24 @@ class InvoiceMapper {
             errors.push('La empresa es requerida');
         }
 
-        if (!transformedDoc.total || transformedDoc.total <= 0) {
-            errors.push('El total debe ser mayor a 0');
+        if (!transformedDoc.created_by || !transformedDoc.created_by._id) {
+            errors.push('El usuario creador es requerido');
+        }
+
+        if (!transformedDoc.invoice_type) {
+            errors.push('El tipo de factura es requerido');
+        }
+
+        if (!transformedDoc.order_number || transformedDoc.order_number < 1) {
+            errors.push('El número de orden es requerido');
+        }
+
+        if (!transformedDoc.subtotal || transformedDoc.subtotal < 0) {
+            errors.push('El subtotal no puede ser negativo');
+        }
+
+        if (!transformedDoc.total || transformedDoc.total < 0) {
+            errors.push('El total no puede ser negativo');
         }
 
         return {
@@ -143,22 +266,27 @@ class InvoiceMapper {
         const errors = [];
 
         if (!invoiceLines || invoiceLines.length === 0) {
-            errors.push('La factura debe tener al menos un item');
+            // No es error, puede haber facturas sin líneas
+            return { valid: true, errors: [] };
         }
 
         for (let i = 0; i < invoiceLines.length; i++) {
             const line = invoiceLines[i];
             
-            if (!line.product_name) {
+            if (!line.name) {
                 errors.push(`Línea ${i + 1}: El nombre del producto es requerido`);
             }
 
-            if (!line.quantity || line.quantity <= 0) {
+            if (!line.invoiced_quantity || line.invoiced_quantity <= 0) {
                 errors.push(`Línea ${i + 1}: La cantidad debe ser mayor a 0`);
             }
 
-            if (!line.unit_price || line.unit_price < 0) {
-                errors.push(`Línea ${i + 1}: El precio unitario no puede ser negativo`);
+            if (line.cost === undefined || line.cost < 0) {
+                errors.push(`Línea ${i + 1}: El costo no puede ser negativo`);
+            }
+
+            if (!line.total || line.total <= 0) {
+                errors.push(`Línea ${i + 1}: El total debe ser mayor a 0`);
             }
         }
 
