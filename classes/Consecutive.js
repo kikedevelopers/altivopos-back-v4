@@ -15,7 +15,7 @@ module.exports = class Consecutive {
 
             this.company_id = company_id
 
-            while (this.skip <= 5) {
+            while (this.skip <= 7) {
                 const consecutive = await this.get()
                 const isValid = await this.validateConsecutive(consecutive)
                 if (isValid === true) {
@@ -105,9 +105,18 @@ module.exports = class Consecutive {
             const skip = this.skip
             const { invoice_type } = this.extend_filter || {}
 
-            const last_record = await this.model.findOne({ company: company_id, ...this.extend_filter }).sort({
-                ...(["remission", "order"].includes(invoice_type) ? { [`${invoice_type}_number`]: -1 } : { createdAt: -1 })
-            }).select({ [this.consecutive_field]: 1 }).lean()
+            // Para documentos con invoice_type específico (remission/order) usar su número;
+            // para el resto (ej. Product) ordenar por el propio campo consecutivo
+            const sort = (["remission", "order"].includes(invoice_type))
+                ? { [`${invoice_type}_number`]: -1 }
+                : { [this.consecutive_field]: -1 };
+
+            const last_record = await this.model
+                .findOne({ company: company_id, ...this.extend_filter })
+                .sort(sort)
+                .select({ [this.consecutive_field]: 1 })
+                .lean()
+
             const data = (last_record || {})
             const consecutive = data[this.consecutive_field]
 

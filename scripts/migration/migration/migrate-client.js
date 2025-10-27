@@ -789,6 +789,8 @@ class ClientMigration {
             let migrated = 0;
             let consecutiveCounter = 1;
 
+            const pendingCompounds = [];
+
             for (let i = 0; i < transformedProducts.length; i++) {
                 const { original: product, transformed: originalTransformed } = transformedProducts[i];
 
@@ -814,6 +816,19 @@ class ClientMigration {
                     await ProductModelV4.create([transformed], { session });
                     idMapper.set('Product', product._id.toString(), transformed._id);
                     migrated++;
+                    try {
+                        if (product && product.compound && product.productParent) {
+                            let units = 1;
+                            if (product.packaging && typeof product.packaging.quantity === 'number' && product.packaging.quantity > 0) {
+                                units = product.packaging.quantity;
+                            }
+                            const childV3Id = product._id?.toString ? product._id.toString() : String(product._id);
+                            const parentV3Id = product.productParent?.toString ? product.productParent.toString() : String(product.productParent);
+                            pendingCompounds.push({ childV3Id, parentV3Id, units });
+                        }
+                    } catch (e) {
+                        logger.warning(`No se pudo registrar pendiente compuesto para producto ${product?._id}: ${e.message}`);
+                    }
                 } else {
                     logger.warning(`Producto ${product._id} (${product.name}) omitido: ${validation.errors.join(', ')}`);
                 }
@@ -824,14 +839,39 @@ class ClientMigration {
                 }
             }
 
+            let recipesLinked = 0;
+            for (const p of pendingCompounds) {
+                try {
+                    const childV4Id = idMapper.get('Product', p.childV3Id);
+                    const parentV4Id = idMapper.get('Product', p.parentV3Id);
+                    if (childV4Id && parentV4Id) {
+                        await ProductModelV4.updateOne(
+                            { _id: childV4Id },
+                            { $set: { recipes: [{ item_id: parentV4Id, units: p.units }] } },
+                            { session }
+                        );
+                        recipesLinked++;
+                    } else {
+                        logger.warning(`No se pudo enlazar receta compuesto: child=${p.childV3Id} parent=${p.parentV3Id}`);
+                    }
+                } catch (e) {
+                    logger.warning(`Error al enlazar receta compuesto (child=${p.childV3Id}): ${e.message}`);
+                }
+            }
+
             logger.success(`${migrated}/${products.length} productos migrados`);
             logger.success(`Consecutivos recalculados del 1 al ${consecutiveCounter - 1}`);
+            if (pendingCompounds.length > 0) {
+                logger.success(`${recipesLinked}/${pendingCompounds.length} productos compuestos enlazados con recetas`);
+            }
             this.migratedCollections.push({ v3Name: 'Product', v4Name: 'Product' });
+
         } catch (error) {
             logger.error('Error al migrar productos', error);
         }
     }
 
+// ...
     async migratePurchases(session) {
         try {
             logger.info('Migrando compras...');
