@@ -134,10 +134,6 @@ class ProductMapper {
             errors.push('El consecutivo es requerido y debe ser mayor a 0');
         }
 
-        if (transformedDoc.stock === undefined || transformedDoc.stock < 0) {
-            errors.push('El stock no puede ser negativo');
-        }
-
         if (transformedDoc.min_stock === undefined || transformedDoc.min_stock < 0) {
             errors.push('El stock mínimo no puede ser negativo');
         }
