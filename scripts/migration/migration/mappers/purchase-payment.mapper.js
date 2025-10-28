@@ -12,14 +12,16 @@ class PurchasePaymentMapper {
      * Transforma un documento de PurchasePaymentHistory V3 a PurchasePayments V4
      * @param {Object} paymentDoc - Documento de pago de V3
      * @param {Object} defaultPaymentMethod - Método de pago por defecto (requerido en V4)
+     * @param {Object} defaultUser - Usuario por defecto para registered_by
      */
-    transform(paymentDoc, defaultPaymentMethod = null) {
+    transform(paymentDoc, defaultPaymentMethod = null, defaultUser = null) {
         if (!paymentDoc) return null;
 
         // Mapear compra (V3: purchaseId → V4: purchase_id)
         let purchase_id = null;
         if (paymentDoc.purchaseId) {
-            purchase_id = idMapper.get('Purchase', paymentDoc.purchaseId.toString());
+            const mappedId = idMapper.get('Purchase', paymentDoc.purchaseId.toString());
+            purchase_id = mappedId || paymentDoc.purchaseId; // Usar el ID original si no hay mapeo
         }
 
         // Transformar método de pago (V4 requiere means_of_payment)
@@ -74,6 +76,29 @@ class PurchasePaymentMapper {
                 _id: paymentDoc.user._id,
                 name: `${paymentDoc.user.name || ''} ${paymentDoc.user.lastName || ''}`.trim()
             };
+        } else if (defaultUser) {
+            // Usar usuario por defecto si no hay usuario en el pago
+            registered_by = {
+                _id: defaultUser._id,
+                name: defaultUser.name || 'Usuario Sistema'
+            };
+        }
+
+        // Si no hay payment_channel válido, usar valores por defecto
+        if (!payment_channel || !payment_channel._id) {
+            if (purchase_id) {
+                payment_channel = {
+                    _id: purchase_id,
+                    name: 'Compra'
+                };
+                ref_model = 'Purchase';
+            } else if (defaultUser) {
+                payment_channel = {
+                    _id: defaultUser._id,
+                    name: 'Usuario Sistema'
+                };
+                ref_model = 'Users';
+            }
         }
 
         return {

@@ -32,7 +32,7 @@ module.exports = class ValidatePurchase {
                 credit_information: z.object({
                     expiration_date: z.coerce.date({ message: "La fecha de vencimiento es requerida." }).optional().nullable()
                 }).optional().nullable(),
-                who_receives: z.string({ message: "El nombre de quien recibe es requerido." }).trim().min(3, { message: "El nombre de quien recibe debe contener al menos 3 caracteres." }),
+                who_receives: z.string({ message: "El nombre de quien recibe es requerido." }).trim().min(3, { message: "El nombre de quien recibe debe contener al menos 3 caracteres." }).optional().nullable(),
                 invoice_number: z.string({ message: "El número de factura es requerido." }).trim().optional().nullable(),
                 consecutive: z.number({ message: "El consecutivo es requerido." }).int({ message: "El consecutivo debe ser un número entero." }).min(0, { message: "El consecutivo debe ser mayor o igual a 0." }),
                 sub_total: z.number({ message: "El subtotal es requerido." }).min(0, { message: "El subtotal debe ser mayor o igual a 0." }).default(0),

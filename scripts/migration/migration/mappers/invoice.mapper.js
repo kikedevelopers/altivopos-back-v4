@@ -31,16 +31,40 @@ class InvoiceMapper {
 
         // Determinar tipo de factura (V3: invoiceType → V4: invoice_type)
         // V3: "sale", "price", "order" → V4: "order", "remission"
-        let invoice_type = 'order'; // Por defecto
-        let order_number = saleDoc.orderNumber || 1;
-        let remission_number = null;
+        let invoice_type = saleDoc.invoiceType === 'order' ? 'order' : 'remission';
         
-        if (saleDoc.invoiceType === 'order') {
-            invoice_type = 'order';
-            order_number = saleDoc.orderNumber || 1;
-        } else {
-            invoice_type = 'remission';
-            remission_number = saleDoc.consecutive || null;
+        // Asignar order_number para 'order' (requerido en V4)
+        let order_number = undefined;
+        if (invoice_type === 'order') {
+            if (typeof saleDoc.orderNumber === 'number' && saleDoc.orderNumber > 0) {
+                order_number = saleDoc.orderNumber;
+            } else if (typeof saleDoc.consecutive === 'number' && saleDoc.consecutive > 0) {
+                // Usar consecutive como fallback si no hay orderNumber
+                order_number = saleDoc.consecutive;
+                console.log(`Factura ${saleDoc._id}: usando consecutive ${order_number} como order_number`);
+            } else {
+                // Último fallback: usar un número basado en el timestamp
+                const timestamp = saleDoc.createdAt ? new Date(saleDoc.createdAt).getTime() : Date.now();
+                order_number = Math.floor(timestamp / 1000); // Convertir a segundos para número más pequeño
+                console.log(`Factura ${saleDoc._id}: generando order_number ${order_number} desde timestamp`);
+            }
+        }
+        
+        // Asignar remission_number para 'remission' (requerido en V4)
+        let remission_number = undefined;
+        if (invoice_type === 'remission') {
+            if (typeof saleDoc.consecutive === 'number' && saleDoc.consecutive > 0) {
+                remission_number = saleDoc.consecutive;
+            } else if (typeof saleDoc.orderNumber === 'number' && saleDoc.orderNumber > 0) {
+                // Usar orderNumber como fallback si no hay consecutive
+                remission_number = saleDoc.orderNumber;
+                console.log(`Factura ${saleDoc._id}: usando orderNumber ${remission_number} como remission_number`);
+            } else {
+                // Último fallback: usar un número basado en el timestamp
+                const timestamp = saleDoc.createdAt ? new Date(saleDoc.createdAt).getTime() : Date.now();
+                remission_number = Math.floor(timestamp / 1000); // Convertir a segundos para número más pequeño
+                console.log(`Factura ${saleDoc._id}: generando remission_number ${remission_number} desde timestamp`);
+            }
         }
 
         // Determinar método de pago (V3: typePayment → V4: method_payment)
@@ -69,7 +93,7 @@ class InvoiceMapper {
             };
         }
 
-        return {
+        const base = {
             _id: saleDoc._id,
             company: saleDoc.business, // V3: business → V4: company
             
@@ -81,8 +105,7 @@ class InvoiceMapper {
             
             // Tipo de factura y números
             invoice_type: invoice_type,
-            order_number: order_number,
-            remission_number: remission_number,
+            // Los números se añaden condicionalmente más abajo
             
             // Totales (V3 solo tiene total, V4 necesita subtotal y discount)
             subtotal: saleDoc.total || 0, // Usar total como subtotal si no hay descuento
@@ -112,6 +135,16 @@ class InvoiceMapper {
             createdAt: saleDoc.createdAt || new Date(),
             updatedAt: new Date()
         };
+
+        // Agregar el número correspondiente según el tipo (siempre requeridos)
+        if (invoice_type === 'order') {
+            base.order_number = order_number; // Ya garantizado que no es undefined
+        }
+        if (invoice_type === 'remission') {
+            base.remission_number = remission_number; // Ya garantizado que no es undefined
+        }
+
+        return base;
     }
 
     /**
@@ -241,8 +274,15 @@ class InvoiceMapper {
             errors.push('El tipo de factura es requerido');
         }
 
-        if (!transformedDoc.order_number || transformedDoc.order_number < 1) {
-            errors.push('El número de orden es requerido');
+        if (transformedDoc.invoice_type === 'order') {
+            if (!transformedDoc.order_number || transformedDoc.order_number < 1) {
+                errors.push('El número de orden es requerido y debe ser mayor a 0');
+            }
+        }
+        if (transformedDoc.invoice_type === 'remission') {
+            if (!transformedDoc.remission_number || transformedDoc.remission_number < 1) {
+                errors.push('El número de remisión es requerido y debe ser mayor a 0');
+            }
         }
 
         if (!transformedDoc.subtotal || transformedDoc.subtotal < 0) {

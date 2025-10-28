@@ -82,13 +82,21 @@ const employeeMapper = require('./mappers/employee.mapper');
 const userMapper = require('./mappers/user.mapper');
 
 class ClientMigration {
-    constructor(companyId) {
+    constructor(companyId, options = {}) {
         console.log('Constructor - companyId type:', typeof companyId, companyId);
         console.log('Constructor - companyId constructor:', companyId.constructor ? companyId.constructor.name : 'no constructor');
         this.companyId = companyId;
         this.v3Connection = null;
         this.v4Connection = null;
         this.migratedCollections = [];
+        
+        // Opciones para controlar qué fases ejecutar
+        this.options = {
+            startFromPhase: options.startFromPhase || 1,
+            endAtPhase: options.endAtPhase || 8,
+            skipPhases: options.skipPhases || [],
+            ...options
+        };
     }
 
     async run() {
@@ -97,7 +105,6 @@ class ClientMigration {
             logger.info(`Iniciando migración para Company ID: ${this.companyId}`);
             await this.connect();
 
-            // Limpiar datos existentes en V4 para esta compañía
             //await this.cleanV4Data();
 
             /* const preValidation = await preValidator.validateAll(this.v3Connection, this.v4Connection, this.companyId);
@@ -105,14 +112,33 @@ class ClientMigration {
 
             // Cada fase tiene su propia transacción
             // Si falla una fase, las anteriores ya están guardadas
-            await this.migratePhase1();
-            await this.migratePhase2();
-            await this.migratePhase3();
-            await this.migratePhase4();
-            await this.migratePhase5();
-            await this.migratePhase6();
-            await this.migratePhase7();
-            await this.migratePhase8();
+            
+            // ✅ RECONSTRUIR idMapper desde V4 (para reiniciar desde cualquier fase)
+            await this.rebuildIdMapperFromV4();
+            
+            // Ejecutar fases según configuración
+            const phases = [
+                // { num: 1, method: () => this.migratePhase1() }, // ✅ YA MIGRADO
+                // { num: 2, method: () => this.migratePhase2() }, // ✅ YA MIGRADO  
+                // { num: 3, method: () => this.migratePhase3() }, // ✅ YA MIGRADO
+                { num: 4, method: () => this.migratePhase4() }, // 🔄 REINICIAR DESDE AQUÍ
+                { num: 5, method: () => this.migratePhase5() },
+                { num: 6, method: () => this.migratePhase6() },
+                { num: 7, method: () => this.migratePhase7() },
+                { num: 8, method: () => this.migratePhase8() }
+            ];
+
+            for (const phase of phases) {
+                if (phase.num >= this.options.startFromPhase && 
+                    phase.num <= this.options.endAtPhase && 
+                    !this.options.skipPhases.includes(phase.num)) {
+                    
+                    logger.info(`Ejecutando Fase ${phase.num}...`);
+                    await phase.method();
+                } else {
+                    logger.info(`Saltando Fase ${phase.num} (configuración)`);
+                }
+            }
 
             await postValidator.validateAll(this.v3Connection, this.v4Connection, this.companyId, this.migratedCollections);
             logger.success('¡MIGRACIÓN COMPLETADA EXITOSAMENTE!');
@@ -135,6 +161,54 @@ class ClientMigration {
     async disconnect() {
         logger.info('Cerrando conexiones...');
         await config.closeConnections();
+    }
+
+    async rebuildIdMapperFromV4() {
+        try {
+            logger.info('Reconstruyendo idMapper desde datos existentes en V4...');
+            const { ObjectId } = require('mongodb');
+            
+            // Mapear todas las colecciones que ya existen en V4
+            const mappings = [
+                { v3Name: 'Provider', v4Model: 'Provider' },
+                { v3Name: 'Customer', v4Model: 'Customer' },
+                { v3Name: 'Product', v4Model: 'Product' },
+                { v3Name: 'Purchase', v4Model: 'Purchase' },
+                { v3Name: 'PurchasePayment', v4Model: 'PurchasePayments' },
+                { v3Name: 'Invoice', v4Model: 'Invoices' },
+                { v3Name: 'Category', v4Model: 'Category' },
+                { v3Name: 'Packaging', v4Model: 'Packaging' },
+                { v3Name: 'Hauliers', v4Model: 'Hauliers' },
+                { v3Name: 'Bank', v4Model: 'Bank' },
+                { v3Name: 'Pocket', v4Model: 'Pocket' }
+            ];
+
+            let totalMapped = 0;
+            
+            for (const mapping of mappings) {
+                try {
+                    const ModelV4 = this.v4Connection.model(mapping.v4Model);
+                    const docs = await ModelV4.find({ company: this.companyId }).select('_id').lean();
+                    
+                    // Asumir que los IDs se conservaron (V3 _id = V4 _id)
+                    for (const doc of docs) {
+                        idMapper.set(mapping.v3Name, doc._id.toString(), doc._id);
+                        totalMapped++;
+                    }
+                    
+                    if (docs.length > 0) {
+                        logger.info(`  - ${mapping.v3Name}: ${docs.length} IDs mapeados`);
+                    }
+                } catch (error) {
+                    // Ignorar si el modelo no existe o no hay datos
+                    logger.debug(`  - ${mapping.v3Name}: No se pudo mapear (${error.message})`);
+                }
+            }
+            
+            logger.success(`Total de IDs reconstruidos: ${totalMapped}`);
+        } catch (error) {
+            logger.warning('Error al reconstruir idMapper, continuando...', error.message);
+        }
     }
 
     async cleanV4Data() {
@@ -822,9 +896,20 @@ class ClientMigration {
                             if (product.packaging && typeof product.packaging.quantity === 'number' && product.packaging.quantity > 0) {
                                 units = product.packaging.quantity;
                             }
-                            const childV3Id = product._id?.toString ? product._id.toString() : String(product._id);
-                            const parentV3Id = product.productParent?.toString ? product.productParent.toString() : String(product.productParent);
-                            pendingCompounds.push({ childV3Id, parentV3Id, units });
+                            const toIdStr = (v) => {
+                                if (!v) return null;
+                                if (v._id) v = v._id;
+                                if (v.$oid) return String(v.$oid);
+                                return v.toString ? v.toString() : String(v);
+                            };
+                            const compoundV3Id = toIdStr(product._id);
+                            const parentV3Id = toIdStr(product.productParent);
+                            if (compoundV3Id && parentV3Id) {
+                                pendingCompounds.push({ compoundV3Id, parentV3Id, units });
+                                logger.info(`Producto compuesto registrado: ${product.name} (${compoundV3Id}) → parent: ${parentV3Id}, units: ${units}`);
+                            } else {
+                                logger.warning(`Producto compuesto sin IDs válidos: compound=${compoundV3Id} parent=${parentV3Id}`);
+                            }
                         }
                     } catch (e) {
                         logger.warning(`No se pudo registrar pendiente compuesto para producto ${product?._id}: ${e.message}`);
@@ -842,20 +927,22 @@ class ClientMigration {
             let recipesLinked = 0;
             for (const p of pendingCompounds) {
                 try {
-                    const childV4Id = idMapper.get('Product', p.childV3Id);
-                    const parentV4Id = idMapper.get('Product', p.parentV3Id);
-                    if (childV4Id && parentV4Id) {
-                        await ProductModelV4.updateOne(
-                            { _id: childV4Id },
-                            { $set: { recipes: [{ item_id: parentV4Id, units: p.units }] } },
-                            { session }
-                        );
+                    // Usar los mismos ObjectId de V3 (en V4 se conservan los _id)
+                    const compoundV4Id = new ObjectId(p.compoundV3Id);
+                    const parentV4Id = new ObjectId(p.parentV3Id);
+
+                    const res = await ProductModelV4.updateOne(
+                        { _id: compoundV4Id },
+                        { $set: { recipes: [{ item_id: parentV4Id, units: p.units }] } },
+                        { session }
+                    );
+                    if (res.modifiedCount > 0 || res.matchedCount > 0) {
                         recipesLinked++;
                     } else {
-                        logger.warning(`No se pudo enlazar receta compuesto: child=${p.childV3Id} parent=${p.parentV3Id}`);
+                        logger.warning(`No se encontró producto compuesto para enlazar receta: compound=${p.compoundV3Id}`);
                     }
                 } catch (e) {
-                    logger.warning(`Error al enlazar receta compuesto (child=${p.childV3Id}): ${e.message}`);
+                    logger.warning(`Error al enlazar receta compuesto (compound=${p.compoundV3Id}): ${e.message}`);
                 }
             }
 
@@ -866,8 +953,66 @@ class ClientMigration {
             }
             this.migratedCollections.push({ v3Name: 'Product', v4Name: 'Product' });
 
+            // Post-fix: reparar recetas de compuestos tomando datos de V3 (por si quedaron faltantes)
+            const repairResult = await this.repairCompoundRecipes(session);
+            if (repairResult && repairResult.total > 0) {
+                logger.success(`Post-fix: ${repairResult.fixed}/${repairResult.total} recetas de compuestos reparadas`);
+            }
+
         } catch (error) {
             logger.error('Error al migrar productos', error);
+        }
+    }
+
+    async repairCompoundRecipes(session) {
+        try {
+            logger.info('Reparando recetas de productos compuestos basadas en V3...');
+            const { ObjectId } = require('mongodb');
+            const ProductModelV3 = this.v3Connection.db.collection('products');
+            const ProductModelV4 = this.v4Connection.model('Product');
+
+            const compounds = await ProductModelV3.find({
+                business: new ObjectId(this.companyId),
+                compound: true,
+                productParent: { $ne: null }
+            }).project({ _id: 1, productParent: 1, packaging: 1 }).toArray();
+
+            let fixed = 0;
+            let total = compounds.length;
+
+            for (const c of compounds) {
+                try {
+                    let units = 1;
+                    if (c.packaging && typeof c.packaging.quantity === 'number' && c.packaging.quantity > 0) {
+                        units = c.packaging.quantity;
+                    }
+
+                    const toId = (v) => {
+                        if (!v) return null;
+                        if (v._id) v = v._id;
+                        if (v.$oid) return new ObjectId(String(v.$oid));
+                        return new ObjectId(v);
+                    };
+
+                    const childId = toId(c._id);
+                    const parentId = toId(c.productParent);
+                    if (!childId || !parentId) continue;
+
+                    const res = await ProductModelV4.updateOne(
+                        { _id: childId, company: this.companyId },
+                        { $set: { recipes: [{ item_id: parentId, units }] } },
+                        { session }
+                    );
+                    if (res.modifiedCount > 0 || res.matchedCount > 0) fixed++;
+                } catch (e) {
+                    logger.warning(`No se pudo reparar receta de compuesto ${c?._id}: ${e.message}`);
+                }
+            }
+
+            return { fixed, total };
+        } catch (error) {
+            logger.error('Error reparando recetas de compuestos', error);
+            return { fixed: 0, total: 0 };
         }
     }
 
@@ -972,12 +1117,19 @@ class ClientMigration {
             const PurchasePaymentHistoryModelV3 = this.v3Connection.db.collection('purchasePaymentHistory');
             const PurchasePaymentsModelV4 = this.v4Connection.model('PurchasePayments');
             const TypePaymentsModeModelV4 = this.v4Connection.model('TypePaymentsMode');
+            const UsersModelV4 = this.v4Connection.model('Users');
 
             const payments = await PurchasePaymentHistoryModelV3.find({ business: new ObjectId(this.companyId) }).toArray();
             logger.info(`Encontrados ${payments.length} pagos de compras`);
 
             // Obtener método de pago por defecto (Efectivo)
-            let defaultPaymentMethod = await TypePaymentsModeModelV4.findOne({ name: 'Efectivo' });
+            let defaultPaymentMethod = await TypePaymentsModeModelV4.findOne({ 
+                $or: [
+                    { name: 'Efectivo' },
+                    { value: 'cash' },
+                    { name: /efectivo/i }
+                ]
+            });
 
             if (!defaultPaymentMethod) {
                 logger.warning('No se encontró método de pago "Efectivo", usando el primero disponible');
@@ -989,18 +1141,46 @@ class ClientMigration {
                 return;
             }
 
+            // Obtener usuario por defecto para registered_by
+            const defaultUser = await UsersModelV4.findOne({ company: this.companyId }).session(session);
+            if (!defaultUser) {
+                logger.warning('No se encontró usuario por defecto para pagos de compras');
+            }
+
             let migrated = 0;
+            const PurchaseModelV4 = this.v4Connection.model('Purchase');
+            
             for (const payment of payments) {
                 const plainPayment = cleanV3Document(payment);
-                const transformed = purchasePaymentMapper.transform(plainPayment, defaultPaymentMethod);
+                const transformed = purchasePaymentMapper.transform(plainPayment, defaultPaymentMethod, defaultUser);
                 const validation = purchasePaymentMapper.validate(transformed);
 
                 if (validation.valid) {
+                    // Crear el pago
                     await PurchasePaymentsModelV4.create([transformed], { session });
                     idMapper.set('PurchasePayment', payment._id.toString(), transformed._id);
+                    
+                    // ✅ ACTUALIZAR LA COMPRA: Agregar el pago al array purchase_payments
+                    if (transformed.purchase_id) {
+                        try {
+                            await PurchaseModelV4.updateOne(
+                                { _id: transformed.purchase_id },
+                                { $addToSet: { purchase_payments: transformed._id } },
+                                { session }
+                            );
+                        } catch (updateError) {
+                            logger.warning(`No se pudo actualizar compra ${transformed.purchase_id} con pago ${transformed._id}: ${updateError.message}`);
+                        }
+                    }
+                    
                     migrated++;
                 } else {
                     logger.warning(`Pago ${payment._id} omitido: ${validation.errors.join(', ')}`);
+                    // Logging adicional para diagnóstico
+                    logger.debug(`  - purchase_id: ${transformed.purchase_id}`);
+                    logger.debug(`  - payment_channel._id: ${transformed.payment_channel?._id}`);
+                    logger.debug(`  - registered_by._id: ${transformed.registered_by?._id}`);
+                    logger.debug(`  - means_of_payment._id: ${transformed.means_of_payment?._id}`);
                 }
             }
 
@@ -1061,6 +1241,35 @@ class ClientMigration {
                             return; // Salir sin hacer nada
                         }
 
+                        // Verificar duplicado por company + order_number y omitir si existe
+                        if (transformedInvoice.invoice_type === 'order' && typeof transformedInvoice.order_number === 'number') {
+                            const existing = await InvoicesModelV4
+                                .findOne({ company: new ObjectId(this.companyId), order_number: transformedInvoice.order_number })
+                                .session(invoiceSession)
+                                .lean();
+
+                            if (existing) {
+                                logger.warning(`Venta ${sale._id} omitida: ya existe factura con order_number=${transformedInvoice.order_number} (V4=${existing._id})`);
+                                // Mapear el ID para que pagos posteriores apunten a la factura existente
+                                idMapper.set('Invoice', sale._id.toString(), existing._id);
+                                return; // Salir sin insertar líneas ni factura
+                            }
+                        }
+
+                        // Verificar duplicado por company + remission_number y omitir si existe
+                        if (transformedInvoice.invoice_type === 'remission' && typeof transformedInvoice.remission_number === 'number') {
+                            const existingRem = await InvoicesModelV4
+                                .findOne({ company: new ObjectId(this.companyId), remission_number: transformedInvoice.remission_number })
+                                .session(invoiceSession)
+                                .lean();
+
+                            if (existingRem) {
+                                logger.warning(`Venta ${sale._id} omitida: ya existe remisión=${transformedInvoice.remission_number} (V4=${existingRem._id})`);
+                                idMapper.set('Invoice', sale._id.toString(), existingRem._id);
+                                return; // Salir sin insertar líneas ni factura
+                            }
+                        }
+
                         // ✅ CAMBIO CLAVE: Insertar líneas PRIMERO y obtener sus IDs
                         const lineIds = [];
                         if (transformedLines.length > 0) {
@@ -1072,13 +1281,39 @@ class ClientMigration {
                         // ✅ Agregar los IDs de las líneas al array invoice_lines de la factura
                         transformedInvoice.invoice_lines = lineIds;
 
-                        // ✅ Ahora crear la factura con las referencias a las líneas
-                        await InvoicesModelV4.create([transformedInvoice], { session: invoiceSession });
+                        // ✅ Ahora crear la factura con las referencias a las líneas (manejar duplicados defensivamente)
+                        try {
+                            await InvoicesModelV4.create([transformedInvoice], { session: invoiceSession });
 
-                        // Guardar el mapeo de IDs para que los pagos puedan encontrar la factura
-                        idMapper.set('Invoice', sale._id.toString(), transformedInvoice._id);
-
-                        migrated++;
+                            // Guardar el mapeo de IDs para que los pagos puedan encontrar la factura
+                            idMapper.set('Invoice', sale._id.toString(), transformedInvoice._id);
+                            migrated++;
+                        } catch (e) {
+                            if (e && e.code === 11000) {
+                                // Duplicado: buscar existente según tipo y mapear
+                                if (transformedInvoice.invoice_type === 'order' && typeof transformedInvoice.order_number === 'number') {
+                                    const existing = await InvoicesModelV4
+                                        .findOne({ company: new ObjectId(this.companyId), order_number: transformedInvoice.order_number })
+                                        .session(invoiceSession)
+                                        .lean();
+                                    if (existing) {
+                                        idMapper.set('Invoice', sale._id.toString(), existing._id);
+                                        return; // Salir de la transacción para esta venta
+                                    }
+                                }
+                                if (transformedInvoice.invoice_type === 'remission' && typeof transformedInvoice.remission_number === 'number') {
+                                    const existingRem = await InvoicesModelV4
+                                        .findOne({ company: new ObjectId(this.companyId), remission_number: transformedInvoice.remission_number })
+                                        .session(invoiceSession)
+                                        .lean();
+                                    if (existingRem) {
+                                        idMapper.set('Invoice', sale._id.toString(), existingRem._id);
+                                        return; // Salir de la transacción para esta venta
+                                    }
+                                }
+                            }
+                            throw e; // Re-lanzar si no pudimos manejar
+                        }
                     });
 
                     // Mostrar progreso cada 50 facturas
