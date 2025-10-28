@@ -26,25 +26,47 @@ class ProductMapper {
             packaging = idMapper.get('Packaging', productDoc.packaging._id.toString());
         }
 
+        // Calcular el costo ajustado (si es negativo, agregar 1)
+        const adjustedCost = (productDoc.cost || 0) < 0 ? (productDoc.cost || 0) + 1 : (productDoc.cost || 0);
+        
         // Transformar precios (V3 → V4: mapear campos)
         // V3: sellPrice, profit, percentageProfit
         // V4: sale_price, profit, percentage
         let prices = [];
         if (productDoc.prices && Array.isArray(productDoc.prices)) {
             prices = productDoc.prices.map(price => {
+                const salePrice = Math.max(0, price.sellPrice || 0);
+                const rawProfit = price.profit || 0;
+                const rawPercentage = price.percentageProfit || 0;
+                
+                // Asegurar que profit y percentage sean >= 0 (requerido por el modelo V4)
+                let profit = Math.max(0, rawProfit);
+                let percentage = Math.max(0, rawPercentage);
+                
+                // Si el profit original era negativo, recalcular basado en sale_price - adjustedCost
+                if (rawProfit < 0) {
+                    profit = Math.max(0, salePrice - adjustedCost);
+                    
+                    // Recalcular percentage si sale_price > 0
+                    if (salePrice > 0) {
+                        percentage = Math.min(100, Math.max(0, (profit / salePrice) * 100));
+                    } else {
+                        percentage = 0;
+                    }
+                }
+                
                 return {
-                    sale_price: price.sellPrice || 0,
-                    profit: price.profit || 0,
-                    percentage: price.percentageProfit || 0
+                    sale_price: salePrice,
+                    profit: profit,
+                    percentage: percentage
                 };
             });
         }
 
         // Si no hay precios, crear uno por defecto
         if (prices.length === 0) {
-            const cost = productDoc.cost || 0;
             prices = [{
-                sale_price: cost,
+                sale_price: Math.max(adjustedCost, 0),
                 profit: 0,
                 percentage: 0
             }];
@@ -66,15 +88,15 @@ class ProductMapper {
             name: (productDoc.name || '').trim(), // ✅ Limpiar espacios al inicio y final
             description: '', // V3 no tiene description
             
-            // Stock (V3: stock Number → V4: stock Number)
+            // Stock (V3: stock Number → V4: stock Number) - el stock puede ser negativo
             stock: productDoc.stock || 0,
-            min_stock: productDoc.lowStockAlert || 0, // V3: lowStockAlert → V4: min_stock
+            min_stock: Math.max(0, productDoc.lowStockAlert || 0), // V3: lowStockAlert → V4: min_stock
             
             // Códigos (V3: skuCode → V4: skucode)
             skucode: productDoc.skuCode || '',
             
-            // Precios y costo
-            cost: productDoc.cost || 0,
+            // Precios y costo (usar el costo ajustado)
+            cost: adjustedCost,
             prices: prices, // ✅ Usar el array transformado
             
             // Recetas (V3 no tiene recipes, inicializar vacío)

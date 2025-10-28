@@ -35,8 +35,7 @@ const schema = new mongoose.Schema({
     },
     who_receives: {
         type: String,
-        trim: true,
-        required: true
+        trim: true
     },
     invoice_number: {
         type: String,

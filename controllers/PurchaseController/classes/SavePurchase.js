@@ -77,7 +77,7 @@ module.exports = class SavePurchase extends MongoSession {
                 invoice_number: new_purchase.invoice_number,
                 date_received: new_purchase.date_received,
                 credit_information: new_purchase.credit_information,
-                who_receives: new_purchase.who_receives,
+                who_receives: new_purchase.who_receives || null,
                 sub_total: new_purchase.sub_total,
                 total: new_purchase.total,
                 tax_information: new_purchase.tax_information,
