@@ -10,7 +10,7 @@ const runMigration = async () => {
 
         // ✅ REINICIAR DESDE FASE 4 (después de borrar compras y pagos)
         const migration = new ClientMigration(companyId, {
-            startFromPhase: 4,
+            startFromPhase: 1,
             endAtPhase: 8
         });
         await migration.run();

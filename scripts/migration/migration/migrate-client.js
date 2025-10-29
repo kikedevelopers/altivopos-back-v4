@@ -118,9 +118,9 @@ class ClientMigration {
             
             // Ejecutar fases según configuración
             const phases = [
-                // { num: 1, method: () => this.migratePhase1() }, // ✅ YA MIGRADO
-                // { num: 2, method: () => this.migratePhase2() }, // ✅ YA MIGRADO  
-                // { num: 3, method: () => this.migratePhase3() }, // ✅ YA MIGRADO
+                { num: 1, method: () => this.migratePhase1() }, // ✅ YA MIGRADO
+                { num: 2, method: () => this.migratePhase2() }, // ✅ YA MIGRADO  
+                { num: 3, method: () => this.migratePhase3() }, // ✅ YA MIGRADO
                 { num: 4, method: () => this.migratePhase4() }, // 🔄 REINICIAR DESDE AQUÍ
                 { num: 5, method: () => this.migratePhase5() },
                 { num: 6, method: () => this.migratePhase6() },
@@ -1613,8 +1613,6 @@ class ClientMigration {
                     updatedAt: new Date()
                 }
             ];
-
-            console.log('Roles por defecto:', defaultRoles);
 
             // Crear roles por defecto
             await RolesModelV4.insertMany(defaultRoles, { session });
