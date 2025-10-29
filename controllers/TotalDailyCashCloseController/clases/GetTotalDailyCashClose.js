@@ -105,13 +105,18 @@ module.exports = class GetTotalDailyCashClose {
             
             // Filtro por rango de fechas
             if (filters.start_date && filters.end_date) {
-                const startDate = new Date(filters.start_date)
-                const endDate = new Date(filters.end_date)
-                endDate.setDate(endDate.getDate() + 1) // Incluir todo el día final
+                // Usar dayjs para manejo correcto de fechas en zona horaria local
+                const dayjs = require('dayjs');
+                const customParseFormat = require('dayjs/plugin/customParseFormat');
+                dayjs.extend(customParseFormat);
+
+                // Parsear fechas en zona horaria local (Colombia)
+                const startDate = dayjs(filters.start_date, 'YYYY-MM-DD').hour(0).minute(0).second(0).millisecond(0).toDate();
+                const endDate = dayjs(filters.end_date, 'YYYY-MM-DD').hour(23).minute(59).second(59).millisecond(999).toDate();
                 
                 query.date = {
                     $gte: startDate,
-                    $lt: endDate
+                    $lte: endDate
                 }
             }
             
