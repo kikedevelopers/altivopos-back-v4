@@ -408,11 +408,19 @@ module.exports = class GetPurchase {
         const date = dayjs(dateString, 'DD-MM-YYYY');
 
         if (date.isValid()) {
-            return date.toDate();
+            // Crear la fecha en la zona horaria local estableciendo la hora al inicio del día
+            // Esto evita que se interprete como UTC y cause desfases de horario
+            const localDate = date.hour(0).minute(0).second(0).millisecond(0);
+            return localDate.toDate();
         }
 
         // Si no se pudo parsear con el formato específico, intentar formato automático
         const autoDate = dayjs(dateString);
-        return autoDate.isValid() ? autoDate.toDate() : null;
+         if (autoDate.isValid()) {
+            const localAutoDate = autoDate.hour(0).minute(0).second(0).millisecond(0);
+            return localAutoDate.toDate();
+        }
+
+        return null;
     }
 }

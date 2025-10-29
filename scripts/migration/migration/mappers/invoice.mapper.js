@@ -33,21 +33,18 @@ class InvoiceMapper {
         // V3: "sale", "price", "order" → V4: "order", "remission"
         let invoice_type = saleDoc.invoiceType === 'order' ? 'order' : 'remission';
         
-        // Asignar order_number para 'order' (requerido en V4)
-        let order_number = undefined;
-        if (invoice_type === 'order') {
-            if (typeof saleDoc.orderNumber === 'number' && saleDoc.orderNumber > 0) {
-                order_number = saleDoc.orderNumber;
-            } else if (typeof saleDoc.consecutive === 'number' && saleDoc.consecutive > 0) {
-                // Usar consecutive como fallback si no hay orderNumber
-                order_number = saleDoc.consecutive;
-                console.log(`Factura ${saleDoc._id}: usando consecutive ${order_number} como order_number`);
-            } else {
-                // Último fallback: usar un número basado en el timestamp
-                const timestamp = saleDoc.createdAt ? new Date(saleDoc.createdAt).getTime() : Date.now();
-                order_number = Math.floor(timestamp / 1000); // Convertir a segundos para número más pequeño
-                console.log(`Factura ${saleDoc._id}: generando order_number ${order_number} desde timestamp`);
-            }
+        // Generar order_number (SIEMPRE requerido en V4)
+        let order_number;
+        if (typeof saleDoc.orderNumber === 'number' && saleDoc.orderNumber > 0) {
+            order_number = saleDoc.orderNumber;
+        } else if (typeof saleDoc.consecutive === 'number' && saleDoc.consecutive > 0) {
+            // Usar consecutive como fallback si no hay orderNumber
+            order_number = saleDoc.consecutive;
+        } else {
+            // Último fallback: usar un número basado en el timestamp + ID para garantizar unicidad
+            const timestamp = saleDoc.createdAt ? new Date(saleDoc.createdAt).getTime() : Date.now();
+            const idSuffix = saleDoc._id ? saleDoc._id.toString().slice(-4) : '0000';
+            order_number = Math.floor(timestamp / 1000) + parseInt(idSuffix, 16);
         }
         
         // Asignar remission_number para 'remission' (requerido en V4)
@@ -136,10 +133,10 @@ class InvoiceMapper {
             updatedAt: new Date()
         };
 
-        // Agregar el número correspondiente según el tipo (siempre requeridos)
-        if (invoice_type === 'order') {
-            base.order_number = order_number; // Ya garantizado que no es undefined
-        }
+        // Agregar order_number (SIEMPRE requerido en V4)
+        base.order_number = order_number;
+        
+        // Agregar remission_number solo para tipo 'remission'
         if (invoice_type === 'remission') {
             base.remission_number = remission_number; // Ya garantizado que no es undefined
         }
