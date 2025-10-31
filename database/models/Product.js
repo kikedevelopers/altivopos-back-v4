@@ -31,6 +31,7 @@ const schema = new mongoose.Schema({
     cost: {
         type: Number,
         required: true,
+        default: 0
     },
     prices: [{
         _id: false,

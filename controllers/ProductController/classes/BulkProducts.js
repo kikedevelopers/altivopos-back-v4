@@ -160,8 +160,10 @@ module.exports = class BulkProducts {
                     new_object.isCompound = tipoProducto === 'compuesto' || tipoProducto === 'true' || tipoProducto === '1'
                 }
 
+                // Permitir productos sin precios o con precios en 0
                 if (prices.length === 0) {
-                    continue
+                    // Agregar al menos un precio por defecto en 0 si no hay precios
+                    new_object.prices = [{ sale_price: 0, profit: 0, percentage: 0 }]
                 }
 
                 new_collection.push(new_object)
