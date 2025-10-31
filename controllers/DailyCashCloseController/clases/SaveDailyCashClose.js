@@ -98,12 +98,22 @@ module.exports = class SaveDailyCashClose {
                 )
             } else {
                 // Crear nuevo cierre
-                // Crear una fecha ISO sin ajuste de zona horaria para evitar problemas
+                // Diferenciación entre cierres automáticos y manuales
                 const dateString = date || new Date().toISOString().split('T')[0];
-                const dateWithoutTimezone = new Date(dateString + 'T12:00:00.000Z');
+                const isAutomaticClose = !!date; // Si se proporciona fecha específica, es automático
+                
+                let closeDate;
+                if (isAutomaticClose) {
+                    // Cierre automático: usar medianoche de la fecha especificada (zona horaria local)
+                    closeDate = new Date(dateString + 'T00:00:00.000-05:00'); // Medianoche Colombia (UTC-5)
+                } else {
+                    // Cierre manual: usar la hora actual exacta
+                    closeDate = new Date(); // Hora actual del servidor
+                }
                 
                 console.log('Fecha para cierre de caja:', dateString);
-                console.log('Fecha formateada para guardar:', dateWithoutTimezone);
+                console.log('Tipo de cierre:', isAutomaticClose ? 'Automático' : 'Manual');
+                console.log('Fecha formateada para guardar:', closeDate);
                 
                 dailyCashClose = await this.daily_cash_close_model.create({
                     company: company_id,
@@ -111,7 +121,7 @@ module.exports = class SaveDailyCashClose {
                         _id: user._id,
                         name: user.name
                     },
-                    date: dateWithoutTimezone, // Usar fecha sin ajuste de zona horaria
+                    date: closeDate, // Usar fecha correcta según tipo de cierre
                     status: 'closed',
                     transactions: this.transactions
                 })
@@ -675,7 +685,8 @@ module.exports = class SaveDailyCashClose {
                 await this.collectVariableExpenses(company_id, user_id)
                 await this.collectTransfers(company_id, user_id)
 
-                const dateWithoutTimezone = new Date(dayStart.toISOString().split('T')[0] + 'T12:00:00.000Z')
+                // Para cierres automáticos pendientes, usar medianoche de la fecha especificada
+                const dateWithoutTimezone = new Date(dayStart.toISOString().split('T')[0] + 'T00:00:00.000-05:00')
                 const creatorName = await this.getUserOrEmployeeName(user_id)
                 await this.daily_cash_close_model.create({
                     company: company_id,
