@@ -118,11 +118,11 @@ class ClientMigration {
             
             // Ejecutar fases según configuración
             const phases = [
-                { num: 1, method: () => this.migratePhase1() }, // ✅ YA MIGRADO
-                { num: 2, method: () => this.migratePhase2() }, // ✅ YA MIGRADO  
-                { num: 3, method: () => this.migratePhase3() }, // ✅ YA MIGRADO
-                { num: 4, method: () => this.migratePhase4() }, // 🔄 REINICIAR DESDE AQUÍ
-                { num: 5, method: () => this.migratePhase5() },
+                //{ num: 1, method: () => this.migratePhase1() }, // ✅ YA MIGRADO
+                //{ num: 2, method: () => this.migratePhase2() }, // ✅ YA MIGRADO  
+                //{ num: 3, method: () => this.migratePhase3() }, // ✅ YA MIGRADO
+                //{ num: 4, method: () => this.migratePhase4() }, // 🔄 REINICIAR DESDE AQUÍ
+                //{ num: 5, method: () => this.migratePhase5() },
                 { num: 6, method: () => this.migratePhase6() },
                 { num: 7, method: () => this.migratePhase7() },
                 { num: 8, method: () => this.migratePhase8() }
