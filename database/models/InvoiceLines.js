@@ -21,9 +21,9 @@ const schema = new mongoose.Schema({
         required: true,
         validate: {
             validator: function (value) {
-                return value > 0;
+                return value >= 0;
             },
-            message: 'El costo debe ser mayor a $ 0.',
+            message: 'El costo no puede ser negativo.',
         },
     },
     total: {
@@ -31,9 +31,9 @@ const schema = new mongoose.Schema({
         required: true,
         validate: {
             validator: function (value) {
-                return value > 0;
+                return value >= 0;
             },
-            message: 'El total debe ser mayor a $ 0.',
+            message: 'El total no puede ser negativo.',
         },
     },
     subtotal: {
@@ -41,30 +41,18 @@ const schema = new mongoose.Schema({
         required: true,
         validate: {
             validator: function (value) {
-                return value > 0;
+                return value >= 0;
             },
-            message: 'El subtotal debe ser mayor a $ 0.',
+            message: 'El subtotal no puede ser negativo.',
         },
     },
     profit: {
         type: Number,
         required: true,
-        validate: {
-            validator: function (value) {
-                return value > 0;
-            },
-            message: 'La ganancia debe ser mayor a $ 0.',
-        },
     },
     margin: {
         type: Number,
         required: true,
-        validate: {
-            validator: function (value) {
-                return value > 0;
-            },
-            message: 'El margen de ganancia debe ser mayor a 0%.',
-        },
     },
     invoiced_quantity: {
         type: Number,
@@ -98,9 +86,9 @@ const schema = new mongoose.Schema({
             required: true,
             validate: {
                 validator: function (value) {
-                    return value > 0;
+                    return value >= 0;
                 },
-                message: 'El costo total debe ser mayor a 0.',
+                message: 'El costo total no puede ser negativo.',
             },
         },
         subtotal: {
@@ -108,9 +96,9 @@ const schema = new mongoose.Schema({
             required: true,
             validate: {
                 validator: function (value) {
-                    return value > 0;
+                    return value >= 0;
                 },
-                message: 'El subtotal de la venta debe ser mayor a 0.',
+                message: 'El subtotal de la venta no puede ser negativo.',
             },
         },
         total: {
@@ -118,9 +106,9 @@ const schema = new mongoose.Schema({
             required: true,
             validate: {
                 validator: function (value) {
-                    return value > 0;
+                    return value >= 0;
                 },
-                message: 'El precio de venta total debe ser mayor a 0.',
+                message: 'El precio de venta total no puede ser negativo.',
             },
         },
         discount: {
@@ -136,22 +124,10 @@ const schema = new mongoose.Schema({
         profit: {
             type: Number,
             required: true,
-            validate: {
-                validator: function (value) {
-                    return value > 0;
-                },
-                message: 'La ganancia total debe ser mayor a 0.',
-            },
         },
         margin: {
             type: Number,
             required: true,
-            validate: {
-                validator: function (value) {
-                    return value > 0;
-                },
-                message: 'El margen total debe ser mayor a 0.',
-            },
         },
     },
     discount_totals: {

@@ -36,7 +36,7 @@ module.exports = class ValidateProduct {
                 .array(z.object({
                     sale_price: z
                         .number({ message: "El precio de venta no tiene un formato valido." })
-                        .gt(0, { message: "El precio de venta debe ser mayor a 0." })
+                        .min(0, { message: "El precio de venta no puede ser menor a 0." })
                         .default(0),
                     profit: z
                         .number({ message: "El beneficio no tiene un formato valido." })
@@ -97,10 +97,12 @@ module.exports = class ValidateProduct {
         return schema
             .superRefine(({ prices, cost, isCompound, recipes }, ctx) => {
                 prices.forEach((price, index) => {
-                    if (price.sale_price < cost) {
+                    // Permitir precio de venta 0 o menor que el costo (para casos especiales como promociones)
+                    // Solo validar que no sea negativo
+                    if (price.sale_price < 0) {
                         ctx.addIssue({
                             code: z.ZodIssueCode.custom,
-                            message: `El precio de venta no puede ser inferior al precio de costo en el Precio-${(index + 1)}.`,
+                            message: `El precio de venta no puede ser negativo en el Precio-${(index + 1)}.`,
                             path: ['prices', index, 'sale_price'],
                         });
                     }
@@ -117,11 +119,11 @@ module.exports = class ValidateProduct {
                     });
                 }
 
-                // Si NO es compuesto, el costo debe ser > 0
-                if (isCompound === false && !(typeof cost === 'number' && cost > 0)) {
+                // Permitir costo 0 para productos simples
+                if (isCompound === false && !(typeof cost === 'number' && cost >= 0)) {
                     ctx.addIssue({
                         code: z.ZodIssueCode.custom,
-                        message: `El costo debe ser mayor a 0 para productos simples.`,
+                        message: `El costo no puede ser negativo para productos simples.`,
                         path: ['cost'],
                     });
                 }
