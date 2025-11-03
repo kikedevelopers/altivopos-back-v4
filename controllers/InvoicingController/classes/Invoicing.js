@@ -122,8 +122,8 @@ module.exports = class Invoicing {
 
             const query_date_range = {
                 createdAt: {
-                    $gte: dayjs(min_date, "DD-MM-YYYY").startOf("day").toDate(),
-                    $lte: dayjs(max_date, "DD-MM-YYYY").endOf("day").toDate(),
+                    $gte: dayjs(min_date, "DD-MM-YYYY").hour(0).minute(0).second(0).millisecond(0).toDate(),
+                    $lte: dayjs(max_date, "DD-MM-YYYY").hour(23).minute(59).second(59).millisecond(999).toDate(),
                 }
             }
 
@@ -211,8 +211,8 @@ module.exports = class Invoicing {
             }
 
             // Set default date range if not provided (last 30 days)
-            const endDate = max_date ? dayjs(max_date, "DD-MM-YYYY").endOf("day").toDate() : dayjs().endOf("day").toDate()
-            const startDate = min_date ? dayjs(min_date, "DD-MM-YYYY").startOf("day").toDate() : dayjs().subtract(30, 'day').startOf("day").toDate()
+            const endDate = max_date ? dayjs(max_date, "DD-MM-YYYY").hour(23).minute(59).second(59).millisecond(999).toDate() : dayjs().hour(23).minute(59).second(59).millisecond(999).toDate()
+            const startDate = min_date ? dayjs(min_date, "DD-MM-YYYY").hour(0).minute(0).second(0).millisecond(0).toDate() : dayjs().subtract(30, 'day').hour(0).minute(0).second(0).millisecond(0).toDate()
 
             // Find all credit invoices within date range
             const creditInvoices = await InvoiceModel.find({

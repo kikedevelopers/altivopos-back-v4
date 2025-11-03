@@ -83,6 +83,7 @@ module.exports = class FindProducts {
         if( !this.isValidObjectId(company_id) ) throw new this.HttpError('El identificador del negocio no es valido.', 400, 'INVALID_ID')
         
         const filter_by_category = (this.isValidObjectId(category_id) === true) ? { category: category_id } : {}
+        console.log("🚀 ~ file: FindProducts.js:86 ~ filter_by_category:", filter_by_category)
         const filter_by_name = (name) ? { name: { $regex: name, $options: 'i' } } : {}
 
         const products = await this.model_product.find({
@@ -137,9 +138,17 @@ module.exports = class FindProducts {
     formatRecipe(recipes=[]){
         if( Array.isArray(recipes) && recipes.length >= 1 ){
             recipes.forEach((recipe) => {
-                recipe.name = recipe.item_id.name
-                recipe.stock = recipe.item_id.stock
-                recipe.item_id = recipe.item_id._id
+                // Verificar que item_id existe y no es null antes de acceder a sus propiedades
+                if (recipe.item_id && typeof recipe.item_id === 'object') {
+                    recipe.name = recipe.item_id.name || 'Producto no encontrado'
+                    recipe.stock = recipe.item_id.stock || 0
+                    recipe.item_id = recipe.item_id._id
+                } else {
+                    // Si item_id es null o no es un objeto, asignar valores por defecto
+                    recipe.name = 'Producto no encontrado'
+                    recipe.stock = 0
+                    // Mantener el item_id original (probablemente un ObjectId string)
+                }
             })
         }
         return recipes
@@ -149,7 +158,10 @@ module.exports = class FindProducts {
         let stock = 0
         if( Array.isArray(recipes) && recipes.length >= 1 ){
             const quantity = recipes.map(recipe => {
-                return Math.floor(recipe.stock/recipe.units);
+                // Verificar que stock y units existen y son números válidos
+                const recipeStock = recipe.stock || 0;
+                const recipeUnits = recipe.units || 1; // Evitar división por cero
+                return Math.floor(recipeStock / recipeUnits);
             });
             stock = Math.min(...quantity);
         }
