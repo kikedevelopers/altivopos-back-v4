@@ -290,4 +290,63 @@ module.exports = class Invoicing {
             throw error
         }
     }
+
+    static async customerCreditSummary(payload){
+        const InvoiceModel = require('../../../database/models/Invoices')
+        const Validation = require('../../../classes/Validation')
+        const dayjs = require('dayjs')
+        try {
+            let { company_id, customer_id } = (payload || {})
+
+            company_id = Validation.oid(company_id, "El identificador de la empresa es requerido.")
+            customer_id = Validation.oid(customer_id, "El identificador del cliente es requerido.")
+
+            // Find all credit invoices for the specific customer
+            const creditInvoices = await InvoiceModel.find({
+                company: company_id,
+                customer: customer_id,
+                'credit_info.is_credit': true,
+                isArchived: false,
+            })
+            .populate({
+                path: 'invoice_payments',
+                match: { isArchived: false },
+                select: 'amount'
+            })
+            .lean()
+
+            // Calculate totals
+            let totalCredit = 0;
+            let totalPayments = 0;
+            let totalPending = 0;
+            let overdueCount = 0;
+
+            creditInvoices.forEach(invoice => {
+                const invoicePayments = (invoice.invoice_payments || []).reduce((sum, payment) => sum + (payment.amount || 0), 0)
+                const balance = Math.max(0, invoice.total - invoicePayments)
+                const isOverdue = invoice.credit_info?.expiration_date 
+                    ? dayjs().isAfter(dayjs(invoice.credit_info.expiration_date), 'day')
+                    : false
+
+                totalCredit += invoice.total;
+                totalPayments += invoicePayments;
+                totalPending += balance;
+                if (isOverdue && balance > 0) {
+                    overdueCount++;
+                }
+            });
+
+            return {
+                total_credit: totalCredit,
+                total_payments: totalPayments,
+                total_pending: totalPending,
+                total_invoices: creditInvoices.length,
+                overdue_invoices: overdueCount,
+                current_invoices: creditInvoices.length - overdueCount
+            }
+            
+        } catch (error) {
+            throw error
+        }
+    }
 }

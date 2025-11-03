@@ -291,5 +291,12 @@ module.exports = {
         } catch (error) {
             throw error
         }
+    },
+    customerCreditSummary: async (payload) => {
+        try {
+            return await Invoicing.customerCreditSummary(payload)
+        } catch (error) {
+            throw error
+        }
     }
 }
