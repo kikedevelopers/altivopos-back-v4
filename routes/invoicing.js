@@ -75,4 +75,23 @@ router.get('/CreditReport', requirePermissions(['view_reports','view_credits'], 
     }
 })
 
+router.get('/CustomerCreditSummary/:customer_id', requirePermissions(['view_sales','view_credits'], { mode: 'any' }), async (req, res) => {
+    try {
+        const { customer_id } = req.params
+        const { company_id } = routeLocals(req)
+
+        const resp = await InvoicingController.customerCreditSummary({
+            customer_id,
+            company_id,
+        })
+        
+        res.status(200).json(SuccessResponse({
+            message: `Resumen de créditos del cliente obtenido`,
+            payload: resp
+        }))
+    } catch (error) {
+        throw error
+    }
+})
+
 module.exports = router

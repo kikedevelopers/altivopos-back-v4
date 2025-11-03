@@ -160,4 +160,45 @@ router.get('/GetProductSalesDetail/:product_id', requirePermissions('view_produc
     }
 })
 
+// Registrar merma de producto
+router.post('/RegisterProductWaste', requirePermissions(['edit_products'], { mode: 'any' }), async (req, res) => {
+    try {
+        const body = req.body
+        const { user, company_id } = routeLocals(req)
+
+        const resp = await ProductController.RegisterProductWaste({
+            ...body,
+            user_id: user._id,
+            company_id
+        })
+        
+        res.status(201).json(SuccessResponse({
+            message: 'Merma de producto registrada exitosamente.',
+            payload: resp
+        }))
+    } catch (error) {
+        throw error
+    }
+})
+
+// Obtener reporte de mermas
+router.get('/WasteReport', requirePermissions(['view_products'], { mode: 'any' }), async (req, res) => {
+    try {
+        const queries = (req.query || {})
+        const { company_id } = routeLocals(req)
+
+        const resp = await ProductController.GetWasteReport({
+            company_id,
+            ...queries,
+        })
+        
+        res.status(200).json(SuccessResponse({
+            message: 'Reporte de mermas obtenido exitosamente.',
+            payload: resp
+        }))
+    } catch (error) {
+        throw error
+    }
+})
+
 module.exports = router

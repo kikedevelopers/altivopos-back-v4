@@ -122,8 +122,8 @@ module.exports = class Invoicing {
 
             const query_date_range = {
                 createdAt: {
-                    $gte: dayjs(min_date, "DD-MM-YYYY").startOf("day").toDate(),
-                    $lte: dayjs(max_date, "DD-MM-YYYY").endOf("day").toDate(),
+                    $gte: dayjs(min_date, "DD-MM-YYYY").hour(0).minute(0).second(0).millisecond(0).toDate(),
+                    $lte: dayjs(max_date, "DD-MM-YYYY").hour(23).minute(59).second(59).millisecond(999).toDate(),
                 }
             }
 
@@ -211,8 +211,8 @@ module.exports = class Invoicing {
             }
 
             // Set default date range if not provided (last 30 days)
-            const endDate = max_date ? dayjs(max_date, "DD-MM-YYYY").endOf("day").toDate() : dayjs().endOf("day").toDate()
-            const startDate = min_date ? dayjs(min_date, "DD-MM-YYYY").startOf("day").toDate() : dayjs().subtract(30, 'day').startOf("day").toDate()
+            const endDate = max_date ? dayjs(max_date, "DD-MM-YYYY").hour(23).minute(59).second(59).millisecond(999).toDate() : dayjs().hour(23).minute(59).second(59).millisecond(999).toDate()
+            const startDate = min_date ? dayjs(min_date, "DD-MM-YYYY").hour(0).minute(0).second(0).millisecond(0).toDate() : dayjs().subtract(30, 'day').hour(0).minute(0).second(0).millisecond(0).toDate()
 
             // Find all credit invoices within date range
             const creditInvoices = await InvoiceModel.find({
@@ -284,6 +284,65 @@ module.exports = class Invoicing {
                     // Remove internal fields
                     is_overdue: undefined
                 }))
+            }
+            
+        } catch (error) {
+            throw error
+        }
+    }
+
+    static async customerCreditSummary(payload){
+        const InvoiceModel = require('../../../database/models/Invoices')
+        const Validation = require('../../../classes/Validation')
+        const dayjs = require('dayjs')
+        try {
+            let { company_id, customer_id } = (payload || {})
+
+            company_id = Validation.oid(company_id, "El identificador de la empresa es requerido.")
+            customer_id = Validation.oid(customer_id, "El identificador del cliente es requerido.")
+
+            // Find all credit invoices for the specific customer
+            const creditInvoices = await InvoiceModel.find({
+                company: company_id,
+                customer: customer_id,
+                'credit_info.is_credit': true,
+                isArchived: false,
+            })
+            .populate({
+                path: 'invoice_payments',
+                match: { isArchived: false },
+                select: 'amount'
+            })
+            .lean()
+
+            // Calculate totals
+            let totalCredit = 0;
+            let totalPayments = 0;
+            let totalPending = 0;
+            let overdueCount = 0;
+
+            creditInvoices.forEach(invoice => {
+                const invoicePayments = (invoice.invoice_payments || []).reduce((sum, payment) => sum + (payment.amount || 0), 0)
+                const balance = Math.max(0, invoice.total - invoicePayments)
+                const isOverdue = invoice.credit_info?.expiration_date 
+                    ? dayjs().isAfter(dayjs(invoice.credit_info.expiration_date), 'day')
+                    : false
+
+                totalCredit += invoice.total;
+                totalPayments += invoicePayments;
+                totalPending += balance;
+                if (isOverdue && balance > 0) {
+                    overdueCount++;
+                }
+            });
+
+            return {
+                total_credit: totalCredit,
+                total_payments: totalPayments,
+                total_pending: totalPending,
+                total_invoices: creditInvoices.length,
+                overdue_invoices: overdueCount,
+                current_invoices: creditInvoices.length - overdueCount
             }
             
         } catch (error) {
