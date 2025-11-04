@@ -94,4 +94,46 @@ router.get('/CustomerCreditSummary/:customer_id', requirePermissions(['view_sale
     }
 })
 
+router.get('/CustomerPurchaseReport', requirePermissions(['view_reports','view_sales'], { mode: 'any' }), async (req, res) => {
+    try {
+        const queries = req.query
+        const { company_id } = routeLocals(req)
+
+        const resp = await InvoicingController.customerPurchaseReport({
+            ...queries,
+            company_id,
+        })
+        
+        const hasResults = resp?.customers && resp.customers.length > 0;
+        res.status(200).json(SuccessResponse({
+            message: hasResults ? `Reporte de historial de compras por cliente obtenido` : `No se encontraron clientes con compras`,
+            payload: resp
+        }))
+    } catch (error) {
+        throw error
+    }
+})
+
+router.get('/CustomerPurchaseDetail/:customer_id', requirePermissions(['view_reports','view_sales'], { mode: 'any' }), async (req, res) => {
+    try {
+        const { customer_id } = req.params
+        const queries = req.query
+        const { company_id } = routeLocals(req)
+
+        const resp = await InvoicingController.customerPurchaseDetail({
+            customer_id,
+            ...queries,
+            company_id,
+        })
+        
+        const hasResults = resp?.products && resp.products.length > 0;
+        res.status(200).json(SuccessResponse({
+            message: hasResults ? `Historial de productos comprados por el cliente obtenido` : `No se encontraron productos comprados por este cliente`,
+            payload: resp
+        }))
+    } catch (error) {
+        throw error
+    }
+})
+
 module.exports = router

@@ -298,5 +298,19 @@ module.exports = {
         } catch (error) {
             throw error
         }
+    },
+    customerPurchaseReport: async (payload) => {
+        try {
+            return await Invoicing.customerPurchaseReport(payload)
+        } catch (error) {
+            throw error
+        }
+    },
+    customerPurchaseDetail: async (payload) => {
+        try {
+            return await Invoicing.customerPurchaseDetail(payload)
+        } catch (error) {
+            throw error
+        }
     }
 }

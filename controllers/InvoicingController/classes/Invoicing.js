@@ -127,8 +127,6 @@ module.exports = class Invoicing {
                 }
             }
 
-            console.log('query_date_range---------------------------------->', query_date_range)
-
             const query = {
                 company: company_id,
                 ...query_invoice_type,
@@ -347,6 +345,247 @@ module.exports = class Invoicing {
                 current_invoices: creditInvoices.length - overdueCount
             }
             
+        } catch (error) {
+            throw error
+        }
+    }
+
+    static async customerPurchaseReport(payload) {
+        const InvoiceModel = require('../../../database/models/Invoices')
+        const Validation = require('../../../classes/Validation')
+        const HttpError = require('../../../classes/HttpError')
+        const dayjs = require('dayjs')
+        const customParseFormat = require('dayjs/plugin/customParseFormat')
+        dayjs.extend(customParseFormat)
+
+        try {
+            let { company_id, min_date, max_date } = (payload || {})
+
+            company_id = Validation.oid(company_id, "El identificador de la empresa es requerido.")
+
+            // Parse dates
+            const parseDate = (date) => {
+                if (!date) return null;
+                const parsed = dayjs(date, "DD-MM-YYYY", true);
+                if (parsed.isValid()) {
+                    return parsed.hour(0).minute(0).second(0).millisecond(0).toDate();
+                }
+                return null;
+            };
+
+            const startDate = min_date ? parseDate(min_date) : dayjs().subtract(30, 'day').hour(0).minute(0).second(0).millisecond(0).toDate();
+            const endDate = max_date ? parseDate(max_date) : dayjs().hour(23).minute(59).second(59).millisecond(999).toDate();
+
+            if (max_date && parseDate(max_date)) {
+                endDate.setHours(23, 59, 59, 999);
+            }
+
+            // Aggregate customers with their purchase data
+            const customerData = await InvoiceModel.aggregate([
+                {
+                    $match: {
+                        company: company_id,
+                        customer: { $exists: true, $ne: null },
+                        isArchived: false,
+                        createdAt: {
+                            $gte: startDate,
+                            $lte: endDate
+                        }
+                    }
+                },
+                {
+                    $group: {
+                        _id: "$customer",
+                        total_invoices: { $sum: 1 },
+                        total_amount: { $sum: "$total" },
+                        last_purchase: { $max: "$createdAt" },
+                        first_purchase: { $min: "$createdAt" }
+                    }
+                },
+                {
+                    $lookup: {
+                        from: "customers",
+                        localField: "_id",
+                        foreignField: "_id",
+                        as: "customer_info"
+                    }
+                },
+                {
+                    $unwind: "$customer_info"
+                },
+                {
+                    $project: {
+                        _id: 1,
+                        name: "$customer_info.name",
+                        address: "$customer_info.address",
+                        phone_number: "$customer_info.phone_number",
+                        email: "$customer_info.email",
+                        total_invoices: 1,
+                        total_amount: 1,
+                        last_purchase: 1,
+                        first_purchase: 1
+                    }
+                },
+                {
+                    $sort: { total_amount: -1 }
+                }
+            ]);
+
+            // Calculate summary statistics
+            const summary = {
+                total_customers: customerData.length,
+                total_invoices: customerData.reduce((sum, customer) => sum + customer.total_invoices, 0),
+                total_amount: customerData.reduce((sum, customer) => sum + customer.total_amount, 0),
+                average_per_customer: customerData.length > 0 
+                    ? customerData.reduce((sum, customer) => sum + customer.total_amount, 0) / customerData.length 
+                    : 0
+            };
+
+            return {
+                customers: customerData,
+                summary
+            };
+
+        } catch (error) {
+            throw error
+        }
+    }
+
+    static async customerPurchaseDetail(payload) {
+        const InvoiceModel = require('../../../database/models/Invoices')
+        const Validation = require('../../../classes/Validation')
+        const HttpError = require('../../../classes/HttpError')
+        const dayjs = require('dayjs')
+        const customParseFormat = require('dayjs/plugin/customParseFormat')
+        dayjs.extend(customParseFormat)
+
+        try {
+            let { company_id, customer_id, min_date, max_date } = (payload || {})
+
+            company_id = Validation.oid(company_id, "El identificador de la empresa es requerido.")
+            customer_id = Validation.oid(customer_id, "El identificador del cliente es requerido.")
+
+            // Parse dates
+            const parseDate = (date) => {
+                if (!date) return null;
+                const parsed = dayjs(date, "DD-MM-YYYY", true);
+                if (parsed.isValid()) {
+                    return parsed.hour(0).minute(0).second(0).millisecond(0).toDate();
+                }
+                return null;
+            };
+
+            // Si no se especifican fechas, usar un rango más amplio (1 año hacia atrás)
+            const startDate = min_date ? parseDate(min_date) : dayjs().subtract(1, 'year').hour(0).minute(0).second(0).millisecond(0).toDate();
+            const endDate = max_date ? parseDate(max_date) : dayjs().hour(23).minute(59).second(59).millisecond(999).toDate();
+
+            if (max_date && parseDate(max_date)) {
+                endDate.setHours(23, 59, 59, 999);
+            }
+
+            // Debug: Log query parameters
+            console.log('🔍 CustomerPurchaseDetail Debug:', {
+                company_id: company_id.toString(),
+                customer_id: customer_id.toString(),
+                min_date,
+                max_date,
+                startDate,
+                endDate,
+                startDateISO: startDate.toISOString(),
+                endDateISO: endDate.toISOString()
+            });
+
+            // First, let's check if there are any invoices for this customer
+            const invoiceCount = await InvoiceModel.countDocuments({
+                company: company_id,
+                customer: customer_id,
+                isArchived: false
+            });
+            console.log('📊 Total invoices for customer:', invoiceCount);
+
+            // Debug: Check invoices with date filter
+            const invoicesWithDateFilter = await InvoiceModel.countDocuments({
+                company: company_id,
+                customer: customer_id,
+                isArchived: false,
+                createdAt: {
+                    $gte: startDate,
+                    $lte: endDate
+                }
+            });
+            console.log('📅 Invoices in date range:', invoicesWithDateFilter);
+
+            // Debug: Get some sample invoices to check dates
+            const sampleInvoices = await InvoiceModel.find({
+                company: company_id,
+                customer: customer_id,
+                isArchived: false
+            }).limit(3).select('createdAt invoice_type order_number remission_number');
+            console.log('📄 Sample invoices:', sampleInvoices);
+
+            // Buscar facturas del cliente y hacer populate de invoice_lines
+            const invoices = await InvoiceModel.find({
+                company: company_id,
+                customer: customer_id,
+                isArchived: false,
+                createdAt: {
+                    $gte: startDate,
+                    $lte: endDate
+                }
+            })
+            .populate('invoice_lines')
+            .populate('customer', 'name')
+            .sort({ createdAt: -1 })
+            .lean();
+
+            console.log('📋 Found invoices:', invoices.length);
+
+            // Transformar los datos para obtener la información de productos
+            const productData = [];
+            
+            invoices.forEach(invoice => {
+                if (invoice.invoice_lines && invoice.invoice_lines.length > 0) {
+                    invoice.invoice_lines.forEach(line => {
+                        productData.push({
+                            product_name: line.name,
+                            product_id: line.item_id,
+                            quantity: line.invoiced_quantity,
+                            unit_price: line.invoiced_quantity > 0 ? (line.subtotal / line.invoiced_quantity) : 0,
+                            total_line: line.total,
+                            purchase_date: invoice.createdAt,
+                            invoice_number: invoice.invoice_number || invoice.order_number || invoice.remission_number,
+                            invoice_type: invoice.invoice_type,
+                            seller_name: invoice.created_by?.name || 'N/A',
+                            invoice_total: invoice.total
+                        });
+                    });
+                }
+            });
+
+            // Debug: Log aggregation results
+            console.log('📋 Aggregation results:', {
+                productDataLength: productData.length,
+                sampleData: productData.slice(0, 2)
+            });
+
+            // Calculate summary for this customer
+            const uniqueProducts = new Set(productData.map(item => item.product_id));
+            const totalQuantity = productData.reduce((sum, item) => sum + (item.quantity || 0), 0);
+            const totalAmount = productData.reduce((sum, item) => sum + (item.total_line || 0), 0);
+            const uniqueInvoices = new Set(productData.map(item => item.invoice_number));
+
+            const summary = {
+                total_products: uniqueProducts.size,
+                total_quantity: totalQuantity,
+                total_amount: totalAmount,
+                total_invoices: uniqueInvoices.size
+            };
+
+            return {
+                products: productData,
+                summary
+            };
+
         } catch (error) {
             throw error
         }
