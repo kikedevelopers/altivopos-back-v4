@@ -122,10 +122,12 @@ module.exports = class Invoicing {
 
             const query_date_range = {
                 createdAt: {
-                    $gte: dayjs(min_date, "DD-MM-YYYY").hour(0).minute(0).second(0).millisecond(0).toDate(),
-                    $lte: dayjs(max_date, "DD-MM-YYYY").hour(23).minute(59).second(59).millisecond(999).toDate(),
+                    $gte: dayjs(min_date, "DD-MM-YYYY").startOf("day").toDate(),
+                    $lte: dayjs(max_date, "DD-MM-YYYY").endOf("day").toDate(),
                 }
             }
+
+            console.log('query_date_range---------------------------------->', query_date_range)
 
             const query = {
                 company: company_id,
