@@ -1,0 +1,404 @@
+const MongoSession = require("../../../classes/MongoSession");
+const ValidatePurchase = require("./ValidatePurchase");
+const HttpError = require("../../../classes/HttpError");
+const dayjs = require('dayjs');
+
+module.exports = class EditPurchase extends MongoSession {
+    #model_purchase = null
+    #model_purchase_line = null
+    #isValidObjectId = null
+    #round = null
+    #purchase_id = null
+    #company_id = null
+    #user = null
+
+    constructor({ session }) {
+        super(session)
+        this.#model_purchase = require('../../../database/models/Purchases')
+        this.#model_purchase_line = require('../../../database/models/PurchaseLine')
+        this.product_model = require('../../../database/models/Product')
+        this.#isValidObjectId = require('mongoose').isValidObjectId
+        this.#round = require('lodash').round
+
+        this.#purchase_id = null
+        this.#company_id = null
+        this.#user = null
+    }
+
+    async exec(payload) {
+        await this.startTransaction()
+        try {
+            const { purchase_id, ...updateData } = payload;
+
+            // Validar que el ID de compra sea válido
+            if (!purchase_id || !this.#isValidObjectId(purchase_id)) {
+                throw new HttpError("El ID de compra es inválido", 400, 'VALIDATION_ERROR')
+            }
+
+            // Obtener la compra existente
+            const existingPurchase = await this.#model_purchase.findOne({
+                _id: purchase_id,
+                company: payload.company_id,
+                isArchived: false
+            }).session(this.session);
+
+            if (!existingPurchase) {
+                throw new HttpError("No se encontró la compra especificada", 404, 'NOT_FOUND')
+            }
+
+            // Validar que la compra se pueda editar (mismo día)
+            await this.#validateEditPermission(existingPurchase);
+
+            // Validar los datos de actualización
+            const data = ValidatePurchase.validate(updateData)
+            let { purchase_lines, payments = [], ...purchase_data } = (data || {})
+
+            // Calcular totales si no vienen en el payload
+            if (purchase_lines && purchase_lines.length > 0) {
+                purchase_data = this.#calculateTotals(purchase_data, purchase_lines)
+            }
+
+            // Actualizar la información de la compra
+            const updatedPurchase = await this.#updatePurchaseData(purchase_id, purchase_data)
+
+            // Actualizar las líneas de compra si se proporcionaron
+            if (purchase_lines && purchase_lines.length > 0) {
+                await this.#updatePurchaseLines(purchase_id, purchase_lines, existingPurchase.purchase_lines)
+            }
+
+            await this.commitTransaction()
+
+            return {
+                company: updatedPurchase.company,
+                provider: updatedPurchase.provider,
+                method_payment: updatedPurchase.method_payment,
+                billing_date: updatedPurchase.billing_date,
+                invoice_number: updatedPurchase.invoice_number,
+                date_received: updatedPurchase.date_received,
+                credit_information: updatedPurchase.credit_information,
+                who_receives: updatedPurchase.who_receives || null,
+                sub_total: updatedPurchase.sub_total,
+                total: updatedPurchase.total,
+                tax_information: updatedPurchase.tax_information,
+                purchase_lines: purchase_lines,
+                purchase_payment: updatedPurchase.purchase_payment,
+                created_by: updatedPurchase.created_by,
+                consecutive: updatedPurchase.consecutive,
+                _id: updatedPurchase._id,
+                isArchived: updatedPurchase.isArchived,
+                createdAt: updatedPurchase.createdAt,
+                updatedAt: updatedPurchase.updatedAt
+            }
+        } catch (error) {
+            await this.abortTransaction()
+            throw error
+        } finally {
+            await this.endSession()
+        }
+    }
+
+    /**
+     * Valida que la compra se pueda editar (solo el mismo día)
+     * @param {Object} purchase - Compra existente
+     */
+    async #validateEditPermission(purchase) {
+        const purchaseDate = dayjs(purchase.createdAt);
+        const today = dayjs();
+
+        // Verificar si la compra fue creada el mismo día
+        if (!purchaseDate.isSame(today, 'day')) {
+            throw new HttpError(
+                "Solo se pueden editar compras realizadas el mismo día. Esta compra fue realizada el " + 
+                purchaseDate.format('DD/MM/YYYY'),
+                403,
+                'EDIT_NOT_ALLOWED'
+            );
+        }
+
+        // Verificar que la compra no esté archivada
+        if (purchase.isArchived) {
+            throw new HttpError("No se puede editar una compra archivada", 403, 'EDIT_NOT_ALLOWED');
+        }
+    }
+
+    #calculateTotals(purchase_data, purchase_lines) {
+        // Reutilizar la lógica de cálculo de totales de SavePurchase
+        let sub_total = 0;
+        let iva_total = 0;
+        let total = 0;
+
+        const ivaGroups = {};
+
+        purchase_lines.forEach(line => {
+            if (line.item_totals) {
+                sub_total += line.item_totals.subtotal || 0;
+                iva_total += line.item_totals.iva || 0;
+                total += line.item_totals.total || 0;
+
+                if (line.iva && line.iva.percentage > 0) {
+                    const percentage = this.#round(line.iva.percentage, 2);
+                    const amount = line.item_totals.iva || 0;
+                    const base_amount = line.item_totals.subtotal || 0;
+
+                    if (!ivaGroups[percentage]) {
+                        ivaGroups[percentage] = {
+                            percentage,
+                            base_amount: 0,
+                            amount: 0
+                        };
+                    }
+
+                    ivaGroups[percentage].base_amount += base_amount;
+                    ivaGroups[percentage].amount += amount;
+                }
+            }
+        });
+
+        if (!purchase_data.item_totals) {
+            purchase_data.item_totals = {};
+        }
+
+        purchase_data.sub_total = this.#round(sub_total, 2);
+        purchase_data.item_totals.subtotal = this.#round(sub_total, 2);
+        purchase_data.item_totals.iva = this.#round(iva_total, 2);
+
+        const ivaArray = Object.values(ivaGroups).map(iva => ({
+            percentage: iva.percentage,
+            base_amount: this.#round(iva.base_amount, 2),
+            amount: this.#round(iva.amount, 2)
+        }));
+
+        if (purchase_data.tax_information) {
+            if (purchase_data.tax_information.rete_fuente) {
+                const rete_fuente = purchase_data.tax_information.rete_fuente;
+                if (rete_fuente.percentage && rete_fuente.base_amount) {
+                    rete_fuente.amount = this.#round((rete_fuente.base_amount * rete_fuente.percentage) / 100, 2);
+                    total -= rete_fuente.amount;
+                }
+            }
+            purchase_data.tax_information.iva = ivaArray;
+        }
+
+        purchase_data.total = this.#round(total, 2);
+        purchase_data.item_totals.total = this.#round(total, 2);
+
+        return purchase_data;
+    }
+
+    async #updatePurchaseData(purchase_id, purchase_data) {
+        // Establecer updated_by con los campos requeridos
+        purchase_data.updated_by = {
+            _id: purchase_data?.created_by?._id,
+            name: purchase_data?.created_by?.name
+        }
+
+        // Convertir company_id a company para que coincida con el modelo
+        if (purchase_data?.company_id) {
+            purchase_data.company = purchase_data?.company_id;
+            delete purchase_data?.company_id;
+        }
+
+        try {
+            const updatedPurchase = await this.#model_purchase.findOneAndUpdate(
+                { _id: purchase_id, isArchived: false },
+                { $set: purchase_data },
+                { 
+                    new: true, 
+                    session: this.session,
+                    runValidators: true 
+                }
+            );
+
+            if (!updatedPurchase) {
+                throw new HttpError("La compra no pudo ser actualizada.", 400, 'UPDATE_ERROR')
+            }
+
+            this.#purchase_id = updatedPurchase._id
+            this.#company_id = updatedPurchase.company
+
+            return updatedPurchase
+        } catch (error) {
+            if (error.name === 'ValidationError') {
+                const messages = Object.values(error.errors).map(err => err.message).join(', ')
+                throw new HttpError(`Error de validación: ${messages}`, 400, 'VALIDATION_ERROR')
+            }
+            throw error
+        }
+    }
+
+    async #updatePurchaseLines(purchase_id, new_purchase_lines, existing_line_ids) {
+        // Eliminar las líneas existentes
+        if (existing_line_ids && existing_line_ids.length > 0) {
+            await this.#model_purchase_line.deleteMany(
+                { _id: { $in: existing_line_ids } },
+                { session: this.session }
+            );
+
+            // Revertir el inventario de las líneas eliminadas
+            await this.#revertProductStock(existing_line_ids);
+        }
+
+        // Crear las nuevas líneas
+        await this.#savePurchaseLines(new_purchase_lines);
+        
+        // Actualizar el inventario con las nuevas líneas
+        await this.#updateProductStock(new_purchase_lines);
+    }
+
+    async #savePurchaseLines(purchase_lines) {
+        if (this.#isValidObjectId(this.#company_id) === false) throw new HttpError("El identificador del negocio es requerido.", 400, 'VALIDATION_ERROR')
+        if (this.#isValidObjectId(this.#purchase_id) === false) throw new HttpError("El identificador de la compra es requerido.", 400, 'VALIDATION_ERROR')
+
+        // Preparar las líneas de compra (reutilizar lógica de SavePurchase)
+        purchase_lines = purchase_lines?.map((line) => {
+            if (!line.item_id) throw new HttpError("El identificador del producto es requerido.", 400, 'VALIDATION_ERROR')
+            if (!line.packaging || !line.packaging._id) throw new HttpError("La información de empaque es requerida.", 400, 'VALIDATION_ERROR')
+            if (!line.name) throw new HttpError("El nombre del producto es requerido.", 400, 'VALIDATION_ERROR')
+            if (!line.invoiced_quantity || line.invoiced_quantity <= 0) throw new HttpError("La cantidad facturada debe ser mayor a 0.", 400, 'VALIDATION_ERROR')
+            if (!line.item_totals || !line.item_totals.subtotal || !line.item_totals.total) {
+                throw new HttpError("Los totales del producto son requeridos.", 400, 'VALIDATION_ERROR')
+            }
+
+            const item_id = typeof line?.item_id === 'object' && line?.item_id !== null && line?.item_id.toString ?
+                line?.item_id.toString() : line?.item_id;
+
+            const packaging_id = typeof line?.packaging?._id === 'object' && line?.packaging?._id !== null && line?.packaging?._id.toString ?
+                line?.packaging?._id.toString() : line?.packaging?._id;
+
+            const subtotal = this.#round(line.item_totals.subtotal / line.invoiced_quantity, 2);
+
+            let iva = {
+                percentage: 0,
+                base_amount: 0,
+                amount: 0
+            };
+
+            if (line.item_totals.iva) {
+                const ivaAmount = line.item_totals.iva;
+                const ivaPercentage = this.#round((ivaAmount * 100) / line.item_totals.subtotal, 2);
+
+                iva = {
+                    percentage: ivaPercentage,
+                    base_amount: line.item_totals.subtotal,
+                    amount: ivaAmount
+                };
+            }
+
+            return {
+                invoice_id: this.#purchase_id,
+                company: this.#company_id,
+                item_id,
+                packaging: {
+                    _id: packaging_id,
+                    name: line.packaging.name || line.name
+                },
+                name: line.name,
+                subtotal: subtotal,
+                iva: iva,
+                total: this.#round(line.item_totals.total / line.invoiced_quantity, 2),
+                invoiced_quantity: line.invoiced_quantity,
+                item_totals: {
+                    subtotal: this.#round(line.item_totals.subtotal, 2),
+                    iva: this.#round(line.item_totals.iva || 0, 2),
+                    total: this.#round(line.item_totals.total, 2)
+                }
+            };
+        });
+
+        const lines = await this.#model_purchase_line.create(purchase_lines, { session: this.session, ordered: true })
+
+        if (lines.length !== purchase_lines.length) {
+            throw new HttpError("Las líneas de compra no pudieron ser creadas.", 400, 'VALIDATION_ERROR')
+        }
+
+        const lines_id = lines.map((line) => line._id)
+        await this.#model_purchase.updateOne({
+            _id: this.#purchase_id,
+            company: this.#company_id,
+        }, {
+            $set: {
+                purchase_lines: lines_id
+            }
+        }, { session: this.session })
+    }
+
+    async #updateProductStock(purchase_lines) {
+        if (!purchase_lines || purchase_lines.length === 0) return;
+        
+        try {
+            const bulkOperations = purchase_lines.map(line => {
+                const item_id = typeof line.item_id === 'object' && line.item_id !== null && line.item_id.toString ?
+                    line.item_id.toString() : line.item_id;
+
+                return {
+                    updateOne: {
+                        filter: {
+                            _id: item_id,
+                            company: this.#company_id
+                        },
+                        update: {
+                            $inc: { stock: line.invoiced_quantity }
+                        }
+                    }
+                };
+            });
+
+            const result = await this.product_model.bulkWrite(bulkOperations, { session: this.session });
+
+            if (result.modifiedCount !== purchase_lines.length) {
+                throw new HttpError(
+                    `No se pudieron actualizar todos los inventarios. Actualizados: ${result.modifiedCount} de ${purchase_lines.length}`,
+                    400,
+                    'INVENTORY_UPDATE_ERROR'
+                );
+            }
+
+            return result;
+        } catch (error) {
+            throw new HttpError(
+                "Error al actualizar el inventario de productos: " + (error.message || error),
+                error.status || 500,
+                error.code || 'INVENTORY_UPDATE_ERROR'
+            );
+        }
+    }
+
+    async #revertProductStock(line_ids) {
+        if (!line_ids || line_ids.length === 0) return;
+
+        try {
+            // Obtener las líneas que se van a eliminar para revertir el inventario
+            const linesToDelete = await this.#model_purchase_line.find(
+                { _id: { $in: line_ids } },
+                { item_id: 1, invoiced_quantity: 1 }
+            ).session(this.session);
+
+            if (linesToDelete.length === 0) return;
+
+            const bulkOperations = linesToDelete.map(line => {
+                const item_id = typeof line.item_id === 'object' && line.item_id !== null && line.item_id.toString ?
+                    line.item_id.toString() : line.item_id;
+
+                return {
+                    updateOne: {
+                        filter: {
+                            _id: item_id,
+                            company: this.#company_id
+                        },
+                        update: {
+                            $inc: { stock: -line.invoiced_quantity } // Restar la cantidad
+                        }
+                    }
+                };
+            });
+
+            await this.product_model.bulkWrite(bulkOperations, { session: this.session });
+        } catch (error) {
+            throw new HttpError(
+                "Error al revertir el inventario de productos: " + (error.message || error),
+                error.status || 500,
+                error.code || 'INVENTORY_REVERT_ERROR'
+            );
+        }
+    }
+}

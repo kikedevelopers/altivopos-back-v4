@@ -1,4 +1,5 @@
 const SavePurchase = require("./classes/SavePurchase")
+const EditPurchase = require("./classes/EditPurchase")
 const ChangePurchaseStatus = require("./classes/ChangePurchaseStatus")
 const GetPurchase = require("./classes/GetPurchase")
 const AddPaymentsPurchase = require("./classes/AddPaymentsPurchase")
@@ -11,6 +12,15 @@ module.exports = {
             const session = await require('mongoose').startSession()
             const savePurchase = new SavePurchase({ session })
             return await savePurchase.exec(payload)
+        } catch (error) {
+            throw error
+        }
+    },
+    EditPurchase: async (payload) => { // Editar compra
+        try {
+            const session = await require('mongoose').startSession()
+            const editPurchase = new EditPurchase({ session })
+            return await editPurchase.exec(payload)
         } catch (error) {
             throw error
         }
