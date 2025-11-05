@@ -20,6 +20,28 @@ router.post('/SavePurchase', requirePermissions('create_purchases'), async (req,
     }
 })
 
+router.put('/EditPurchase/:purchase_id', requirePermissions(['edit_purchases', 'create_purchases'], { mode: 'any' }), async (req, res) => {
+    try {
+        const { purchase_id } = req.params
+        const body = req.body
+        const { user, company_id } = routeLocals(req)
+
+        const resp = await PurchaseController.EditPurchase({ 
+            purchase_id, 
+            ...body, 
+            user, 
+            company_id,
+            created_by: user // Mantener referencia del usuario que edita
+        })
+        res.status(200).json(SuccessResponse({
+            message: 'Compra editada exitosamente',
+            payload: resp
+        }))
+    } catch (error) {
+        throw error
+    }
+})
+
 router.post('/ChangePurchaseStatus/:purchase_id', requirePermissions('void_purchases'), async (req, res) => {
     try {
         const { purchase_id } = req.params
