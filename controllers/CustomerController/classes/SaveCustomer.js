@@ -92,6 +92,15 @@ module.exports = class SaveCustomer {
                 .string()
                 .trim()
                 .optional(),
+            has_credit_enabled: z
+                .boolean()
+                .optional()
+                .default(false),
+            credit_limit: z
+                .number()
+                .min(0, { message: "El límite de crédito debe ser mayor o igual a 0." })
+                .optional()
+                .default(0),
             })
     }
 
@@ -134,7 +143,7 @@ module.exports = class SaveCustomer {
         }
     }
 
-    async save({ name, business_name, type_organization, type_liability, type_regime, type_document_identification, document_number, dv, email, address, phone_number, department, municipality, user, company_id, city, observations }){
+    async save({ name, business_name, type_organization, type_liability, type_regime, type_document_identification, document_number, dv, email, address, phone_number, department, municipality, user, company_id, city, observations, has_credit_enabled, credit_limit }){
         try {
             const customer = await this.customer_model.create({
                 name,
@@ -153,6 +162,8 @@ module.exports = class SaveCustomer {
                 company: company_id,
                 city,
                 observations,
+                has_credit_enabled,
+                credit_limit,
             })
             return customer
         } catch (error) {
@@ -160,7 +171,7 @@ module.exports = class SaveCustomer {
         }
     }
 
-    async update({ name, business_name, type_organization, type_liability, type_regime, type_document_identification, document_number, dv, email, address, phone_number, department, municipality, user, customer_id, city, observations }){
+    async update({ name, business_name, type_organization, type_liability, type_regime, type_document_identification, document_number, dv, email, address, phone_number, department, municipality, user, customer_id, city, observations, has_credit_enabled, credit_limit }){
         try {
 
             const customer = await this.customer_model.findOneAndUpdate({ _id: customer_id }, {
@@ -180,6 +191,8 @@ module.exports = class SaveCustomer {
                     municipality,
                     city,
                     observations,
+                    has_credit_enabled,
+                    credit_limit,
                 }
             }, { new: true })
             .select({ updatedAt: 0, company: 0 })

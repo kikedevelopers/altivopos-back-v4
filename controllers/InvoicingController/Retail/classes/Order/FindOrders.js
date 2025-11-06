@@ -17,7 +17,7 @@ module.exports = class FindOrders {
             const order = await this.#invoice_models.findOne({ _id: order_oid, company: company_oid, invoice_type: "order" })
                 .populate({
                     path: 'customer',
-                    select: { name: 1 }
+                    select: { name: 1, email: 1, phone_number: 1, address: 1, business_name: 1, balance: 1, has_credit_enabled: 1, credit_limit: 1 }
                 })
                 .populate({
                     path: 'invoice_lines',

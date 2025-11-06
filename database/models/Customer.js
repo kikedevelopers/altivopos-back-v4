@@ -73,6 +73,16 @@ const schema = new mongoose.Schema({
         type: String,
         trim: true,
     },
+    has_credit_enabled: {
+        type: Boolean,
+        required: true,
+        default: false
+    },
+    credit_limit: {
+        type: Number,
+        default: 0,
+        min: 0
+    },
     isArchived: {
         type: Boolean,
         required: true,
