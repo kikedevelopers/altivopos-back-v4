@@ -18,7 +18,7 @@ module.exports = class CloseOrder {
     #redis = require('../../../../../classes/Redis')
     #REDIS_CONSECUTIVE_KEY = "remission_number"
 
-    async exec({ order_id, company_id }) {
+    async exec({ order_id, company_id, observations = "" }) {
         try {
 
             const order_oid = Validation.oid(order_id, "El identificador del pedido es requerido.")
@@ -117,7 +117,8 @@ module.exports = class CloseOrder {
 
             const set_operation = {
                 invoice_type: "remission",
-                remission_number: consecutive
+                remission_number: consecutive,
+                observations: observations || ""
             }
             const order_updated = await this.#model_invoice.updateOne({
                 _id: order_oid,

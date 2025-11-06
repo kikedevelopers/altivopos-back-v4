@@ -35,7 +35,8 @@ module.exports = class Retail {
                 generate_electronic_invoice = false, 
                 apidian_token, 
                 is_credit = false, 
-                expiration_date, 
+                expiration_date,
+                observations = "",
                 ...data 
             } = (payload || {});
             
@@ -52,7 +53,7 @@ module.exports = class Retail {
             // Cerrar la orden en una operación atómica
             const CloseOrder = require('./Order/CloseOrder');
             const closeOrder = new CloseOrder({ session, enable_session_usage: false });
-            const remission = await closeOrder.exec({ order_id, company_id });
+            const remission = await closeOrder.exec({ order_id, company_id, observations });
             
             // Mantener registro de operaciones realizadas para garantizar respuesta completa
             const operations = {
@@ -108,14 +109,15 @@ module.exports = class Retail {
 
             // Confirmar la transacción
             await session.commitTransaction();
-            await session.endSession();
 
-            // Siemplo obtener la versión más actualizada de la factura después de confirmar la transacción
+            // Obtener la versión más actualizada de la factura antes de cerrar la sesión
             // para asegurar que incluye todos los cambios realizados
             const finalInvoice = await Remission.getOne({ 
                 company_id, 
                 remission_id: order_id
-            });
+            }, { session });
+
+            await session.endSession();
 
             if (!finalInvoice || !finalInvoice._id) {
                 throw new Retail.#HttpError('No se pudo obtener la factura actualizada', 500, 'INVOICE_NOT_FOUND');

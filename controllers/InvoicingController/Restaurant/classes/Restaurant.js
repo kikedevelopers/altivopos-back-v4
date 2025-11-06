@@ -31,6 +31,7 @@ module.exports = class Restaurant {
             is_credit = false,
             expiration_date,
             returned = 0,
+            observations = "",
             ...data
         } = (payload || {})
         const REDIS_KEY_ORDER_DATA = `REDIS_KEY_ORDER_DATA:${order_id}:${company_id}`
@@ -47,7 +48,7 @@ module.exports = class Restaurant {
                 }
             }
 
-            await order.closeOrder({ order_id, company_id }, { REDIS_KEY_ORDER_DATA })
+            await order.closeOrder({ order_id, company_id, observations }, { REDIS_KEY_ORDER_DATA })
             // end close order
 
             const exist_order_data = await redis.exists(REDIS_KEY_ORDER_DATA)

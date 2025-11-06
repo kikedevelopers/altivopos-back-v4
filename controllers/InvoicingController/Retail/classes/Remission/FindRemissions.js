@@ -41,7 +41,7 @@ module.exports = class FindRemissions {
                 path: 'table',
                 select: { name: 1 }
             })
-            .select('_id balance total subtotal discount remission_number order_number invoice_type method_payment isArchived createdAt created_by credit_info electronic_document invoice_lines invoice_payments customer table')
+            .select('_id balance total subtotal discount remission_number order_number invoice_type method_payment isArchived createdAt created_by credit_info electronic_document invoice_lines invoice_payments customer table observations')
             .session(this.session)
             .lean()
 
@@ -86,7 +86,7 @@ module.exports = class FindRemissions {
                 }
             })
             .sort({ remission_number: -1 })
-            .select('remission_number balance total discount subtotal invoice_type createdAt customer created_by electronic_document credit_info')
+            .select('remission_number balance total discount subtotal invoice_type createdAt customer created_by electronic_document credit_info observations')
             .lean()
 
             return remissions

@@ -80,7 +80,8 @@ module.exports = class Remission {
                     balance: 1,
                     total: 1,
                     'payments.amount': 1,
-                    'payments.isArchived': 1
+                    'payments.isArchived': 1,
+                    customer: 1
                 }
             });
 
@@ -89,7 +90,7 @@ module.exports = class Remission {
             }
 
             // Verificar si es elegible para crédito
-            const { payments = [], balance = 0, total = 0 } = (details || {});
+            const { payments = [], balance = 0, total = 0, customer } = (details || {});
 
             // Calcular total de pagos con reduce optimizado
             const totalize_payments = payments.reduce((acc, payment) => {
@@ -102,6 +103,37 @@ module.exports = class Remission {
                     'Esta factura ya cuenta con pago/s por el monto total, no es posible convertir en crédito.',
                     400,
                     'INVOICE_FULLY_PAID'
+                );
+            }
+
+            // Validar que la factura tenga un cliente asignado
+            if (!customer?._id) {
+                throw new HttpError(
+                    'La factura debe tener un cliente asignado para poder convertir a crédito.',
+                    400,
+                    'CUSTOMER_REQUIRED'
+                );
+            }
+
+            // Validar que el cliente tenga crédito habilitado
+            if (!customer.has_credit_enabled) {
+                throw new HttpError(
+                    'El cliente seleccionado no tiene crédito habilitado.',
+                    400,
+                    'CUSTOMER_CREDIT_DISABLED'
+                );
+            }
+
+            // Validar límite de crédito del cliente
+            const currentDebt = customer.balance || 0;
+            const newDebt = currentDebt + balance; // balance es el monto pendiente de la factura
+            const creditLimit = customer.credit_limit || 0;
+
+            if (newDebt > creditLimit) {
+                throw new HttpError(
+                    `El cliente excedería su límite de crédito. Límite: $${creditLimit.toLocaleString()}, Deuda actual: $${currentDebt.toLocaleString()}, Nueva deuda: $${newDebt.toLocaleString()}`,
+                    400,
+                    'CREDIT_LIMIT_EXCEEDED'
                 );
             }
 

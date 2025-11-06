@@ -29,7 +29,7 @@ module.exports = class FindOrders {
                 })
                 .populate({
                     path: 'customer',
-                    select: { name: 1, email: 1, phone_number: 1, address: 1, business_name: 1 }
+                    select: { name: 1, email: 1, phone_number: 1, address: 1, business_name: 1, balance: 1, has_credit_enabled: 1, credit_limit: 1 }
                 })
                 .select({ updatedAt: 0, company: 0 })
                 .lean()

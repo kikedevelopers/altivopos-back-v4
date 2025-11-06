@@ -126,7 +126,6 @@ module.exports = {
                 company: company_oid,
                 isArchived: false
             })
-                .select({ name: 1, address: 1 })
                 .lean()
             return customers
         } catch (error) {
@@ -169,33 +168,33 @@ module.exports = {
                 .lean()
 
 
-             // Crear mapa de órdenes por mesa
-        const tableOrderMap = {};
-        activeOrders.forEach(order => {
-            if (order.table) {
-                tableOrderMap[order.table.toString()] = {
-                    orderId: order._id.toString(),
-                    total: order.total || 0
+            // Crear mapa de órdenes por mesa
+            const tableOrderMap = {};
+            activeOrders.forEach(order => {
+                if (order.table) {
+                    tableOrderMap[order.table.toString()] = {
+                        orderId: order._id.toString(),
+                        total: order.total || 0
+                    };
+                }
+            });
+
+            // Añadir información de orden y estado a cada mesa
+            const tablesWithOrderInfo = tables.map(table => {
+                const tableId = table._id.toString();
+                const orderInfo = tableOrderMap[tableId];
+                const orderId = orderInfo ? orderInfo.orderId : null;
+                const amount = orderInfo ? orderInfo.total : 0;
+
+                return {
+                    ...table,
+                    order_id: orderId || null,
+                    state: orderId ? "busy" : (table.state === "busy" ? "busy" : "free"),
+                    amount: amount || 0,
                 };
-            }
-        });
+            });
 
-        // Añadir información de orden y estado a cada mesa
-        const tablesWithOrderInfo = tables.map(table => {
-            const tableId = table._id.toString();
-            const orderInfo = tableOrderMap[tableId];
-            const orderId = orderInfo ? orderInfo.orderId : null;
-            const amount = orderInfo ? orderInfo.total : 0;
-
-            return {
-                ...table,
-                order_id: orderId || null,
-                state: orderId ? "busy" : (table.state === "busy" ? "busy" : "free"),
-                amount: amount || 0,
-            };
-        });
-
-        return tablesWithOrderInfo;
+            return tablesWithOrderInfo;
         } catch (error) {
             throw error
         }
