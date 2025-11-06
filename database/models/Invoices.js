@@ -124,6 +124,12 @@ const schema = new mongoose.Schema({
             }
         }
     },
+    observations: {
+        type: String,
+        trim: true,
+        maxlength: 500,
+        default: ""
+    },
     isArchived: {
         type: Boolean,
         required: true,

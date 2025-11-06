@@ -22,7 +22,7 @@ module.exports = class CloseOrder extends MongoSession {
      * @param {string} params.company_id - ID de la compañía
      * @returns {Promise<Object>} - Orden transformada en remisión
      */
-    async exec({ order_id, company_id }) {
+    async exec({ order_id, company_id, observations = "" }) {
         await this.startTransaction()
         try {
             // Validar IDs temprano para evitar operaciones innecesarias
@@ -133,6 +133,7 @@ module.exports = class CloseOrder extends MongoSession {
             // Asignar número de remisión y actualizar tipo en una sola operación
             order.remission_number = await consecutive.assign(order.company)
             order.invoice_type = "remission"
+            order.observations = observations || ""
             
             // Calcular saldo pendiente basado en el total y pagos existentes
             if (!order.balance || order.balance === 0) {
