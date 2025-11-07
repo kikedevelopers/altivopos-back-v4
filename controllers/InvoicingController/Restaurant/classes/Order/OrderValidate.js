@@ -37,6 +37,12 @@ module.exports = class OrderValidate {
                 delete value.user
 
                 value.invoice_type = "order" // asignar el tipo de factura como pedido por defecto.
+                
+                // Calcular el total basado en subtotal y descuento
+                const subtotal = value.subtotal || 0;
+                const discount = value.discount || 0;
+                value.total = subtotal - discount;
+                
                 value.balance = value.total
                 return value
             })
