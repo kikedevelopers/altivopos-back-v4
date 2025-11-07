@@ -25,6 +25,14 @@ const transactionItemSchema = new mongoose.Schema({
         type: Number,
         required: true
     },
+    discount: {
+        type: Number,
+        default: 0
+    },
+    subtotal: {
+        type: Number,
+        default: 0
+    },
     payment_method: {
         type: String
     },

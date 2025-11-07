@@ -20,9 +20,12 @@ module.exports = class CloseOrder extends MongoSession {
      * @param {Object} params - Parámetros para cerrar la orden
      * @param {string} params.order_id - ID de la orden a cerrar
      * @param {string} params.company_id - ID de la compañía
+     * @param {string} params.observations - Observaciones de la orden
+     * @param {number} params.discount - Descuento aplicado a la orden
+     * @param {string} params.discount_type - Tipo de descuento ("amount" o "percentage")
      * @returns {Promise<Object>} - Orden transformada en remisión
      */
-    async exec({ order_id, company_id, observations = "" }) {
+    async exec({ order_id, company_id, observations = "", discount = 0, discount_type = "amount" }) {
         await this.startTransaction()
         try {
             // Validar IDs temprano para evitar operaciones innecesarias
@@ -134,6 +137,20 @@ module.exports = class CloseOrder extends MongoSession {
             order.remission_number = await consecutive.assign(order.company)
             order.invoice_type = "remission"
             order.observations = observations || ""
+            
+            // Aplicar descuento si se especifica
+            if (discount > 0) {
+                let discountAmount = 0
+                if (discount_type === "percentage") {
+                    discountAmount = order.subtotal * (discount / 100)
+                } else {
+                    discountAmount = discount
+                }
+                
+                // Actualizar campos de descuento y total
+                order.discount = discountAmount
+                order.total = order.subtotal - discountAmount
+            }
             
             // Calcular saldo pendiente basado en el total y pagos existentes
             if (!order.balance || order.balance === 0) {

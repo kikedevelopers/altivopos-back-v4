@@ -21,6 +21,7 @@ const PERMISSIONS = [
   'edit_products',
   'delete_products',
   'import_products',
+  'view_costs_and_profits',
 
   // Ventas
   'view_sales',

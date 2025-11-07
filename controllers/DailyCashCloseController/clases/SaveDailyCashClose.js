@@ -176,7 +176,9 @@ module.exports = class SaveDailyCashClose {
                     createdAt: 1,
                     'invoice.remission_number': 1,
                     'invoice.order_number': 1,
-                    'invoice.invoice_number': 1
+                    'invoice.invoice_number': 1,
+                    'invoice.discount': 1,
+                    'invoice.subtotal': 1
                 }
             }
         ])
@@ -193,6 +195,8 @@ module.exports = class SaveDailyCashClose {
                     order_number: payment.invoice.order_number,
                     invoice_number: payment.invoice.invoice_number,
                     total: payment.amount,
+                    discount: payment.invoice.discount || 0,
+                    subtotal: payment.invoice.subtotal || 0,
                     payment_method: payment.means_of_payment.name,
                     payment_channel: payment.payment_channel ? {
                         _id: payment.payment_channel._id,
@@ -223,7 +227,7 @@ module.exports = class SaveDailyCashClose {
             createdAt: { $gte: this.today, $lt: this.tomorrow },
             'means_of_payment.name': 'Consignación',  // Nombre exacto según el documento
             isArchived: false
-        }).populate('invoice_id', 'invoice_number remission_number order_number customer')
+        }).populate('invoice_id', 'invoice_number remission_number order_number customer discount subtotal')
 
         if (consignmentPayments.length > 0) {
             const total = consignmentPayments.reduce((sum, payment) => sum + payment.amount, 0)
@@ -237,6 +241,8 @@ module.exports = class SaveDailyCashClose {
                     order_number: payment.invoice_id?.order_number,
                     invoice_number: payment.invoice_id?.invoice_number,
                     total: payment.amount,
+                    discount: payment.invoice_id?.discount || 0,
+                    subtotal: payment.invoice_id?.subtotal || 0,
                     payment_method: payment.means_of_payment.name,
                     payment_channel: payment.payment_channel ? {
                         _id: payment.payment_channel._id,
@@ -299,6 +305,8 @@ module.exports = class SaveDailyCashClose {
                     order_number: invoice.order_number,
                     invoice_number: invoice.invoice_number,
                     total: invoice.total,
+                    discount: invoice.discount || 0,
+                    subtotal: invoice.subtotal || 0,
                     payment_method: 'credit',
                     client: invoice.customerInfo?.name || 'Cliente no especificado',
                     date: invoice.createdAt
@@ -374,6 +382,8 @@ module.exports = class SaveDailyCashClose {
                     order_number: payment.invoice?.order_number,
                     invoice_number: payment.invoice?.invoice_number,
                     total: payment.amount,
+                    discount: payment.invoice?.discount || 0,
+                    subtotal: payment.invoice?.subtotal || 0,
                     payment_method: payment.means_of_payment.name,
                     payment_channel: payment.payment_channel ? {
                         _id: payment.payment_channel._id,
@@ -453,6 +463,8 @@ module.exports = class SaveDailyCashClose {
                     order_number: payment.invoice?.order_number,
                     invoice_number: payment.invoice?.invoice_number,
                     total: payment.amount,
+                    discount: payment.invoice?.discount || 0,
+                    subtotal: payment.invoice?.subtotal || 0,
                     payment_method: payment.means_of_payment.name,
                     payment_channel: payment.payment_channel ? {
                         _id: payment.payment_channel._id,

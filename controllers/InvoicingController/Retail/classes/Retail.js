@@ -37,6 +37,8 @@ module.exports = class Retail {
                 is_credit = false, 
                 expiration_date,
                 observations = "",
+                discount = 0,
+                discount_type = "amount",
                 ...data 
             } = (payload || {});
             
@@ -53,7 +55,7 @@ module.exports = class Retail {
             // Cerrar la orden en una operación atómica
             const CloseOrder = require('./Order/CloseOrder');
             const closeOrder = new CloseOrder({ session, enable_session_usage: false });
-            const remission = await closeOrder.exec({ order_id, company_id, observations });
+            const remission = await closeOrder.exec({ order_id, company_id, observations, discount, discount_type });
             
             // Mantener registro de operaciones realizadas para garantizar respuesta completa
             const operations = {

@@ -118,8 +118,8 @@ class InvoicePaymentMapper {
             errors.push('La factura es requerida');
         }
 
-        if (!transformedDoc.amount || transformedDoc.amount <= 0) {
-            errors.push('El monto debe ser mayor a 0');
+        if (transformedDoc.amount == null || transformedDoc.amount < 0) {
+            errors.push('El monto no puede ser negativo');
         }
 
         if (!transformedDoc.means_of_payment || !transformedDoc.means_of_payment._id) {
