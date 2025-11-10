@@ -203,24 +203,34 @@ module.exports = class Invoicing {
         const Validation = require('../../../classes/Validation')
         const dayjs = require('dayjs')
         try {
-            let { company_id, min_date, max_date, filter_user_id } = (payload || {})
+            let { company_id, min_date, max_date, filter_user_id, customer_id } = (payload || {})
 
             company_id = Validation.oid(company_id, "El identificador de la empresa es requerido.")
             if (filter_user_id) {
                 filter_user_id = Validation.oid(filter_user_id, "El identificador del usuario no es válido.")
             }
+            if (customer_id) {
+                customer_id = Validation.oid(customer_id, "El identificador del cliente no es válido.")
+            }
 
             // Set default date range if not provided (last 30 days)
-            const endDate = max_date ? dayjs(max_date, "DD-MM-YYYY").hour(23).minute(59).second(59).millisecond(999).toDate() : dayjs().hour(23).minute(59).second(59).millisecond(999).toDate()
-            const startDate = min_date ? dayjs(min_date, "DD-MM-YYYY").hour(0).minute(0).second(0).millisecond(0).toDate() : dayjs().subtract(30, 'day').hour(0).minute(0).second(0).millisecond(0).toDate()
+            // Si se está filtrando por customer_id y no se proporcionan fechas, no aplicar filtro de fechas
+            let endDate = null
+            let startDate = null
+            
+            if (max_date || min_date || !customer_id) {
+                endDate = max_date ? dayjs(max_date, "DD-MM-YYYY").hour(23).minute(59).second(59).millisecond(999).toDate() : dayjs().hour(23).minute(59).second(59).millisecond(999).toDate()
+                startDate = min_date ? dayjs(min_date, "DD-MM-YYYY").hour(0).minute(0).second(0).millisecond(0).toDate() : dayjs().subtract(30, 'day').hour(0).minute(0).second(0).millisecond(0).toDate()
+            }
 
             // Find all credit invoices within date range
             const creditInvoices = await InvoiceModel.find({
                 company: company_id,
                 'credit_info.is_credit': true,
                 isArchived: false,
-                createdAt: { $gte: startDate, $lte: endDate },
+                ...(startDate && endDate ? { createdAt: { $gte: startDate, $lte: endDate } } : {}),
                 ...(filter_user_id ? { $or: [ { created_by: filter_user_id }, { 'created_by._id': filter_user_id } ] } : {}),
+                ...(customer_id ? { customer: customer_id } : {}),
             })
             .populate({
                 path: 'customer',
