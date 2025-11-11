@@ -157,13 +157,13 @@ router.get('/GetPurchase/:purchase_id', requirePermissions(['view_purchases'], {
     }
 })
 
-router.get('/GetPaymentMethods', requirePermissions(['view_purchases'], { mode: 'any' }), async (req, res) => {
+router.get('/GetPaymentMethods', requirePermissions(['view_purchases', 'view_reports', 'collect_credits', 'view_credits', 'grant_credits'], { mode: 'any' }), async (req, res) => {
     try {
         const queries = req.query
         const { company_id } = routeLocals(req)
         const resp = await PurchaseController.GetPaymentMethods({ company_id, ...queries })
         res.status(200).json(SuccessResponse({
-            message: 'Listado de métodos de pago obtenido exitosamente',
+            message: 'Listado de métodos de pago obtenidos exitosamente',
             payload: resp
         }))
     } catch (error) {
