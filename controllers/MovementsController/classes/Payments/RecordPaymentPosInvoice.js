@@ -77,6 +77,21 @@ module.exports = class RegisterPayment extends MongoSession {
                 source: invoice._id,
             })
 
+            // Si la factura es a crédito y tiene cliente, actualizar su balance
+            if (invoice.credit_info && invoice.customer?._id) {
+                const Customer = require('../../../../database/models/Customer');
+                await Customer.updateOne(
+                    { _id: invoice.customer._id, company: company_id },
+                    { 
+                        $inc: { 
+                            balance: -amount // Reducir la deuda del cliente por el monto pagado
+                        }
+                    }
+                )
+                .session(this.session)
+                .lean();
+            }
+
             await this.commitTransaction()
             return payment
         } catch (error) {
@@ -128,7 +143,11 @@ module.exports = class RegisterPayment extends MongoSession {
                 amount: doc.amount
             }))
         })
-        .select({ balance: 1, total: 1, invoice_payments: 1 })
+        .populate({
+            path: "customer",
+            select: { _id: 1, name: 1, balance: 1 }
+        })
+        .select({ balance: 1, total: 1, invoice_payments: 1, customer: 1, credit_info: 1 })
         .session(this.session)
 
         if (!invoice?._id) {

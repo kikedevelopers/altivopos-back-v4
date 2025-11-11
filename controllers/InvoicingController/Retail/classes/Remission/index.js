@@ -174,6 +174,19 @@ module.exports = class Remission {
                 .session(session)
                 .lean();
 
+            // Actualizar el balance del cliente (aumentar su deuda)
+            const Customer = require('../../../../../database/models/Customer');
+            await Customer.updateOne(
+                { _id: customer._id, company: company_id },
+                { 
+                    $inc: { 
+                        balance: balance // Incrementar la deuda del cliente por el monto pendiente
+                    }
+                }
+            )
+                .session(session)
+                .lean();
+
             return ((update_result?.modifiedCount === 1) && (update_result?.matchedCount === 1));
         } catch (error) {
             throw error;
