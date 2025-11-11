@@ -46,7 +46,6 @@ module.exports = class Invoicing {
             })
             .populate({
                 path: "customer",
-                select: { _id: 1, name: 1, email: 1, phone_number: 1, address: 1 }
             })
             .populate({
                 path: "table",
