@@ -1,5 +1,6 @@
 const { SuccessResponse } = require('../utils/AppResponse')
 const RetailController = require('../controllers/InvoicingController/Retail')
+const EditRemission = require('../controllers/InvoicingController/EditRemission')
 const routeLocals = require('../utils/RouteLocals')
 
 const router = require('express').Router()
@@ -100,6 +101,72 @@ router.get('/Retail/GetOrder/:order_id', requirePermissions(['register_order', '
 //     }
 // })
 
+// ==================== RUTAS DE REMISIONES ====================
 
+// Ruta para obtener una remisión para edición
+router.get('/Retail/RemissionForEdit/:invoice_id', requirePermissions(['edit_remissions'], { mode: 'any' }), async (req, res) => {
+    try {
+        const { invoice_id } = req.params
+        const { company_id } = routeLocals(req)
+
+        const resp = await EditRemission.getRemissionForEdit(invoice_id, company_id)
+        
+        res.status(200).json(SuccessResponse({
+            message: resp.success ? 'Remisión obtenida exitosamente' : resp.message,
+            payload: resp.data,
+            canEdit: resp.canEdit
+        }))
+    } catch (error) {
+        throw error
+    }
+})
+
+// Ruta para editar una factura tipo remisión
+router.put('/Retail/EditRemission/:invoice_id', requirePermissions(['edit_remissions'], { mode: 'any' }), async (req, res) => {
+    try {
+        const { invoice_id } = req.params
+        const body = req.body
+        const { user, company_id } = routeLocals(req)
+
+        const resp = await EditRemission.editRemission({
+            invoice_id,
+            company_id,
+            user_id: user._id,
+            user_name: user.name,
+            ...body
+        })
+        
+        res.status(200).json(SuccessResponse({
+            message: resp.message,
+            payload: resp.data
+        }))
+    } catch (error) {
+        throw error
+    }
+})
+
+// Ruta para archivar/desarchivar una factura tipo remisión
+router.put('/Retail/ArchiveRemission/:invoice_id', requirePermissions(['void_remissions'], { mode: 'any' }), async (req, res) => {
+    try {
+        const { invoice_id } = req.params
+        const body = req.body
+        const { user, company_id } = routeLocals(req)
+
+        const resp = await EditRemission.archiveRemission({
+            invoice_id,
+            company_id,
+            user_id: user._id,
+            user_name: user.name,
+            ...body
+        })
+        
+        res.status(200).json(SuccessResponse({
+            message: resp.message,
+            payload: resp.data
+        }))
+    } catch (error) {
+        throw error
+    }
+})
 
 module.exports = router

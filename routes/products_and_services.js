@@ -201,4 +201,26 @@ router.get('/WasteReport', requirePermissions(['view_products'], { mode: 'any' }
     }
 })
 
+// Obtener historial de compras de un producto
+router.get('/GetProductPurchaseHistory/:product_id', requirePermissions(['view_products'], { mode: 'any' }), async (req, res) => {
+    try {
+        const { product_id } = req.params
+        const queries = (req.query || {})
+        const { company_id } = routeLocals(req)
+
+        const resp = await ProductController.GetProductPurchaseHistory({
+            company_id,
+            product_id,
+            ...queries,
+        })
+        
+        res.status(200).json(SuccessResponse({
+            message: 'Historial de compras obtenido exitosamente.',
+            payload: resp
+        }))
+    } catch (error) {
+        throw error
+    }
+})
+
 module.exports = router
