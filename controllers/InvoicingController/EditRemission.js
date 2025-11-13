@@ -4,6 +4,7 @@ const dayjs = require('dayjs');
 // Modelos
 const Invoice = require('../../database/models/Invoices');
 const InvoiceLine = require('../../database/models/InvoiceLines');
+const InvoicePayment = require('../../database/models/InvoicePayments');
 const Product = require('../../database/models/Product');
 const Customer = require('../../database/models/Customer');
 const Movement = require('../../database/models/Movement');
@@ -155,6 +156,19 @@ class EditRemission {
 
             // Calcular nuevos totales
             const totals = this.calculateTotals(invoice_lines);
+            console.log(`📊 Totales calculados - Subtotal: ${totals.subtotal}, Total: ${totals.total}`);
+            console.log(`📊 Total anterior de la factura: ${invoice.total}`);
+
+            // Actualizar pagos existentes si cambió el total
+            console.log(`🔄 Iniciando actualización de pagos...`);
+            await this.updateInvoicePayments(
+                invoice_id,
+                invoice.total,
+                totals.total,
+                company_id,
+                session
+            );
+            console.log(`✅ Actualización de pagos completada`);
 
             // Manejar cambio de customer
             const oldCustomerId = invoice.customer ? invoice.customer.toString() : null;
@@ -203,6 +217,10 @@ class EditRemission {
                 }
             }
 
+            // Calcular el nuevo balance basado en el total y los pagos
+            const totalPayments = await this.calculateTotalPayments(invoice_id, session);
+            const newBalance = totals.total - totalPayments;
+
             // Actualizar la factura
             const updatedInvoice = await Invoice.findByIdAndUpdate(
                 invoice_id,
@@ -210,6 +228,7 @@ class EditRemission {
                     invoice_lines: newLines.map(line => line._id),
                     subtotal: totals.subtotal,
                     total: totals.total,
+                    balance: newBalance,
                     observations: observations,
                     customer: finalCustomerId || null,
                     updatedAt: new Date()
@@ -310,6 +329,19 @@ class EditRemission {
                     );
                 }
 
+                // Archivar todos los pagos de la factura
+                await InvoicePayment.updateMany(
+                    {
+                        invoice_id: invoice_id,
+                        company: company_id
+                    },
+                    {
+                        isArchived: true,
+                        updatedAt: new Date()
+                    },
+                    { session }
+                );
+
                 // Actualizar observaciones con razón de archivado
                 const newObservations = reason 
                     ? `${invoice.observations}\n[ARCHIVADA] ${reason}`.trim()
@@ -373,6 +405,19 @@ class EditRemission {
                         invoice_id
                     );
                 }
+
+                // Desarchivar todos los pagos de la factura
+                await InvoicePayment.updateMany(
+                    {
+                        invoice_id: invoice_id,
+                        company: company_id
+                    },
+                    {
+                        isArchived: false,
+                        updatedAt: new Date()
+                    },
+                    { session }
+                );
 
                 // Registrar movimiento de desarchivado
                 await this.registerArchiveMovement(
@@ -628,6 +673,81 @@ class EditRemission {
         });
 
         await movement.save({ session });
+    }
+
+    /**
+     * Actualiza los pagos de la factura cuando cambia el total
+     * @param {string} invoiceId - ID de la factura
+     * @param {number} oldTotal - Total anterior de la factura
+     * @param {number} newTotal - Nuevo total de la factura
+     * @param {string} companyId - ID de la empresa
+     * @param {Object} session - Sesión de MongoDB
+     */
+    static async updateInvoicePayments(invoiceId, oldTotal, newTotal, companyId, session) {
+        console.log(`🔄 UpdateInvoicePayments - Invoice: ${invoiceId}, Old: ${oldTotal}, New: ${newTotal}`);
+        
+        if (oldTotal === newTotal) {
+            console.log('⏭️ No hay cambio en el total, saltando actualización de pagos');
+            return;
+        }
+
+        // Obtener todos los pagos de la factura
+        const payments = await InvoicePayment.find({
+            invoice_id: invoiceId,
+            company: companyId,
+            isArchived: false
+        }).session(session);
+
+        console.log(`📋 Encontrados ${payments.length} pagos para actualizar`);
+        
+        if (payments.length === 0) {
+            console.log('⏭️ No hay pagos que actualizar');
+            return;
+        }
+
+        const totalPayments = payments.reduce((sum, payment) => sum + payment.amount, 0);
+        console.log(`💰 Total pagos actuales: ${totalPayments}`);
+        
+        // Estrategia: Ajustar proporcionalmente todos los pagos al nuevo total
+        // Esto funciona tanto si el total aumenta como si disminuye
+        if (totalPayments > 0) {
+            const ratio = newTotal / totalPayments;
+            console.log(`📊 Ratio de ajuste: ${ratio}`);
+            
+            for (const payment of payments) {
+                const oldAmount = payment.amount;
+                const newAmount = Math.round(payment.amount * ratio * 100) / 100; // Redondear a 2 decimales
+                
+                console.log(`💳 Actualizando pago ${payment._id}: ${oldAmount} → ${newAmount}`);
+                
+                const updatedPayment = await InvoicePayment.findByIdAndUpdate(
+                    payment._id,
+                    {
+                        amount: newAmount,
+                        payment_received: newAmount,
+                        updatedAt: new Date()
+                    },
+                    { session, new: true }
+                );
+                
+                console.log(`✅ Pago actualizado: ${updatedPayment.amount}`);
+            }
+        }
+    }
+
+    /**
+     * Calcula el total de pagos realizados para una factura
+     * @param {string} invoiceId - ID de la factura
+     * @param {Object} session - Sesión de MongoDB
+     * @returns {Promise<number>} - Total de pagos
+     */
+    static async calculateTotalPayments(invoiceId, session) {
+        const payments = await InvoicePayment.find({
+            invoice_id: invoiceId,
+            isArchived: false
+        }).select('amount').session(session);
+
+        return payments.reduce((total, payment) => total + payment.amount, 0);
     }
 
     /**
