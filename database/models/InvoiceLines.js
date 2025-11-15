@@ -188,6 +188,11 @@ const schema = new mongoose.Schema({
         ref: 'Company',
         required: true
     },
+    isArchived: {
+        type: Boolean,
+        default: false,
+        required: true
+    },
 }, { timestamps: true, collection: "invoice_lines", versionKey: false });
 
 schema.index({ invoice_id: 1 });

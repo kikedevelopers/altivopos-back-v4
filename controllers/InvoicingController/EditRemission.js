@@ -249,9 +249,6 @@ class EditRemission {
 
             await session.commitTransaction();
 
-            // Emitir actualización de remisiones via socket
-            await this.emitRemissionUpdate(company_id);
-
             return {
                 success: true,
                 message: 'Factura editada exitosamente',
@@ -342,6 +339,19 @@ class EditRemission {
                     { session }
                 );
 
+                // Archivar todas las líneas de la factura
+                await InvoiceLine.updateMany(
+                    {
+                        invoice_id: invoice_id,
+                        company: company_id
+                    },
+                    {
+                        isArchived: true,
+                        updatedAt: new Date()
+                    },
+                    { session }
+                );
+
                 // Actualizar observaciones con razón de archivado
                 const newObservations = reason 
                     ? `${invoice.observations}\n[ARCHIVADA] ${reason}`.trim()
@@ -372,18 +382,6 @@ class EditRemission {
             } else {
                 // DESARCHIVAR: Quitar productos del inventario y balance del cliente
                 
-                // Verificar que hay suficiente stock para desarchivar
-                for (const line of invoiceLines) {
-                    const product = await Product.findById(line.item_id._id).session(session);
-                    if (product.stock < line.invoiced_quantity) {
-                        throw new HttpError(
-                            `No hay suficiente stock del producto "${product.name}" para desarchivar la factura. Stock actual: ${product.stock}, requerido: ${line.invoiced_quantity}`,
-                            400,
-                            'INSUFFICIENT_STOCK'
-                        );
-                    }
-                }
-
                 // Quitar productos del inventario
                 for (const line of invoiceLines) {
                     await Product.findByIdAndUpdate(
@@ -408,6 +406,19 @@ class EditRemission {
 
                 // Desarchivar todos los pagos de la factura
                 await InvoicePayment.updateMany(
+                    {
+                        invoice_id: invoice_id,
+                        company: company_id
+                    },
+                    {
+                        isArchived: false,
+                        updatedAt: new Date()
+                    },
+                    { session }
+                );
+
+                // Desarchivar todas las líneas de la factura
+                await InvoiceLine.updateMany(
                     {
                         invoice_id: invoice_id,
                         company: company_id

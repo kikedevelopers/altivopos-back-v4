@@ -55,7 +55,6 @@ module.exports = class FindRemissions {
             const remissions = await this.#invoice_models.find({
                 company: company_oid,
                 'created_by._id': user_oid,
-                isArchived: false,
                 invoice_type: "remission",
                 createdAt: {
                     $gte: start_date,
@@ -63,7 +62,7 @@ module.exports = class FindRemissions {
                 }
             })
             .sort({ remission_number: -1 })
-            .select({ remission_number: 1, balance: 1, total: 1, discount: 1, subtotal: 1, invoice_type: 1, createdAt: 1, customer: 1, created_by: 1 })
+            .select({ remission_number: 1, balance: 1, total: 1, discount: 1, subtotal: 1, invoice_type: 1, createdAt: 1, customer: 1, created_by: 1, isArchived: 1 })
             .lean()
 
             return remissions
