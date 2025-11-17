@@ -222,6 +222,11 @@ module.exports = class AddRemissionPayment {
             isArchived: false
         })
         .select("customer invoice_type total balance invoice_payments credit_info isArchived createdAt remission_number")
+        .populate({
+            path: 'invoice_payments',
+            match: { isArchived: false },
+            select: { amount: 1, isArchived: 1 },
+        })
         .lean()
         console.timeEnd("Find remission")
 
