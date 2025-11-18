@@ -80,7 +80,7 @@ module.exports = class Retail {
             if (can_process_single) {
                 const Movement = require('../../../MovementsController/classes');
                 const movement = new Movement({ session, enable_transaction: false });
-                await movement.registerPayment({ ...data, amount, invoice_id: order_id, company_id });
+                await movement.registerPaymentPosInvoice({ ...data, amount, invoice_id: order_id, company_id });
                 operations.payment_processed = true;
             }
 
