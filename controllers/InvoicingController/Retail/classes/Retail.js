@@ -56,6 +56,13 @@ module.exports = class Retail {
             const CloseOrder = require('./Order/CloseOrder');
             const closeOrder = new CloseOrder({ session, enable_session_usage: false });
             const remission = await closeOrder.exec({ order_id, company_id, observations, discount, discount_type });
+
+            // IMPORTANTE: Confirmar la transacción inmediatamente para que la remisión
+            // sea visible para otros procesos que no usan la misma sesión (pagos)
+            if (session.inTransaction()) {
+                await session.commitTransaction();
+            }
+            await session.endSession();
             
             // Mantener registro de operaciones realizadas para garantizar respuesta completa
             const operations = {
@@ -64,20 +71,42 @@ module.exports = class Retail {
                 credit_assigned: false
             };
             
-            // Verificar si es necesario procesar pagos
-            const can_process_payments = (remission.invoice_type === "remission") && (amount > 0) && (is_credit === false);
-            
-            // Procesar pagos si es necesario
-            if (can_process_payments) {
+            // Preparar banderas de pago
+            const payments = Array.isArray((data || {}).payments) ? data.payments : []
+            const can_process_single = (remission.invoice_type === "remission") && (amount > 0) && (is_credit === false) && (payments.length === 0);
+            const can_process_multi = (remission.invoice_type === "remission") && (payments.length > 0) && (is_credit === false);
+
+            // Procesar pago único (compatibilidad anterior)
+            if (can_process_single) {
                 const Movement = require('../../../MovementsController/classes');
                 const movement = new Movement({ session, enable_transaction: false });
-                await movement.registerPayment({...data, amount, invoice_id: order_id, company_id});
+                await movement.registerPayment({ ...data, amount, invoice_id: order_id, company_id });
+                operations.payment_processed = true;
+            }
+
+            // Procesar múltiples pagos
+            if (can_process_multi) {
+                const Movement = require('../../../MovementsController/classes');
+                const movement = new Movement({ enable_transaction: false });
+                for (const p of payments) {
+                    const { means_of_payment, payment_channel, amount: p_amount } = (p || {})
+                    if (p_amount && p_amount > 0 && means_of_payment) {
+                        await movement.registerPaymentPosInvoice({
+                            means_of_payment,
+                            payment_channel,
+                            amount: p_amount,
+                            invoice_id: order_id,
+                            company_id,
+                            user: data?.user,
+                        })
+                    }
+                }
                 operations.payment_processed = true;
             }
             
             // Obtener la remisión con datos actualizados después del pago si se procesó
             const Remission = require('./Remission');
-            let invoice = await Remission.getOne({ company_id, remission_id: order_id }, { session });
+            let invoice = await Remission.getOne({ company_id, remission_id: order_id }, {});
             
             // Procesar factura electrónica si se requiere
             if ((generate_electronic_invoice === true) && invoice?._id && (is_credit === false)) { 
@@ -109,17 +138,12 @@ module.exports = class Retail {
                 operations.credit_assigned = true;
             }
 
-            // Confirmar la transacción
-            await session.commitTransaction();
-
             // Obtener la versión más actualizada de la factura antes de cerrar la sesión
             // para asegurar que incluye todos los cambios realizados
             const finalInvoice = await Remission.getOne({ 
                 company_id, 
                 remission_id: order_id
-            }, { session });
-
-            await session.endSession();
+            }, {});
 
             if (!finalInvoice || !finalInvoice._id) {
                 throw new Retail.#HttpError('No se pudo obtener la factura actualizada', 500, 'INVOICE_NOT_FOUND');
@@ -128,11 +152,9 @@ module.exports = class Retail {
             return finalInvoice
 
         } catch (error) {
-            // Abortar la transacción en caso de error
-            if (session.inTransaction()) {
-                await session.abortTransaction();
-            }
-            await session.endSession();
+            // Abortar la transacción en caso de error (si sigue activa)
+            try { if (session.inTransaction()) { await session.abortTransaction(); } } catch (_) {}
+            try { await session.endSession(); } catch (_) {}
             throw error;
         }
     }

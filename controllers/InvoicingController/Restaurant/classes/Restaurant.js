@@ -53,8 +53,31 @@ module.exports = class Restaurant {
 
             const exist_order_data = await redis.exists(REDIS_KEY_ORDER_DATA)
 
-            // start register payment
-            if ((amount > 0)) {
+            // start register payment(s)
+            const payments = Array.isArray((data || {}).payments) ? data.payments : []
+            const can_process_multi = (payments.length > 0) && (is_credit === false)
+            const can_process_single = (payments.length === 0) && (amount > 0)
+
+            if (can_process_multi) {
+                const Movement = require('../../../MovementsController/classes')
+                const movement = new Movement()
+                for (const p of payments) {
+                    const { means_of_payment, payment_channel, amount: p_amount } = (p || {})
+                    if (p_amount && p_amount > 0 && means_of_payment) {
+                        await movement.registerPaymentPosInvoice({
+                            means_of_payment,
+                            payment_channel,
+                            amount: p_amount,
+                            invoice_id: order_id,
+                            company_id,
+                            user: data?.user,
+                        }, {
+                            use_redis: exist_order_data,
+                            REDIS_KEY_ORDER_DATA,
+                        })
+                    }
+                }
+            } else if (can_process_single) {
                 const Movement = require('../../../MovementsController/classes')
                 const movement = new Movement()
                 await movement.registerPaymentPosInvoice({ ...data, amount, returned, invoice_id: order_id, company_id }, {
@@ -62,7 +85,7 @@ module.exports = class Restaurant {
                     REDIS_KEY_ORDER_DATA,
                 })
             }
-            // end register payment
+            // end register payment(s)
 
             // Procesar crédito si se requiere
             if (is_credit === true) {
