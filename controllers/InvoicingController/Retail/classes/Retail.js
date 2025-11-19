@@ -79,7 +79,8 @@ module.exports = class Retail {
             // Procesar pago único (compatibilidad anterior)
             if (can_process_single) {
                 const Movement = require('../../../MovementsController/classes');
-                const movement = new Movement({ session, enable_transaction: false });
+                // La sesión fue confirmada y cerrada; ejecutar sin session
+                const movement = new Movement({ enable_transaction: false });
                 await movement.registerPaymentPosInvoice({ ...data, amount, invoice_id: order_id, company_id });
                 operations.payment_processed = true;
             }
@@ -116,7 +117,7 @@ module.exports = class Retail {
                     invoice_id: invoice._id, 
                     company_id, 
                     ...(electronic_invoice_data || {}) 
-                }, { session });
+                });
                 
                 operations.electronic_invoice_generated = true;
             }
@@ -133,7 +134,7 @@ module.exports = class Retail {
                     company_id, 
                     expiration_date, 
                     ...(data || {}) 
-                }, { session });
+                });
                 
                 operations.credit_assigned = true;
             }
