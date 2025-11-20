@@ -96,26 +96,36 @@ module.exports = class Remission {
                 );
             }
 
-            // Validar que el cliente tenga crédito habilitado
-            if (!customer.has_credit_enabled) {
-                throw new HttpError(
-                    'El cliente seleccionado no tiene crédito habilitado.',
-                    400,
-                    'CUSTOMER_CREDIT_DISABLED'
-                );
-            }
+            // Determinar si se debe aplicar validación estricta de crédito por cliente
+            const CompanyConfig = require('../../../../../database/models/CompanyConfig');
+            const companyConfig = await CompanyConfig.findOne({ company: company_id })
+                .select({ enforce_customer_credit: 1 })
+                .lean();
+            const enforceCustomerCredit = companyConfig?.enforce_customer_credit !== false; // por defecto true
 
-            // Validar límite de crédito del cliente
-            const currentDebt = customer.balance || 0;
-            const newDebt = currentDebt + balance; // balance es el monto pendiente de la factura
-            const creditLimit = customer.credit_limit || 0;
+            // Validaciones de crédito por cliente (solo si enforceCustomerCredit === true)
+            if (enforceCustomerCredit) {
+                // Validar que el cliente tenga crédito habilitado
+                if (!customer.has_credit_enabled) {
+                    throw new HttpError(
+                        'El cliente seleccionado no tiene crédito habilitado.',
+                        400,
+                        'CUSTOMER_CREDIT_DISABLED'
+                    );
+                }
 
-            if (newDebt > creditLimit) {
-                throw new HttpError(
-                    `El cliente excedería su límite de crédito. Límite: $${creditLimit.toLocaleString()}, Deuda actual: $${currentDebt.toLocaleString()}, Nueva deuda: $${newDebt.toLocaleString()}`,
-                    400,
-                    'CREDIT_LIMIT_EXCEEDED'
-                );
+                // Validar límite de crédito del cliente
+                const currentDebt = customer.balance || 0;
+                const newDebt = currentDebt + balance; // balance es el monto pendiente de la factura
+                const creditLimit = customer.credit_limit || 0;
+
+                if (newDebt > creditLimit) {
+                    throw new HttpError(
+                        `El cliente excedería su límite de crédito. Límite: $${creditLimit.toLocaleString()}, Deuda actual: $${currentDebt.toLocaleString()}, Nueva deuda: $${newDebt.toLocaleString()}`,
+                        400,
+                        'CREDIT_LIMIT_EXCEEDED'
+                    );
+                }
             }
 
             // Validar formato de fecha - Ahora acepta formato DD-MM-YYYY

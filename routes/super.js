@@ -72,6 +72,20 @@ router.post('/ToggleElectronicBillingMode/:company_id', requirePermissions('conf
     }
 })
 
+router.post('/UpdateEnforceCustomerCredit/:company_id', requirePermissions('configure_system'), async (req, res) => {
+    try {
+        const { company_id } = req.params
+        const { enforce_customer_credit } = (req.body || {})
+        const resp = await SuperController.UpdateEnforceCustomerCredit({ company_id, enforce_customer_credit })
+        res.status(200).json(SuccessResponse({
+            message: Boolean(resp?.enforce_customer_credit) ? 'Crédito por cliente habilitado y exigido.' : 'Crédito libre sin exigir configuración por cliente.',
+            payload: resp
+        }))
+    } catch (error) {
+        throw error
+    }
+})
+
 router.post('/SaveAdminAccount', requirePermissions('configure_system'), async (req, res) => {
     try {
         const body = req.body

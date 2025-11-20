@@ -15,6 +15,10 @@ const schema = new mongoose.Schema({
         type: Boolean,
         default: false,
     },
+    enforce_customer_credit: {
+        type: Boolean,
+        default: true,
+    },
 }, { timestamps: true, collection: "companies_config", versionKey: false });
 
 schema.index({ company: 1 });
