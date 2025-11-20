@@ -37,6 +37,23 @@ module.exports = class UpdateCompanySetting{
         }
     }
 
+    async updateEnforceCustomerCredit({ company_id, enforce_customer_credit }){
+        try {
+            const company_oid = this.#company_oid(company_id)
+            if (typeof enforce_customer_credit !== 'boolean') throw new this.HttpError('Parámetro inválido.', 400, 'INVALID_PARAM')
+            const resp = await this.model_company_config.findOneAndUpdate(
+                { company: company_oid },
+                { $set: { enforce_customer_credit } },
+                { new: true }
+            )
+            .select({ company: 0, updatedAt: 0 })
+            .lean()
+            return resp
+        } catch (error) {
+            throw error
+        }
+    }
+
     #company_oid(company_id){
         const company_oid = this.company_id || company_id
         if( this.isValidObjectId(company_oid) === false ) throw new this.HttpError('El identificador del negocio no es valido.', 400, 'INVALID_ID')

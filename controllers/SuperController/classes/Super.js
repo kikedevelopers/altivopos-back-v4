@@ -56,6 +56,17 @@ module.exports = class Super {
         }
     }
 
+    static async updateEnforceCustomerCredit({ company_id, ...rest }) {
+        try {
+            const UpdateCompanySetting = require('./UpdateCompanySetting')
+            const updateCompanySetting = new UpdateCompanySetting({ company_id })
+            const results = await updateCompanySetting.updateEnforceCustomerCredit({ company_id, ...rest })
+            return results
+        } catch (error) {
+            throw error
+        }
+    }
+
     static async saveAdminAccount(payload) {
         try {
             const SaveAdminAccount = require('./SaveAdminAccount')

@@ -38,6 +38,14 @@ module.exports = {
             throw error
         }
     },
+    UpdateEnforceCustomerCredit: async (payload) => {
+        try {
+            const resp = await Super.updateEnforceCustomerCredit(payload)
+            return resp
+        } catch (error) {
+            throw error
+        }
+    },
     saveAdminAccount: async (payload) => {
         try {
             const resp = await Super.saveAdminAccount(payload)
