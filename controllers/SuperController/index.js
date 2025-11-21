@@ -46,6 +46,16 @@ module.exports = {
             throw error
         }
     },
+    UpdateChurnRisk: async (payload) => {
+        try {
+            const UpdateCompanySetting = require('./classes/UpdateCompanySetting')
+            const updateCompanySetting = new (UpdateCompanySetting)({ company_id: payload.company_id })
+            const resp = await updateCompanySetting.updateChurnRisk(payload)
+            return resp
+        } catch (error) {
+            throw error
+        }
+    },
     saveAdminAccount: async (payload) => {
         try {
             const resp = await Super.saveAdminAccount(payload)

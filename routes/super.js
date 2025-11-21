@@ -16,6 +16,20 @@ router.get('/GetBusinessOwners', requirePermissions('configure_system', { mode: 
     }
 })
 
+router.post('/UpdateChurnRisk/:company_id', requirePermissions('configure_system'), async (req, res) => {
+    try {
+        const { company_id } = req.params
+        const { low_max_days, medium_min_days, high_min_days } = (req.body || {})
+        const resp = await SuperController.UpdateChurnRisk({ company_id, low_max_days, medium_min_days, high_min_days })
+        res.status(200).json(SuccessResponse({
+            message: 'Parámetros de riesgo de churn actualizados.',
+            payload: resp
+        }))
+    } catch (error) {
+        throw error
+    }
+})
+
 router.get('/GetPointOfSaleTypes', requirePermissions('configure_system', { mode: 'any' }), async (req, res) => {
     try {
         const resp = await SuperController.GetPointOfSaleTypes()

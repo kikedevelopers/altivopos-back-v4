@@ -311,5 +311,14 @@ module.exports = {
         } catch (error) {
             throw error
         }
-    }
+    },
+    customerTrackingReport: async (payload) => {
+        try { return await Invoicing.customerTrackingReport(payload) } catch (error) { throw error }
+    },
+    customerTrackingProducts: async (payload) => {
+        try { return await Invoicing.customerTrackingProducts(payload) } catch (error) { throw error }
+    },
+    customerTrackingHistory: async (payload) => {
+        try { return await Invoicing.customerTrackingHistory(payload) } catch (error) { throw error }
+    },
 }
