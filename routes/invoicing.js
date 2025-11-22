@@ -24,6 +24,75 @@ router.get('/InvoiceDetails/:invoice_id', requirePermissions(['view_sales','view
     }
 })
 
+// ==================== REPORTE DE SEGUIMIENTO DE CLIENTES ====================
+
+// Resumen por cliente: frecuencia, periodicidad, total, profit, margen, y clasificaciones
+router.get('/CustomerTrackingReport', requirePermissions(['view_reports','view_sales'], { mode: 'any' }), async (req, res) => {
+    try {
+        const queries = req.query
+        const { company_id } = routeLocals(req)
+
+        const resp = await InvoicingController.customerTrackingReport({
+            ...queries,
+            company_id,
+        })
+        const hasResults = Array.isArray(resp?.customers) && resp.customers.length > 0
+        res.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate')
+        res.set('Pragma', 'no-cache')
+        res.set('Expires', '0')
+        res.status(200).json(SuccessResponse({
+            message: hasResults ? 'Reporte de seguimiento obtenido' : 'No se encontraron clientes en el periodo',
+            payload: resp
+        }))
+    } catch (error) { throw error }
+})
+
+// Subreporte: productos comprados por cliente
+router.get('/CustomerTrackingProducts/:customer_id', requirePermissions(['view_reports','view_sales'], { mode: 'any' }), async (req, res) => {
+    try {
+        const { customer_id } = req.params
+        const queries = req.query
+        const { company_id } = routeLocals(req)
+
+        const resp = await InvoicingController.customerTrackingProducts({
+            customer_id,
+            ...queries,
+            company_id,
+        })
+        const hasResults = Array.isArray(resp?.products) && resp.products.length > 0
+        res.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate')
+        res.set('Pragma', 'no-cache')
+        res.set('Expires', '0')
+        res.status(200).json(SuccessResponse({
+            message: hasResults ? 'Productos comprados por el cliente obtenidos' : 'No se encontraron productos para el cliente en el periodo',
+            payload: resp
+        }))
+    } catch (error) { throw error }
+})
+
+// Subreporte: historial de compras por cliente
+router.get('/CustomerTrackingHistory/:customer_id', requirePermissions(['view_reports','view_sales'], { mode: 'any' }), async (req, res) => {
+    try {
+        const { customer_id } = req.params
+        const queries = req.query
+        const { company_id } = routeLocals(req)
+
+        const resp = await InvoicingController.customerTrackingHistory({
+            customer_id,
+            ...queries,
+            company_id,
+        })
+        const hasResults = Array.isArray(resp?.invoices) && resp.invoices.length > 0
+        res.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate')
+        res.set('Pragma', 'no-cache')
+        res.set('Expires', '0')
+        res.status(200).json(SuccessResponse({
+            message: hasResults ? 'Historial de compras del cliente obtenido' : 'No se encontraron compras para el cliente en el periodo',
+            payload: resp
+        }))
+    } catch (error) { throw error }
+})
+
 router.get('/CompanySellers', requirePermissions(['view_reports','view_sales'], { mode: 'any' }), async (req, res) => {
     try {
         const { company_id } = routeLocals(req)

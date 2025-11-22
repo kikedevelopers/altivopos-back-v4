@@ -73,6 +73,7 @@ module.exports = class Retail {
             
             // Preparar banderas de pago
             const payments = Array.isArray((data || {}).payments) ? data.payments : []
+            console.log(payments)
             const can_process_single = (remission.invoice_type === "remission") && (amount > 0) && (is_credit === false) && (payments.length === 0);
             const can_process_multi = (remission.invoice_type === "remission") && (payments.length > 0) && (is_credit === false);
 

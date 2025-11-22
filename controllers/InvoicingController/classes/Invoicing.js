@@ -92,6 +92,259 @@ module.exports = class Invoicing {
             throw error
         }
     }
+
+    static async customerTrackingReport(payload){
+        const InvoiceModel = require('../../../database/models/Invoices')
+        const CustomerModel = require('../../../database/models/Customer')
+        const CompanyConfig = require('../../../database/models/CompanyConfig')
+        const Validation = require('../../../classes/Validation')
+        const dayjs = require('dayjs')
+        try {
+            let { company_id, min_date, max_date, customer_id, group_id, business_type_id, customer_type_id, zone_id, city } = (payload || {})
+
+            company_id = Validation.oid(company_id, "El identificador de la empresa es requerido.")
+            if (customer_id) customer_id = Validation.oid(customer_id, "El identificador del cliente no es válido.")
+            if (group_id) group_id = Validation.oid(group_id, "El identificador del grupo no es válido.")
+            if (business_type_id) business_type_id = Validation.oid(business_type_id, "El identificador del tipo de negocio no es válido.")
+            if (customer_type_id) customer_type_id = Validation.oid(customer_type_id, "El identificador del tipo de cliente no es válido.")
+            if (zone_id) zone_id = Validation.oid(zone_id, "El identificador de la zona no es válido.")
+
+            const startDate = min_date ? dayjs(min_date, "DD-MM-YYYY").startOf('day').toDate() : dayjs().subtract(7, 'day').startOf('day').toDate()
+            const endDate = max_date ? dayjs(max_date, "DD-MM-YYYY").endOf('day').toDate() : dayjs().endOf('day').toDate()
+
+            // Leer configuración de umbrales de riesgo
+            const cfg = await CompanyConfig.findOne({ company: company_id }).select({ churn_risk: 1 }).lean()
+            const L = Number(cfg?.churn_risk?.low_max_days ?? 14)
+            const M = Number(cfg?.churn_risk?.medium_min_days ?? 30)
+            const H = Number(cfg?.churn_risk?.high_min_days ?? 45)
+
+            const pipeline = []
+            // Base: todos los clientes de la empresa (incluye sin compras)
+            pipeline.push({
+                $match: {
+                    company: company_id,
+                    isArchived: false,
+                    ...(customer_id ? { _id: customer_id } : {}),
+                    ...(city ? { city } : {}),
+                }
+            })
+            // Filtros por clasificaciones
+            if (group_id) pipeline.push({ $match: { group: group_id } })
+            if (business_type_id) pipeline.push({ $match: { business_type: business_type_id } })
+            if (customer_type_id) pipeline.push({ $match: { customer_type: customer_type_id } })
+            if (zone_id) pipeline.push({ $match: { zone: zone_id } })
+
+            // Nombres de clasificaciones
+            pipeline.push({ $lookup: { from: 'customer_classifications', localField: 'group', foreignField: '_id', as: 'group_doc' } })
+            pipeline.push({ $unwind: { path: '$group_doc', preserveNullAndEmptyArrays: true } })
+            pipeline.push({ $lookup: { from: 'customer_classifications', localField: 'business_type', foreignField: '_id', as: 'business_type_doc' } })
+            pipeline.push({ $unwind: { path: '$business_type_doc', preserveNullAndEmptyArrays: true } })
+            pipeline.push({ $lookup: { from: 'customer_classifications', localField: 'customer_type', foreignField: '_id', as: 'customer_type_doc' } })
+            pipeline.push({ $unwind: { path: '$customer_type_doc', preserveNullAndEmptyArrays: true } })
+            pipeline.push({ $lookup: { from: 'customer_classifications', localField: 'zone', foreignField: '_id', as: 'zone_doc' } })
+            pipeline.push({ $unwind: { path: '$zone_doc', preserveNullAndEmptyArrays: true } })
+
+            // Remisiones en rango por cliente
+            pipeline.push({
+                $lookup: {
+                    from: 'invoices',
+                    let: { cid: '$_id' },
+                    pipeline: [
+                        { $match: { $expr: { $and: [
+                            { $eq: ['$customer', '$$cid'] },
+                            { $eq: ['$company', company_id] },
+                            { $eq: ['$isArchived', false] },
+                            { $eq: ['$invoice_type', 'remission'] },
+                            { $gte: ['$createdAt', startDate] },
+                            { $lte: ['$createdAt', endDate] },
+                        ] } } },
+                        { $project: { _id: 1, total: 1, createdAt: 1 } },
+                        { $lookup: { from: 'invoice_lines', localField: '_id', foreignField: 'invoice_id', as: 'lines' } },
+                        { $addFields: { invoice_profit: { $sum: '$lines.item_totals.profit' } } },
+                    ],
+                    as: 'invoices_in_range'
+                }
+            })
+
+            // Última compra global (sin límite de fechas)
+            pipeline.push({
+                $lookup: {
+                    from: 'invoices',
+                    let: { cid: '$_id' },
+                    pipeline: [
+                        { $match: { $expr: { $and: [
+                            { $eq: ['$customer', '$$cid'] },
+                            { $eq: ['$company', company_id] },
+                            { $eq: ['$isArchived', false] },
+                            { $eq: ['$invoice_type', 'remission'] },
+                        ] } } },
+                        { $sort: { createdAt: -1 } },
+                        { $limit: 1 },
+                        { $project: { createdAt: 1 } }
+                    ],
+                    as: 'last_invoice'
+                }
+            })
+
+            // Calcular agregados
+            pipeline.push({
+                $addFields: {
+                    frequency: { $size: '$invoices_in_range' },
+                    total_amount: { $sum: '$invoices_in_range.total' },
+                    total_profit: { $sum: '$invoices_in_range.invoice_profit' },
+                    dates: {
+                        $map: { input: '$invoices_in_range', as: 'inv', in: '$$inv.createdAt' }
+                    },
+                    group_name: '$group_doc.name',
+                    business_type_name: '$business_type_doc.name',
+                    customer_type_name: '$customer_type_doc.name',
+                    zone_name: '$zone_doc.name',
+                    last_purchase_date: { $ifNull: [ { $arrayElemAt: ['$last_invoice.createdAt', 0] }, null ] },
+                    days_since_last: {
+                        $cond: [
+                            { $gt: [ { $size: '$last_invoice' }, 0 ] },
+                            { $round: [ { $divide: [ { $subtract: [ { $literal: endDate }, { $arrayElemAt: ['$last_invoice.createdAt', 0] } ] }, 1000*60*60*24 ] }, 2 ] },
+                            null
+                        ]
+                    }
+                }
+            })
+
+            pipeline.push({ $project: {
+                _id: 1, name: 1, city: 1,
+                group: 1, business_type: 1, customer_type: 1, zone: 1,
+                group_name: 1, business_type_name: 1, customer_type_name: 1, zone_name: 1,
+                frequency: 1, total_amount: 1, total_profit: 1, dates: 1, last_purchase_date: 1, days_since_last: 1
+            } })
+
+            pipeline.push({ $sort: { total_amount: -1 } })
+
+            const rows = await CustomerModel.aggregate(pipeline)
+
+            const result = rows.map(r => {
+                const total = r.total_amount || 0
+                const profit = r.total_profit || 0
+                const margin = total > 0 ? round((profit / total) * 100, 2) : 0
+                const dates = (r.dates || []).sort((a, b) => new Date(a) - new Date(b))
+                let periodicity = null
+                if (dates.length > 1) {
+                    let diffsDays = 0
+                    for (let i = 1; i < dates.length; i++) {
+                        const prev = dayjs(dates[i - 1])
+                        const curr = dayjs(dates[i])
+                        // diff en horas con decimales y convertir a días
+                        diffsDays += (curr.diff(prev, 'hour', true) / 24)
+                    }
+                    periodicity = round(diffsDays / (dates.length - 1), 2)
+                }
+                const days_since_last = r.days_since_last != null ? Number(r.days_since_last) : null
+                // Umbrales configurables: bajo <L, medio >=M y <H, alto >=H; sin última compra => alto
+                let risk_label = 'bajo'
+                if (days_since_last == null) {
+                    risk_label = 'alto'
+                } else if (days_since_last >= H) {
+                    risk_label = 'alto'
+                } else if (days_since_last >= M) {
+                    risk_label = 'medio'
+                } else if (days_since_last < L) {
+                    risk_label = 'bajo'
+                } else {
+                    risk_label = 'bajo'
+                }
+                const risk_score = days_since_last // útil para ordenamientos futuros
+                return { _id: r._id, name: r.name, city: r.city || '', group: r.group || null, business_type: r.business_type || null, customer_type: r.customer_type || null, zone: r.zone || null, group_name: r.group_name || null, business_type_name: r.business_type_name || null, customer_type_name: r.customer_type_name || null, zone_name: r.zone_name || null, frequency: r.frequency || 0, total_amount: total, total_profit: profit, margin, periodicity, last_purchase_date: r.last_purchase_date || null, days_since_last, risk_score, risk_label }
+            })
+
+            const summary = {
+                total_customers: result.length,
+                total_invoices: result.reduce((acc, c) => acc + (c.frequency || 0), 0),
+                total_amount: result.reduce((acc, c) => acc + (c.total_amount || 0), 0),
+                total_profit: result.reduce((acc, c) => acc + (c.total_profit || 0), 0),
+                margin: (() => { const ta = result.reduce((a,c)=>a+(c.total_amount||0),0); const tp = result.reduce((a,c)=>a+(c.total_profit||0),0); return ta>0? round((tp/ta)*100,2):0 })()
+            }
+
+            return { customers: result, summary }
+        } catch (error) { throw error }
+    }
+
+    static async customerTrackingProducts(payload){
+        const InvoiceModel = require('../../../database/models/Invoices')
+        const Validation = require('../../../classes/Validation')
+        const dayjs = require('dayjs')
+        try {
+            let { company_id, customer_id, min_date, max_date } = (payload || {})
+            company_id = Validation.oid(company_id, "El identificador de la empresa es requerido.")
+            customer_id = Validation.oid(customer_id, "El identificador del cliente es requerido.")
+
+            const startDate = min_date ? dayjs(min_date, "DD-MM-YYYY").startOf('day').toDate() : dayjs().subtract(7, 'day').startOf('day').toDate()
+            const endDate = max_date ? dayjs(max_date, "DD-MM-YYYY").endOf('day').toDate() : dayjs().endOf('day').toDate()
+
+            // Traer facturas con populate de invoice_lines (como en historial) y consolidar líneas en JS
+            const invoices = await InvoiceModel.find({
+                company: company_id,
+                customer: customer_id,
+                isArchived: false,
+                invoice_type: 'remission',
+                createdAt: { $gte: startDate, $lte: endDate }
+            })
+            .populate({ path: 'invoice_lines' })
+            .select({ invoice_lines: 1 })
+            .lean()
+
+            const productsMap = new Map()
+            for (const inv of (invoices || [])) {
+                for (const line of (inv.invoice_lines || [])) {
+                    if (line?.isArchived) continue
+                    const key = String(line.item_id)
+                    const curr = productsMap.get(key) || { _id: line.item_id, name: line.name, total_qty: 0, total_amount: 0, total_profit: 0 }
+                    curr.total_qty += (line.invoiced_quantity || 0)
+                    curr.total_amount += (line?.item_totals?.total || 0)
+                    curr.total_profit += (line?.item_totals?.profit || 0)
+                    productsMap.set(key, curr)
+                }
+            }
+
+            const products = Array.from(productsMap.values())
+                .map(p => ({ ...p, margin: (p.total_amount > 0) ? round((p.total_profit / p.total_amount) * 100, 2) : 0 }))
+                .sort((a,b) => (b.total_amount - a.total_amount))
+
+            const summary = {
+                total_products: products.length,
+                total_qty: products.reduce((acc,p)=> acc + (p.total_qty||0), 0),
+                total_amount: products.reduce((acc,p)=> acc + (p.total_amount||0), 0),
+                total_profit: products.reduce((acc,p)=> acc + (p.total_profit||0), 0),
+                margin: (()=>{ const ta = products.reduce((a,p)=>a+(p.total_amount||0),0); const tp = products.reduce((a,p)=>a+(p.total_profit||0),0); return ta>0? round((tp/ta)*100,2):0 })()
+            }
+            return { products, summary }
+        } catch (error) { throw error }
+    }
+
+    static async customerTrackingHistory(payload){
+        const InvoiceModel = require('../../../database/models/Invoices')
+        const Validation = require('../../../classes/Validation')
+        const dayjs = require('dayjs')
+        try {
+            let { company_id, customer_id, min_date, max_date } = (payload || {})
+            company_id = Validation.oid(company_id, "El identificador de la empresa es requerido.")
+            customer_id = Validation.oid(customer_id, "El identificador del cliente es requerido.")
+            const startDate = min_date ? dayjs(min_date, "DD-MM-YYYY").startOf('day').toDate() : dayjs().subtract(7, 'day').startOf('day').toDate()
+            const endDate = max_date ? dayjs(max_date, "DD-MM-YYYY").endOf('day').toDate() : dayjs().endOf('day').toDate()
+
+            const invoices = await InvoiceModel.find({ company: company_id, customer: customer_id, isArchived: false, invoice_type: 'remission', createdAt: { $gte: startDate, $lte: endDate } })
+                .populate('invoice_lines')
+                .populate('customer', 'name city')
+                .sort({ createdAt: -1 })
+                .lean()
+
+            const results = invoices.map(inv => {
+                const profit = (inv.invoice_lines || []).reduce((acc, l) => acc + (l?.item_totals?.profit || 0), 0)
+                const margin = inv.total > 0 ? round((profit / inv.total) * 100, 2) : 0
+                return { ...inv, invoice_profit: profit, invoice_margin: margin }
+            })
+
+            return { invoices: results }
+        } catch (error) { throw error }
+    }
     
 
     static async groupReport(payload){

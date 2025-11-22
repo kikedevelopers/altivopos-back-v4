@@ -54,6 +54,30 @@ module.exports = class UpdateCompanySetting{
         }
     }
 
+    async updateChurnRisk({ company_id, low_max_days, medium_min_days, high_min_days }){
+        try {
+            const company_oid = this.#company_oid(company_id)
+            const toNumber = (v) => {
+                const n = Number(v)
+                if (Number.isNaN(n) || n < 0) throw new this.HttpError('Parámetros de riesgo inválidos.', 400, 'INVALID_PARAM')
+                return n
+            }
+            const low = toNumber(low_max_days)
+            const med = toNumber(medium_min_days)
+            const high = toNumber(high_min_days)
+            const resp = await this.model_company_config.findOneAndUpdate(
+                { company: company_oid },
+                { $set: { churn_risk: { low_max_days: low, medium_min_days: med, high_min_days: high } } },
+                { new: true }
+            )
+            .select({ company: 0, updatedAt: 0 })
+            .lean()
+            return resp
+        } catch (error) {
+            throw error
+        }
+    }
+
     #company_oid(company_id){
         const company_oid = this.company_id || company_id
         if( this.isValidObjectId(company_oid) === false ) throw new this.HttpError('El identificador del negocio no es valido.', 400, 'INVALID_ID')

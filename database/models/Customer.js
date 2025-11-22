@@ -65,6 +65,22 @@ const schema = new mongoose.Schema({
         ref: 'Company',
         required: true
     },
+    group: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'CustomerClassification',
+    },
+    business_type: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'CustomerClassification',
+    },
+    customer_type: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'CustomerClassification',
+    },
+    zone: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'CustomerClassification',
+    },
     city: {
         type: String,
         trim: true,
@@ -93,5 +109,9 @@ const schema = new mongoose.Schema({
 schema.index({ company: 1, createdAt: -1 });
 schema.index({ company: 1, isArchived: 1, createdAt: -1 });
 schema.index({ company: 1, name: 1 }, { unique: true });
+schema.index({ company: 1, group: 1 });
+schema.index({ company: 1, business_type: 1 });
+schema.index({ company: 1, customer_type: 1 });
+schema.index({ company: 1, zone: 1 });
 
 module.exports = mongoose.model("Customer", schema);

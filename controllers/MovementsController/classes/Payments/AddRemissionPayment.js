@@ -28,7 +28,7 @@ module.exports = class AddRemissionPayment {
 
             if( (remission === null) ) throw new Error("Remission not found")
 
-            const { total, balance, invoice_payments } = (remission || {})
+            const { total, balance, invoice_payments, returned: previous_returned=0 } = (remission || {})
 
             if( (balance <= 0) ) throw new Error("La remisión ya está pagada")
 
@@ -44,18 +44,20 @@ module.exports = class AddRemissionPayment {
                 if( (total_payments > total) ) throw new Error("El monto total de los pagos no puede superar el total de la remisión")
             }
             
+            // Calcular saldos con base en pagos actuales para evitar inconsistencias por snapshots
+            const remaining_before = Math.max(0, total - current_payments)
             // Calcular el nuevo balance primero
-            let new_balance = total_payments > total ? 0 : total - total_payments
+            let new_balance = Math.max(0, total - total_payments)
             console.log("🚀 ~ file: AddRemissionPayment.js:52 ~ new_balance:", new_balance)
             
             // Inicializar el vuelto como 0 por defecto
             let actual_returned = 0
             
-            // Solo calcular el vuelto cuando el pago es en efectivo y es MAYOR que el balance
-            // No cuando es igual al balance
-            if (mean_of_payment.value === "cash" && amount > balance) {
-                // El vuelto es la diferencia entre el monto pagado y el balance pendiente
-                actual_returned = amount - balance
+            // Solo calcular el vuelto cuando el pago es en efectivo y es MAYOR que el saldo pendiente ANTES del pago
+            // No cuando es igual al saldo pendiente
+            if (mean_of_payment.value === "cash" && amount > remaining_before) {
+                // El vuelto es la diferencia entre el monto pagado y el saldo pendiente
+                actual_returned = amount - remaining_before
                 console.log("🚀 ~ file: AddRemissionPayment.js ~ Vuelto calculado:", actual_returned)
                 
                 // Para pagos en efectivo, el balance siempre será 0 cuando se paga completo o más
@@ -83,7 +85,7 @@ module.exports = class AddRemissionPayment {
             }, {
                 $set: { 
                     balance: new_balance,
-                    returned: actual_returned
+                    returned: Math.max(0, (previous_returned || 0) + actual_returned)
                 },
                 $push: { invoice_payments: (payment?._id) }
             })
@@ -98,9 +100,8 @@ module.exports = class AddRemissionPayment {
            
 
             // Registrar movimiento
-            // Si el pago es en efectivo y mayor al balance, registramos solo el monto de la venta (balance)
-            // en lugar del monto completo del pago
-            const movement_amount = (mean_of_payment.value === "cash" && amount > balance) ? balance : amount;
+            // Si el pago es en efectivo y mayor al saldo pendiente antes del pago, registrar solo el saldo pendiente
+            const movement_amount = (mean_of_payment.value === "cash" && amount > remaining_before) ? remaining_before : amount;
             
             await new this.#Movements({ session: this.session }).newMovement({
                 target: payment_channel_data?.payment_channel?._id,

@@ -92,6 +92,22 @@ module.exports = class SaveCustomer {
                 .string()
                 .trim()
                 .optional(),
+            group: z
+                .string()
+                .trim()
+                .optional(),
+            business_type: z
+                .string()
+                .trim()
+                .optional(),
+            customer_type: z
+                .string()
+                .trim()
+                .optional(),
+            zone: z
+                .string()
+                .trim()
+                .optional(),
             has_credit_enabled: z
                 .boolean()
                 .optional()
@@ -143,7 +159,7 @@ module.exports = class SaveCustomer {
         }
     }
 
-    async save({ name, business_name, type_organization, type_liability, type_regime, type_document_identification, document_number, dv, email, address, phone_number, department, municipality, user, company_id, city, observations, has_credit_enabled, credit_limit }){
+    async save({ name, business_name, type_organization, type_liability, type_regime, type_document_identification, document_number, dv, email, address, phone_number, department, municipality, user, company_id, city, observations, group, business_type, customer_type, zone, has_credit_enabled, credit_limit }){
         try {
             const customer = await this.customer_model.create({
                 name,
@@ -162,6 +178,10 @@ module.exports = class SaveCustomer {
                 company: company_id,
                 city,
                 observations,
+                group,
+                business_type,
+                customer_type,
+                zone,
                 has_credit_enabled,
                 credit_limit,
             })
@@ -171,7 +191,7 @@ module.exports = class SaveCustomer {
         }
     }
 
-    async update({ name, business_name, type_organization, type_liability, type_regime, type_document_identification, document_number, dv, email, address, phone_number, department, municipality, user, customer_id, city, observations, has_credit_enabled, credit_limit }){
+    async update({ name, business_name, type_organization, type_liability, type_regime, type_document_identification, document_number, dv, email, address, phone_number, department, municipality, user, customer_id, city, observations, group, business_type, customer_type, zone, has_credit_enabled, credit_limit }){
         try {
 
             const customer = await this.customer_model.findOneAndUpdate({ _id: customer_id }, {
@@ -191,6 +211,10 @@ module.exports = class SaveCustomer {
                     municipality,
                     city,
                     observations,
+                    group,
+                    business_type,
+                    customer_type,
+                    zone,
                     has_credit_enabled,
                     credit_limit,
                 }

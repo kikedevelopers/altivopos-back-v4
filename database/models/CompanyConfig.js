@@ -19,6 +19,11 @@ const schema = new mongoose.Schema({
         type: Boolean,
         default: true,
     },
+    churn_risk: {
+        low_max_days: { type: Number, default: 15 },
+        medium_min_days: { type: Number, default: 30 },
+        high_min_days: { type: Number, default: 45 },
+    },
 }, { timestamps: true, collection: "companies_config", versionKey: false });
 
 schema.index({ company: 1 });
