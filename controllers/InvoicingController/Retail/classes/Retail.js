@@ -1,11 +1,11 @@
 module.exports = class Retail {
-    constructor(){}
+    constructor() { }
 
     static #mongoose = require('mongoose');
     static #HttpError = require('../../../../classes/HttpError');
     static #Validation = require('../../../../classes/Validation');
 
-    static async saveOrder(payload){
+    static async saveOrder(payload) {
         try {
             const session = await require('mongoose').startSession();
             const SaveOrder = require('./Order/SaveOrder');
@@ -21,37 +21,37 @@ module.exports = class Retail {
      * @param {Object} payload - Datos para cerrar la orden
      * @returns {Promise<Object>} - Factura completa y actualizada
      */
-    static async closeOrder(payload){
+    static async closeOrder(payload) {
         // Iniciar una transacción única para toda la operación
         const session = await Retail.#mongoose.startSession();
         await session.startTransaction();
-        
+
         try {
             // Desestructurar y validar parámetros de entrada temprano
-            const { 
-                order_id, 
-                company_id, 
-                amount = 0, 
-                generate_electronic_invoice = false, 
-                apidian_token, 
-                is_credit = false, 
+            const {
+                order_id,
+                company_id,
+                amount = 0,
+                generate_electronic_invoice = false,
+                apidian_token,
+                is_credit = false,
                 expiration_date,
                 observations = "",
                 discount = 0,
                 discount_type = "amount",
-                ...data 
+                ...data
             } = (payload || {});
-            
+
             // Validaciones previas - evitar operaciones innecesarias
             if (!order_id || !company_id) {
                 throw new Retail.#HttpError('Identificadores inválidos', 400, 'INVALID_IDS');
             }
-            
+
             // Validar que la cantidad sea un número válido si se va a realizar un pago
             if (amount !== 0 && !Retail.#Validation.isNumber(amount)) {
                 throw new Retail.#HttpError('El monto debe ser un valor numérico', 400, 'INVALID_AMOUNT');
             }
-            
+
             // Cerrar la orden en una operación atómica
             const CloseOrder = require('./Order/CloseOrder');
             const closeOrder = new CloseOrder({ session, enable_session_usage: false });
@@ -63,14 +63,14 @@ module.exports = class Retail {
                 await session.commitTransaction();
             }
             await session.endSession();
-            
+
             // Mantener registro de operaciones realizadas para garantizar respuesta completa
             const operations = {
                 payment_processed: false,
                 electronic_invoice_generated: false,
                 credit_assigned: false
             };
-            
+
             // Preparar banderas de pago
             const payments = Array.isArray((data || {}).payments) ? data.payments : []
             console.log(payments)
@@ -96,7 +96,7 @@ module.exports = class Retail {
                         await movement.registerPaymentPosInvoice({
                             means_of_payment,
                             payment_channel,
-                            amount: p_amount,
+                            amount: Number(p_amount),
                             invoice_id: order_id,
                             company_id,
                             user: data?.user,
@@ -105,45 +105,45 @@ module.exports = class Retail {
                 }
                 operations.payment_processed = true;
             }
-            
+
             // Obtener la remisión con datos actualizados después del pago si se procesó
             const Remission = require('./Remission');
             let invoice = await Remission.getOne({ company_id, remission_id: order_id }, {});
-            
+
             // Procesar factura electrónica si se requiere
-            if ((generate_electronic_invoice === true) && invoice?._id && (is_credit === false)) { 
+            if ((generate_electronic_invoice === true) && invoice?._id && (is_credit === false)) {
                 const electronicBilling = require('../../classes/ElectronicBilling');
-                const electronic_invoice_data = await electronicBilling.ElectronicSaleInvoice({...invoice, apidian_token});
-                await Remission.updateElectronicInvoiceData({ 
-                    invoice_id: invoice._id, 
-                    company_id, 
-                    ...(electronic_invoice_data || {}) 
+                const electronic_invoice_data = await electronicBilling.ElectronicSaleInvoice({ ...invoice, apidian_token });
+                await Remission.updateElectronicInvoiceData({
+                    invoice_id: invoice._id,
+                    company_id,
+                    ...(electronic_invoice_data || {})
                 });
-                
+
                 operations.electronic_invoice_generated = true;
             }
-            
+
             // Procesar crédito si se requiere
             if (invoice?._id && (is_credit === true)) {
                 // Validar fecha de expiración temprano
                 if (!expiration_date) {
                     throw new Retail.#HttpError('La fecha de vencimiento es requerida para Ventas a crédito', 400, 'MISSING_EXPIRATION_DATE');
                 }
-                
-                await Remission.assignCreditDueDate({ 
-                    invoice_id: invoice._id, 
-                    company_id, 
-                    expiration_date, 
-                    ...(data || {}) 
+
+                await Remission.assignCreditDueDate({
+                    invoice_id: invoice._id,
+                    company_id,
+                    expiration_date,
+                    ...(data || {})
                 });
-                
+
                 operations.credit_assigned = true;
             }
 
             // Obtener la versión más actualizada de la factura antes de cerrar la sesión
             // para asegurar que incluye todos los cambios realizados
-            const finalInvoice = await Remission.getOne({ 
-                company_id, 
+            const finalInvoice = await Remission.getOne({
+                company_id,
                 remission_id: order_id
             }, {});
 
@@ -155,8 +155,8 @@ module.exports = class Retail {
 
         } catch (error) {
             // Abortar la transacción en caso de error (si sigue activa)
-            try { if (session.inTransaction()) { await session.abortTransaction(); } } catch (_) {}
-            try { await session.endSession(); } catch (_) {}
+            try { if (session.inTransaction()) { await session.abortTransaction(); } } catch (_) { }
+            try { await session.endSession(); } catch (_) { }
             throw error;
         }
     }
