@@ -22,7 +22,7 @@ router.post('/Retail/SaveOrder{/:order_id}', requirePermissions(['register_order
     }
 })
 
-router.post('/Retail/CloseOrder/:order_id', requirePermissions(['register_order_and_print','create_sales'], { mode: 'any' }), async (req, res) => {
+router.post('/Retail/CloseOrder/:order_id', requirePermissions(['register_order_and_print', 'create_sales'], { mode: 'any' }), async (req, res) => {
     try {
         const body = req.body
         const { order_id } = req.params
@@ -110,7 +110,7 @@ router.get('/Retail/RemissionForEdit/:invoice_id', requirePermissions(['edit_rem
         const { company_id } = routeLocals(req)
 
         const resp = await EditRemission.getRemissionForEdit(invoice_id, company_id)
-        
+
         res.status(200).json(SuccessResponse({
             message: resp.success ? 'Remisión obtenida exitosamente' : resp.message,
             payload: resp.data,
@@ -135,7 +135,7 @@ router.put('/Retail/EditRemission/:invoice_id', requirePermissions(['edit_remiss
             user_name: user.name,
             ...body
         })
-        
+
         res.status(200).json(SuccessResponse({
             message: resp.message,
             payload: resp.data
@@ -159,10 +159,34 @@ router.put('/Retail/ArchiveRemission/:invoice_id', requirePermissions(['void_rem
             user_name: user.name,
             ...body
         })
-        
+
         res.status(200).json(SuccessResponse({
             message: resp.message,
             payload: resp.data
+        }))
+    } catch (error) {
+        throw error
+    }
+})
+
+router.post('/Retail/CreateCreditNote', requirePermissions(['create_sales'], { mode: 'any' }), async (req, res) => {
+    try {
+        const body = req.body
+        const { user, company_id, apidian_token } = routeLocals(req)
+
+        const CreateCreditNote = require('../controllers/InvoicingController/Retail/classes/CreditNote/CreateCreditNote')
+        const createCreditNote = new CreateCreditNote({ enable_session_usage: true })
+
+        const resp = await createCreditNote.exec({
+            ...body,
+            company_id,
+            apidian_token,
+            user
+        })
+
+        res.status(201).json(SuccessResponse({
+            message: "Nota de crédito creada exitosamente.",
+            payload: resp
         }))
     } catch (error) {
         throw error

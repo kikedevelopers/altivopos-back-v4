@@ -24,6 +24,24 @@ router.get('/InvoiceDetails/:invoice_id', requirePermissions(['view_sales','view
     }
 })
 
+router.get('/CreditNoteDetails/:credit_note_id', requirePermissions(['view_sales','view_reports'], { mode: 'any' }), async (req, res) => {
+    try {
+        const { credit_note_id } = req.params
+        const { company_id } = routeLocals(req)
+
+        const resp = await InvoicingController.creditNoteDetails({
+            credit_note_id,
+            company_id,
+        })
+        res.status(200).json(SuccessResponse({
+            message: resp?._id ? 'Detalles de nota de crédito obtenidos exitosamente.' : 'No se encontró la nota de crédito.',
+            payload: resp
+        }))
+    } catch (error) {
+        throw error
+    }
+})
+
 // ==================== REPORTE DE SEGUIMIENTO DE CLIENTES ====================
 
 // Resumen por cliente: frecuencia, periodicidad, total, profit, margen, y clasificaciones

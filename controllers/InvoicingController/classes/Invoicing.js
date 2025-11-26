@@ -1,9 +1,9 @@
 const { round } = require('lodash')
 
 module.exports = class Invoicing {
-    constructor(){}
+    constructor() { }
 
-    static async invoiceDetails(payload, config){
+    static async invoiceDetails(payload, config) {
         const InvoiceModel = require('../../../database/models/Invoices')
         const VariantRecipeModel = require('../../../database/models/VariantRecipes')
         const Validation = require('../../../classes/Validation')
@@ -14,7 +14,7 @@ module.exports = class Invoicing {
         const REDIS_KEY_INVOICE_DATA = `invoice_data_${company_id}:${invoice_id}`
 
         try {
-            const { extend_filters={}, projection, session } = (config || {})
+            const { extend_filters = {}, projection, session } = (config || {})
 
             invoice_id = Validation.oid(invoice_id, "El identificador de la factura es requerido.")
             company_id = Validation.oid(company_id, "El identificador de la empresa es requerido.")
@@ -22,7 +22,7 @@ module.exports = class Invoicing {
 
             const invoice_data = await redis.get(REDIS_KEY_INVOICE_DATA)
 
-            if( invoice_data ){
+            if (invoice_data) {
                 return invoice_data
             }
 
@@ -31,59 +31,59 @@ module.exports = class Invoicing {
                 company: company_id,
                 ...extend_filters
             })
-            .select({ updatedAt: 0 })
-            .populate({
-                path: "company",
-                select: { name: 1 }
-            })
-            .populate({
-                path: "invoice_lines",
-                select: { item_id: 1, name: 1, cost: 1,  total: 1, subtotal: 1, profit: 1, margin: 1, invoiced_quantity: 1, observation: 1, item_totals: 1, pos_config: 1, recipe: 1 }
-            })
-            .populate({
-                path: "invoice_payments",
-                select: { means_of_payment: 1, payment_channel: 1, amount: 1,  payment_received: 1, registered_by: 1, isArchived: 1, createdAt: 1 }
-            })
-            .populate({
-                path: "customer",
-            })
-            .populate({
-                path: "table",
-                select: { name: 1 }
-            })
-            .select(projection)
-            .session(session)
-            .lean()
+                .select({ updatedAt: 0 })
+                .populate({
+                    path: "company",
+                    select: { name: 1 }
+                })
+                .populate({
+                    path: "invoice_lines",
+                    select: { item_id: 1, name: 1, cost: 1, total: 1, subtotal: 1, profit: 1, margin: 1, invoiced_quantity: 1, observation: 1, item_totals: 1, pos_config: 1, recipe: 1 }
+                })
+                .populate({
+                    path: "invoice_payments",
+                    select: { means_of_payment: 1, payment_channel: 1, amount: 1, payment_received: 1, registered_by: 1, isArchived: 1, createdAt: 1 }
+                })
+                .populate({
+                    path: "customer",
+                })
+                .populate({
+                    path: "table",
+                    select: { name: 1 }
+                })
+                .select(projection)
+                .session(session)
+                .lean()
 
-            if( mongoose.isValidObjectId(invoice?._id) === false ) throw new HttpError("No se encontró una factura.", 400)
+            if (mongoose.isValidObjectId(invoice?._id) === false) throw new HttpError("No se encontró una factura.", 400)
 
-            if( mongoose.isValidObjectId(invoice?.customer?._id) === false ){ // Añadir consumidor final si no tiene cliente
+            if (mongoose.isValidObjectId(invoice?.customer?._id) === false) { // Añadir consumidor final si no tiene cliente
                 invoice.customer = {
                     name: "CONSUMIDOR FINAL",
                     identification_number: 222222222222
                 }
             }
-            
+
             // Recalcular el balance correctamente como total - totalPayments
             const totalPayments = (invoice.invoice_payments || []).reduce(
                 (sum, payment) => payment.isArchived ? sum : sum + (payment.amount || 0), 0
             )
             const calculatedBalance = Math.max(0, invoice.total - totalPayments)
-            
+
             // Verificar si hay una discrepancia entre el balance calculado y el almacenado
             if (Math.abs(calculatedBalance - invoice.balance) > 0.01) {
-                
+
                 // Actualizar el balance en la base de datos
                 await InvoiceModel.updateOne(
                     { _id: invoice_id },
                     { $set: { balance: calculatedBalance } }
                 )
-                
+
                 // Actualizar el balance en el objeto de respuesta
                 invoice.balance = calculatedBalance
             }
-          
-            
+
+
             await redis.set(REDIS_KEY_INVOICE_DATA, invoice, 300) // 5 minutos
 
 
@@ -93,7 +93,60 @@ module.exports = class Invoicing {
         }
     }
 
-    static async customerTrackingReport(payload){
+    static async creditNoteDetails(payload) {
+        const CreditNoteModel = require('../../../database/models/CreditNotes')
+        const InvoiceLineModel = require('../../../database/models/InvoiceLines')
+        const InvoicePaymentModel = require('../../../database/models/InvoicePayments')
+        const InvoiceModel = require('../../../database/models/Invoices')
+        const Validation = require('../../../classes/Validation')
+        const HttpError = require('../../../classes/HttpError')
+        try {
+            let { credit_note_id, company_id } = (payload || {})
+            credit_note_id = Validation.oid(credit_note_id, 'El identificador de la nota crédito es requerido.')
+            company_id = Validation.oid(company_id, 'El identificador de la empresa es requerido.')
+
+            const creditNote = await CreditNoteModel.findOne({ _id: credit_note_id, company: company_id })
+                .populate({ path: 'customer', select: { name: 1, identification_number: 1 } })
+                .populate({ path: 'company', select: { name: 1 } })
+                .lean()
+
+            if (!creditNote?._id) throw new HttpError('No se encontró la nota de crédito.', 404)
+
+            const [creditNoteLines, originalPayments, originalInvoice] = await Promise.all([
+                InvoiceLineModel.find({ invoice_id: creditNote._id })
+                    .select({ item_id: 1, name: 1, cost: 1, total: 1, subtotal: 1, profit: 1, margin: 1, invoiced_quantity: 1, observation: 1, item_totals: 1, pos_config: 1, recipe: 1 })
+                    .lean(),
+                InvoicePaymentModel.find({ invoice_id: creditNote.invoice })
+                    .select({ means_of_payment: 1, payment_channel: 1, amount: 1, payment_received: 1, registered_by: 1, isArchived: 1, createdAt: 1 })
+                    .lean(),
+                InvoiceModel.findOne({ _id: creditNote.invoice, company: company_id })
+                    .select({ order_number: 1, remission_number: 1, total: 1, created_by: 1, createdAt: 1 })
+                    .lean(),
+            ])
+
+            return {
+                _id: creditNote._id,
+                credit_note_number: creditNote.credit_note_number,
+                total: creditNote.total || 0,
+                subtotal: creditNote.subtotal || 0,
+                observations: creditNote.observations || '',
+                discrepancy_response: creditNote.discrepancy_response || null,
+                billing_reference: creditNote.billing_reference || null,
+                electronic_document: creditNote.electronic_document || null,
+                created_by: creditNote.created_by || { name: 'SIN VENDEDOR' },
+                customer: creditNote.customer || { name: 'CONSUMIDOR FINAL', identification_number: 222222222222 },
+                company: creditNote.company,
+                createdAt: creditNote.createdAt,
+                invoice: originalInvoice ? { _id: originalInvoice._id, order_number: originalInvoice.order_number, remission_number: originalInvoice.remission_number, total: originalInvoice.total, created_by: originalInvoice.created_by, createdAt: originalInvoice.createdAt } : null,
+                credit_note_lines: creditNoteLines,
+                invoice_payments: originalPayments,
+            }
+        } catch (error) {
+            throw error
+        }
+    }
+
+    static async customerTrackingReport(payload) {
         const InvoiceModel = require('../../../database/models/Invoices')
         const CustomerModel = require('../../../database/models/Customer')
         const CompanyConfig = require('../../../database/models/CompanyConfig')
@@ -150,14 +203,20 @@ module.exports = class Invoicing {
                     from: 'invoices',
                     let: { cid: '$_id' },
                     pipeline: [
-                        { $match: { $expr: { $and: [
-                            { $eq: ['$customer', '$$cid'] },
-                            { $eq: ['$company', company_id] },
-                            { $eq: ['$isArchived', false] },
-                            { $eq: ['$invoice_type', 'remission'] },
-                            { $gte: ['$createdAt', startDate] },
-                            { $lte: ['$createdAt', endDate] },
-                        ] } } },
+                        {
+                            $match: {
+                                $expr: {
+                                    $and: [
+                                        { $eq: ['$customer', '$$cid'] },
+                                        { $eq: ['$company', company_id] },
+                                        { $eq: ['$isArchived', false] },
+                                        { $eq: ['$invoice_type', 'remission'] },
+                                        { $gte: ['$createdAt', startDate] },
+                                        { $lte: ['$createdAt', endDate] },
+                                    ]
+                                }
+                            }
+                        },
                         { $project: { _id: 1, total: 1, createdAt: 1 } },
                         { $lookup: { from: 'invoice_lines', localField: '_id', foreignField: 'invoice_id', as: 'lines' } },
                         { $addFields: { invoice_profit: { $sum: '$lines.item_totals.profit' } } },
@@ -172,12 +231,18 @@ module.exports = class Invoicing {
                     from: 'invoices',
                     let: { cid: '$_id' },
                     pipeline: [
-                        { $match: { $expr: { $and: [
-                            { $eq: ['$customer', '$$cid'] },
-                            { $eq: ['$company', company_id] },
-                            { $eq: ['$isArchived', false] },
-                            { $eq: ['$invoice_type', 'remission'] },
-                        ] } } },
+                        {
+                            $match: {
+                                $expr: {
+                                    $and: [
+                                        { $eq: ['$customer', '$$cid'] },
+                                        { $eq: ['$company', company_id] },
+                                        { $eq: ['$isArchived', false] },
+                                        { $eq: ['$invoice_type', 'remission'] },
+                                    ]
+                                }
+                            }
+                        },
                         { $sort: { createdAt: -1 } },
                         { $limit: 1 },
                         { $project: { createdAt: 1 } }
@@ -199,23 +264,25 @@ module.exports = class Invoicing {
                     business_type_name: '$business_type_doc.name',
                     customer_type_name: '$customer_type_doc.name',
                     zone_name: '$zone_doc.name',
-                    last_purchase_date: { $ifNull: [ { $arrayElemAt: ['$last_invoice.createdAt', 0] }, null ] },
+                    last_purchase_date: { $ifNull: [{ $arrayElemAt: ['$last_invoice.createdAt', 0] }, null] },
                     days_since_last: {
                         $cond: [
-                            { $gt: [ { $size: '$last_invoice' }, 0 ] },
-                            { $round: [ { $divide: [ { $subtract: [ { $literal: endDate }, { $arrayElemAt: ['$last_invoice.createdAt', 0] } ] }, 1000*60*60*24 ] }, 2 ] },
+                            { $gt: [{ $size: '$last_invoice' }, 0] },
+                            { $round: [{ $divide: [{ $subtract: [{ $literal: endDate }, { $arrayElemAt: ['$last_invoice.createdAt', 0] }] }, 1000 * 60 * 60 * 24] }, 2] },
                             null
                         ]
                     }
                 }
             })
 
-            pipeline.push({ $project: {
-                _id: 1, name: 1, city: 1,
-                group: 1, business_type: 1, customer_type: 1, zone: 1,
-                group_name: 1, business_type_name: 1, customer_type_name: 1, zone_name: 1,
-                frequency: 1, total_amount: 1, total_profit: 1, dates: 1, last_purchase_date: 1, days_since_last: 1
-            } })
+            pipeline.push({
+                $project: {
+                    _id: 1, name: 1, city: 1,
+                    group: 1, business_type: 1, customer_type: 1, zone: 1,
+                    group_name: 1, business_type_name: 1, customer_type_name: 1, zone_name: 1,
+                    frequency: 1, total_amount: 1, total_profit: 1, dates: 1, last_purchase_date: 1, days_since_last: 1
+                }
+            })
 
             pipeline.push({ $sort: { total_amount: -1 } })
 
@@ -260,14 +327,14 @@ module.exports = class Invoicing {
                 total_invoices: result.reduce((acc, c) => acc + (c.frequency || 0), 0),
                 total_amount: result.reduce((acc, c) => acc + (c.total_amount || 0), 0),
                 total_profit: result.reduce((acc, c) => acc + (c.total_profit || 0), 0),
-                margin: (() => { const ta = result.reduce((a,c)=>a+(c.total_amount||0),0); const tp = result.reduce((a,c)=>a+(c.total_profit||0),0); return ta>0? round((tp/ta)*100,2):0 })()
+                margin: (() => { const ta = result.reduce((a, c) => a + (c.total_amount || 0), 0); const tp = result.reduce((a, c) => a + (c.total_profit || 0), 0); return ta > 0 ? round((tp / ta) * 100, 2) : 0 })()
             }
 
             return { customers: result, summary }
         } catch (error) { throw error }
     }
 
-    static async customerTrackingProducts(payload){
+    static async customerTrackingProducts(payload) {
         const InvoiceModel = require('../../../database/models/Invoices')
         const Validation = require('../../../classes/Validation')
         const dayjs = require('dayjs')
@@ -287,9 +354,9 @@ module.exports = class Invoicing {
                 invoice_type: 'remission',
                 createdAt: { $gte: startDate, $lte: endDate }
             })
-            .populate({ path: 'invoice_lines' })
-            .select({ invoice_lines: 1 })
-            .lean()
+                .populate({ path: 'invoice_lines' })
+                .select({ invoice_lines: 1 })
+                .lean()
 
             const productsMap = new Map()
             for (const inv of (invoices || [])) {
@@ -306,20 +373,20 @@ module.exports = class Invoicing {
 
             const products = Array.from(productsMap.values())
                 .map(p => ({ ...p, margin: (p.total_amount > 0) ? round((p.total_profit / p.total_amount) * 100, 2) : 0 }))
-                .sort((a,b) => (b.total_amount - a.total_amount))
+                .sort((a, b) => (b.total_amount - a.total_amount))
 
             const summary = {
                 total_products: products.length,
-                total_qty: products.reduce((acc,p)=> acc + (p.total_qty||0), 0),
-                total_amount: products.reduce((acc,p)=> acc + (p.total_amount||0), 0),
-                total_profit: products.reduce((acc,p)=> acc + (p.total_profit||0), 0),
-                margin: (()=>{ const ta = products.reduce((a,p)=>a+(p.total_amount||0),0); const tp = products.reduce((a,p)=>a+(p.total_profit||0),0); return ta>0? round((tp/ta)*100,2):0 })()
+                total_qty: products.reduce((acc, p) => acc + (p.total_qty || 0), 0),
+                total_amount: products.reduce((acc, p) => acc + (p.total_amount || 0), 0),
+                total_profit: products.reduce((acc, p) => acc + (p.total_profit || 0), 0),
+                margin: (() => { const ta = products.reduce((a, p) => a + (p.total_amount || 0), 0); const tp = products.reduce((a, p) => a + (p.total_profit || 0), 0); return ta > 0 ? round((tp / ta) * 100, 2) : 0 })()
             }
             return { products, summary }
         } catch (error) { throw error }
     }
 
-    static async customerTrackingHistory(payload){
+    static async customerTrackingHistory(payload) {
         const InvoiceModel = require('../../../database/models/Invoices')
         const Validation = require('../../../classes/Validation')
         const dayjs = require('dayjs')
@@ -345,13 +412,13 @@ module.exports = class Invoicing {
             return { invoices: results }
         } catch (error) { throw error }
     }
-    
 
-    static async groupReport(payload){
-        
+
+    static async groupReport(payload) {
+
     }
 
-    static async salesReport(payload){
+    static async salesReport(payload) {
         const InvoiceModel = require('../../../database/models/Invoices')
         const Validation = require('../../../classes/Validation')
         const HttpError = require('../../../classes/HttpError')
@@ -368,9 +435,9 @@ module.exports = class Invoicing {
             }
 
             const query_invoice_type = (invoice_type !== undefined) ?
-                ["order", "remission"].some((type) => type === invoice_type) ? {invoice_type} : (() => { throw new HttpError(`invoice_type: ${invoice_type} no valido.`) })()
+                ["order", "remission"].some((type) => type === invoice_type) ? { invoice_type } : (() => { throw new HttpError(`invoice_type: ${invoice_type} no valido.`) })()
                 :
-                undefined
+                { invoice_type: { $in: ["order", "remission"] } } // Excluir credit_note
 
             const query_date_range = {
                 createdAt: {
@@ -384,23 +451,23 @@ module.exports = class Invoicing {
                 ...query_invoice_type,
                 isArchived: false,
                 ...query_date_range,
-                ...(filter_user_id ? { $or: [ { created_by: filter_user_id }, { 'created_by._id': filter_user_id } ] } : {}),
+                ...(filter_user_id ? { $or: [{ created_by: filter_user_id }, { 'created_by._id': filter_user_id }] } : {}),
             }
 
             let invoices = await InvoiceModel.find(query)
-            .select({ created_by: 1, customer: 1, order_number: 1, remission_number: 1, invoice_lines: 1, balance: 1, electronic_document: 1, createdAt: 1 })
-            .populate({
-                path: "invoice_lines",
-                select: { item_totals: 1 }
-            })
-            .populate({
-                path: "customer",
-                select: { name: 1, _id: 1 }
-            })
-            .sort({ createdAt: -1 })
-            .lean()
+                .select({ created_by: 1, customer: 1, order_number: 1, remission_number: 1, invoice_lines: 1, balance: 1, electronic_document: 1, createdAt: 1 })
+                .populate({
+                    path: "invoice_lines",
+                    select: { item_totals: 1 }
+                })
+                .populate({
+                    path: "customer",
+                    select: { name: 1, _id: 1 }
+                })
+                .sort({ createdAt: -1 })
+                .lean()
 
-            if( (group_by === "date") ){
+            if ((group_by === "date")) {
                 invoices = _.groupBy(invoices, (invoice) => {
                     return dayjs(invoice.createdAt).format("MM-DD-YYYY")
                 })
@@ -408,20 +475,20 @@ module.exports = class Invoicing {
                 Object.keys(invoices).forEach((key, index) => {
                     invoices[key] = Invoicing.detailReport(invoices[key])
                     delete invoices[key].results
-                    new_array.push({...invoices[key], date: key, _id: (index+1)})
+                    new_array.push({ ...invoices[key], date: key, _id: (index + 1) })
                 })
                 invoices = new_array
-            }else{
+            } else {
                 invoices = invoices.map((item) => {
                     const invoice_lines = (item?.invoice_lines || [])
                     delete item.invoice_lines
-        
-                    item.total = invoice_lines.reduce((acc, line) => (acc+(line?.item_totals?.total || 0)),0)
-                    item.profit = invoice_lines.reduce((acc, line) => (acc+(line?.item_totals?.profit || 0)),0)
-                    item.margin = round(((item.profit/item.total)*100), 2)
-        
+
+                    item.total = invoice_lines.reduce((acc, line) => (acc + (line?.item_totals?.total || 0)), 0)
+                    item.profit = invoice_lines.reduce((acc, line) => (acc + (line?.item_totals?.profit || 0)), 0)
+                    item.margin = round(((item.profit / item.total) * 100), 2)
+
                     item.customer = Boolean((item?.customer?._id)) ? item.customer : { name: "CONSUMIDOR FINAL" }
-        
+
                     return item
                 })
             }
@@ -432,16 +499,74 @@ module.exports = class Invoicing {
         }
     }
 
-    static detailReport(invoices=[]){
+    static async creditNoteReport(payload) {
+        const CreditNoteModel = require('../../../database/models/CreditNotes')
+        const Validation = require('../../../classes/Validation')
+        const dayjs = require('dayjs')
+
+        try {
+            let { company_id, min_date, max_date, filter_user_id } = (payload || {})
+
+            company_id = Validation.oid(company_id, "El identificador de la empresa es requerido.")
+            if (filter_user_id) {
+                filter_user_id = Validation.oid(filter_user_id, "El identificador del usuario no es válido.")
+            }
+
+            const query_date_range = {
+                createdAt: {
+                    $gte: dayjs(min_date, "DD-MM-YYYY").startOf("day").toDate(),
+                    $lte: dayjs(max_date, "DD-MM-YYYY").endOf("day").toDate(),
+                }
+            }
+
+            const query = {
+                company: company_id,
+                isArchived: false,
+                ...query_date_range,
+                ...(filter_user_id ? { 'created_by._id': filter_user_id } : {}),
+            }
+
+            const creditNotes = await CreditNoteModel.find(query)
+                .select({
+                    created_by: 1,
+                    customer: 1,
+                    credit_note_number: 1,
+                    total: 1,
+                    billing_reference: 1,
+                    discrepancy_response: 1,
+                    observations: 1,
+                    createdAt: 1
+                })
+                .populate({
+                    path: "customer",
+                    select: { name: 1, _id: 1 }
+                })
+                .sort({ createdAt: -1 })
+                .lean()
+
+            const processedCreditNotes = creditNotes.map((item) => {
+                item.customer = Boolean((item?.customer?._id)) ? item.customer : { name: "CONSUMIDOR FINAL" }
+                // Renombrar para compatibilidad con frontend
+                item.order_number = item.credit_note_number
+                return item
+            })
+
+            return processedCreditNotes
+        } catch (error) {
+            throw error
+        }
+    }
+
+    static detailReport(invoices = []) {
         return invoices.reduce((acc, item) => {
             const invoice_lines = (item?.invoice_lines || [])
             delete item.invoice_lines
 
             acc.length += 1
-            acc.total += invoice_lines.reduce((acc, line) => (acc+(line?.item_totals?.total || 0)),0)
-            acc.profit += invoice_lines.reduce((acc, line) => (acc+(line?.item_totals?.profit || 0)),0)
-            acc.margin = round(((acc.profit/acc.total)*100), 2)
-            
+            acc.total += invoice_lines.reduce((acc, line) => (acc + (line?.item_totals?.total || 0)), 0)
+            acc.profit += invoice_lines.reduce((acc, line) => (acc + (line?.item_totals?.profit || 0)), 0)
+            acc.margin = round(((acc.profit / acc.total) * 100), 2)
+
             item.customer = Boolean((item?.customer?._id)) ? item.customer : { name: "CONSUMIDOR FINAL" }
 
             acc.results.push(item)
@@ -450,7 +575,7 @@ module.exports = class Invoicing {
         }, { length: 0, total: 0, profit: 0, margin: 0, results: [] })
     }
 
-    static async creditReport(payload){
+    static async creditReport(payload) {
         const InvoiceModel = require('../../../database/models/Invoices')
         const Validation = require('../../../classes/Validation')
         const dayjs = require('dayjs')
@@ -469,7 +594,7 @@ module.exports = class Invoicing {
             // Si se está filtrando por customer_id y no se proporcionan fechas, no aplicar filtro de fechas
             let endDate = null
             let startDate = null
-            
+
             if (max_date || min_date || !customer_id) {
                 endDate = max_date ? dayjs(max_date, "DD-MM-YYYY").hour(23).minute(59).second(59).millisecond(999).toDate() : dayjs().hour(23).minute(59).second(59).millisecond(999).toDate()
                 startDate = min_date ? dayjs(min_date, "DD-MM-YYYY").hour(0).minute(0).second(0).millisecond(0).toDate() : dayjs().subtract(30, 'day').hour(0).minute(0).second(0).millisecond(0).toDate()
@@ -481,33 +606,33 @@ module.exports = class Invoicing {
                 'credit_info.is_credit': true,
                 isArchived: false,
                 ...(startDate && endDate ? { createdAt: { $gte: startDate, $lte: endDate } } : {}),
-                ...(filter_user_id ? { $or: [ { created_by: filter_user_id }, { 'created_by._id': filter_user_id } ] } : {}),
+                ...(filter_user_id ? { $or: [{ created_by: filter_user_id }, { 'created_by._id': filter_user_id }] } : {}),
                 ...(customer_id ? { customer: customer_id } : {}),
             })
-            .populate({
-                path: 'customer',
-                select: 'name identification_number'
-            })
-            .populate({
-                path: 'created_by',
-                select: 'name'
-            })
-            .populate({
-                path: 'invoice_payments',
-                match: { isArchived: false },
-                select: 'amount'
-            })
-            .sort({ createdAt: -1 })
-            .lean()
+                .populate({
+                    path: 'customer',
+                    select: 'name identification_number'
+                })
+                .populate({
+                    path: 'created_by',
+                    select: 'name'
+                })
+                .populate({
+                    path: 'invoice_payments',
+                    match: { isArchived: false },
+                    select: 'amount'
+                })
+                .sort({ createdAt: -1 })
+                .lean()
 
             // Process each invoice to calculate payments and status
             const processedInvoices = creditInvoices.map(invoice => {
                 const totalPayments = (invoice.invoice_payments || []).reduce((sum, payment) => sum + (payment.amount || 0), 0)
                 const balance = Math.max(0, invoice.total - totalPayments)
-                const isOverdue = invoice.credit_info?.expiration_date 
+                const isOverdue = invoice.credit_info?.expiration_date
                     ? dayjs().isAfter(dayjs(invoice.credit_info.expiration_date), 'day')
                     : false
-                
+
                 return {
                     _id: invoice._id,
                     customer: invoice.customer || { name: 'CONSUMIDOR FINAL' },
@@ -516,7 +641,7 @@ module.exports = class Invoicing {
                     payments: totalPayments,
                     balance: balance,
                     seller: invoice.created_by?.name || 'SIN VENDEDOR',
-                    due_date: invoice.credit_info?.expiration_date 
+                    due_date: invoice.credit_info?.expiration_date
                         ? dayjs(invoice.credit_info.expiration_date).format('DD-MM-YYYY')
                         : 'SIN FECHA',
                     is_overdue: isOverdue,
@@ -524,14 +649,14 @@ module.exports = class Invoicing {
                 }
             })
 
-             // Calculate summary statistics
-             const totalCredit = processedInvoices.reduce((sum, inv) => sum + inv.total, 0)
-             const totalPayments = processedInvoices.reduce((sum, inv) => sum + inv.payments, 0)
-             const totalPending = processedInvoices.reduce((sum, inv) => sum + inv.balance, 0)
-             const overdueCount = processedInvoices.filter(inv => inv.is_overdue).length
-             const currentCount = processedInvoices.length - overdueCount
+            // Calculate summary statistics
+            const totalCredit = processedInvoices.reduce((sum, inv) => sum + inv.total, 0)
+            const totalPayments = processedInvoices.reduce((sum, inv) => sum + inv.payments, 0)
+            const totalPending = processedInvoices.reduce((sum, inv) => sum + inv.balance, 0)
+            const overdueCount = processedInvoices.filter(inv => inv.is_overdue).length
+            const currentCount = processedInvoices.length - overdueCount
 
-             return {
+            return {
                 summary: {
                     total_credit: totalCredit,
                     total_payments: totalPayments,
@@ -547,13 +672,13 @@ module.exports = class Invoicing {
                     is_overdue: undefined
                 }))
             }
-            
+
         } catch (error) {
             throw error
         }
     }
 
-    static async customerCreditSummary(payload){
+    static async customerCreditSummary(payload) {
         const InvoiceModel = require('../../../database/models/Invoices')
         const Validation = require('../../../classes/Validation')
         const dayjs = require('dayjs')
@@ -570,12 +695,12 @@ module.exports = class Invoicing {
                 'credit_info.is_credit': true,
                 isArchived: false,
             })
-            .populate({
-                path: 'invoice_payments',
-                match: { isArchived: false },
-                select: 'amount'
-            })
-            .lean()
+                .populate({
+                    path: 'invoice_payments',
+                    match: { isArchived: false },
+                    select: 'amount'
+                })
+                .lean()
 
             // Calculate totals
             let totalCredit = 0;
@@ -586,7 +711,7 @@ module.exports = class Invoicing {
             creditInvoices.forEach(invoice => {
                 const invoicePayments = (invoice.invoice_payments || []).reduce((sum, payment) => sum + (payment.amount || 0), 0)
                 const balance = Math.max(0, invoice.total - invoicePayments)
-                const isOverdue = invoice.credit_info?.expiration_date 
+                const isOverdue = invoice.credit_info?.expiration_date
                     ? dayjs().isAfter(dayjs(invoice.credit_info.expiration_date), 'day')
                     : false
 
@@ -606,7 +731,7 @@ module.exports = class Invoicing {
                 overdue_invoices: overdueCount,
                 current_invoices: creditInvoices.length - overdueCount
             }
-            
+
         } catch (error) {
             throw error
         }
@@ -698,8 +823,8 @@ module.exports = class Invoicing {
                 total_customers: customerData.length,
                 total_invoices: customerData.reduce((sum, customer) => sum + customer.total_invoices, 0),
                 total_amount: customerData.reduce((sum, customer) => sum + customer.total_amount, 0),
-                average_per_customer: customerData.length > 0 
-                    ? customerData.reduce((sum, customer) => sum + customer.total_amount, 0) / customerData.length 
+                average_per_customer: customerData.length > 0
+                    ? customerData.reduce((sum, customer) => sum + customer.total_amount, 0) / customerData.length
                     : 0
             };
 
@@ -795,16 +920,16 @@ module.exports = class Invoicing {
                     $lte: endDate
                 }
             })
-            .populate('invoice_lines')
-            .populate('customer', 'name')
-            .sort({ createdAt: -1 })
-            .lean();
+                .populate('invoice_lines')
+                .populate('customer', 'name')
+                .sort({ createdAt: -1 })
+                .lean();
 
             console.log('📋 Found invoices:', invoices.length);
 
             // Transformar los datos para obtener la información de productos
             const productData = [];
-            
+
             invoices.forEach(invoice => {
                 if (invoice.invoice_lines && invoice.invoice_lines.length > 0) {
                     invoice.invoice_lines.forEach(line => {

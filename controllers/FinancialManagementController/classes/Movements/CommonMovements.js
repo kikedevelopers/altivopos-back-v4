@@ -14,6 +14,7 @@ module.exports = class CommonMovements {
         { name: require('../../../../database/models/Employees').modelName, model: require('../../../../database/models/Employees') },
         { name: require('../../../../database/models/EmployeeBox').modelName, model: require('../../../../database/models/EmployeeBox') },
         { name: 'Purchase', model: require('../../../../database/models/Purchases') }, // Añadir modelo Purchases para movimientos de pagos de compras
+        { name: require('../../../../database/models/Customer').modelName, model: require('../../../../database/models/Customer') },
     ]
 
     #HttpError = require('../../../../classes/HttpError')
@@ -186,6 +187,44 @@ module.exports = class CommonMovements {
                             });
                         }
                     }
+                break
+
+                case 'customer_refund': // Devolución al cliente (crea saldo a favor del cliente y descuenta de la caja/banco)
+                    // Si el monto es 0, solo registrar referencia del movimiento sin afectar saldos
+                    if (amount === 0) {
+                        break
+                    }
+
+                    // Actualizar destino
+                    if (target_model.modelName === 'Customer') {
+                        const refund_update_target = await target_model.updateOne({
+                            _id: target,
+                            ...(target_model.modelName === 'Company' ? {} : { company })
+                        }, {
+                            $inc: { credit_wallet: amount }
+                        }, { session })
+
+                        if( refund_update_target.modifiedCount === 0 ) throw new this.#HttpError('No se pudo registrar la devolución al cliente: error al actualizar el saldo del cliente.', 400, 'VALIDATION_ERROR')
+                    } else {
+                        const refund_update_target = await target_model.updateOne({
+                            _id: target,
+                            ...(target_model.modelName === 'Company' ? {} : { company })
+                        }, {
+                            $inc: { balance: amount }
+                        }, { session })
+
+                        if( refund_update_target.modifiedCount === 0 ) throw new this.#HttpError('No se pudo registrar la devolución al cliente: error al actualizar el balance del destino.', 400, 'VALIDATION_ERROR')
+                    }
+
+                    // Actualizar origen (restar de la caja/banco/bolsillo/empresa)
+                    const refund_update_source = await source_model.updateOne({
+                        _id: source,
+                        ...(source_model.modelName === 'Company' ? {} : { company })
+                    }, {
+                        $inc: { balance: -amount }
+                    }, { session })
+
+                    if( refund_update_source.modifiedCount === 0 ) throw new this.#HttpError('No se pudo registrar la devolución al cliente: error al actualizar el balance del origen.', 400, 'VALIDATION_ERROR')
                 break
 
                 default:

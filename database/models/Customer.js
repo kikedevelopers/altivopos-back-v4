@@ -99,6 +99,12 @@ const schema = new mongoose.Schema({
         default: 0,
         min: 0
     },
+    credit_wallet: {
+        type: Number,
+        required: true,
+        default: 0,
+        min: 0
+    },
     isArchived: {
         type: Boolean,
         required: true,
