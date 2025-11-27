@@ -5,12 +5,13 @@ const bankEvents = require("./events/bank.events");
 const financialManagementEvents = require("./events/financial_management");
 const posRetailsEvents = require("./events/pos_retails.events");
 const saleReportsEvents = require("./events/sale_reports");
+const creditNoteReportsEvents = require("./events/credit_note_reports");
 const purchaseReportsEvents = require("./events/purchase_reports");
 const userActivityEvents = require("./events/user_activity.events");
 
 module.exports = (io) => {
     /** Init Middleware */
-    io.use( async (socket, next) => {
+    io.use(async (socket, next) => {
         const Token = require("../utils/Token");
         const Session = require("../controllers/UserController/classes/Session");
         const HttpError = require("../classes/HttpError");
@@ -19,13 +20,13 @@ module.exports = (io) => {
             const token = socket.handshake.auth.token || socket.handshake.headers?.token;
 
             const payload = await Token.verify(token)
-            if( !payload ) next(new HttpError('El token no es valido.', 401, 'UNAUTHORIZED'))
+            if (!payload) next(new HttpError('El token no es valido.', 401, 'UNAUTHORIZED'))
             const { user_id, is_employee, user_type } = (payload || {})
-            if(  !user_id ) next(new HttpError('No se encontró el identificador del usuario.', 401, 'UNAUTHORIZED'))
+            if (!user_id) next(new HttpError('No se encontró el identificador del usuario.', 401, 'UNAUTHORIZED'))
             const session = new Session()
             const user = await session.data({ user_id })
-            if( !user ) next(new HttpError('No se encontró el usuario.', 401, 'UNAUTHORIZED'))
-    
+            if (!user) next(new HttpError('No se encontró el usuario.', 401, 'UNAUTHORIZED'))
+
             const { name, last_name, _id, company } = (user || {})
             socket.locals = {}
             socket.locals.user = { name, last_name, full_name: `${name} ${last_name}`, _id, user_type: user_type || 'development', is_employee: Boolean(is_employee) }
@@ -34,7 +35,7 @@ module.exports = (io) => {
             // Adjuntar rol si el usuario es empleado (para permitir validación de permisos en eventos)
             // Reusamos la firma del middleware con un pequeño adaptador
             const fakeReq = { locals: socket.locals }
-            await attachEmployeeRole(fakeReq, {}, () => {})
+            await attachEmployeeRole(fakeReq, {}, () => { })
             // Tras adjuntar, sincronizamos en socket.locals
             socket.locals.role = fakeReq.locals.role
             socket.locals.role_privileges = fakeReq.locals.role_privileges
@@ -77,6 +78,7 @@ module.exports = (io) => {
         pocketEvents({ io, socket, user_type }) // Eventos de los bolsillos.
         bankEvents({ io, socket, user_type }) // Eventos de los bancos.
         saleReportsEvents({ io, socket, user_type }) // Eventos sobre reportes
+        creditNoteReportsEvents({ io, socket, user_type }) // Eventos sobre reportes de notas de crédito
         purchaseReportsEvents({ io, socket, user_type }) // Eventos sobre reportes de compras
         userActivityEvents({ io, socket, user_type }) // Eventos de actividad del usuario.
 

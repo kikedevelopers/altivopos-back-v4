@@ -9,6 +9,13 @@ module.exports = {
             throw error
         }
     },
+    creditNoteDetails: async (payload) => {
+        try {
+            return await Invoicing.creditNoteDetails(payload)
+        } catch (error) {
+            throw error
+        }
+    },
     salesReport: async (payload) => {
         try {
             return await Invoicing.salesReport(payload)
@@ -19,6 +26,13 @@ module.exports = {
     creditReport: async (payload) => {
         try {
             return await Invoicing.creditReport(payload)
+        } catch (error) {
+            throw error
+        }
+    },
+    creditNoteReport: async (payload) => {
+        try {
+            return await Invoicing.creditNoteReport(payload)
         } catch (error) {
             throw error
         }

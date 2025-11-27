@@ -68,6 +68,10 @@ const schema = new mongoose.Schema({
         type: mongoose.Schema.Types.ObjectId,
         ref: 'InvoicePayment',
     }],
+    credit_notes: [{
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'CreditNote',
+    }],
     created_by: {
         _id: {
             type: mongoose.Schema.Types.ObjectId,

@@ -1,4 +1,4 @@
-const MOVEMENTS_TYPES = ["transfer", "variable_expense", "sale_payment", "purchase_payment", "capital"]; // 0: transfer, 1: variable_expense, 2: sale_payment, 3: purchase_payment, 4: capital
+const MOVEMENTS_TYPES = ["transfer", "variable_expense", "sale_payment", "purchase_payment", "capital", "customer_refund"]; // 0: transfer, 1: variable_expense, 2: sale_payment, 3: purchase_payment, 4: capital, 5: customer_refund
 
 module.exports = {
     ACCOUNT_TYPES: ['checking_account', 'current_account'], // Tipos de cuenta bancaria

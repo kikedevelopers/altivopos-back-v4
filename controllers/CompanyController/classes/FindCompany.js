@@ -59,6 +59,10 @@ module.exports = class FindCompany {
                 if( (movement?.movement_type === "variable_expense") ) movement.target.name = "Gasto variable"
                 const target_id = movement?.target?._id
                 movement.is_income = company._id.equals(target_id)
+                // Para notas de crédito (devolución al cliente), mostrar siempre como salida
+                if (movement?.movement_type === 'customer_refund') {
+                    movement.is_income = false
+                }
                 delete movement.target_entity
                 delete movement.source_entity
             })
