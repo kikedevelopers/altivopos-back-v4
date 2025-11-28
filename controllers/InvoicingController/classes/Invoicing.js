@@ -165,14 +165,12 @@ module.exports = class Invoicing {
             const startDate = min_date ? dayjs(min_date, "DD-MM-YYYY").startOf('day').toDate() : dayjs().subtract(7, 'day').startOf('day').toDate()
             const endDate = max_date ? dayjs(max_date, "DD-MM-YYYY").endOf('day').toDate() : dayjs().endOf('day').toDate()
 
-            // Leer configuración de umbrales de riesgo
             const cfg = await CompanyConfig.findOne({ company: company_id }).select({ churn_risk: 1 }).lean()
             const L = Number(cfg?.churn_risk?.low_max_days ?? 14)
             const M = Number(cfg?.churn_risk?.medium_min_days ?? 30)
             const H = Number(cfg?.churn_risk?.high_min_days ?? 45)
 
             const pipeline = []
-            // Base: todos los clientes de la empresa (incluye sin compras)
             pipeline.push({
                 $match: {
                     company: company_id,
@@ -181,13 +179,11 @@ module.exports = class Invoicing {
                     ...(city ? { city } : {}),
                 }
             })
-            // Filtros por clasificaciones
             if (group_id) pipeline.push({ $match: { group: group_id } })
             if (business_type_id) pipeline.push({ $match: { business_type: business_type_id } })
             if (customer_type_id) pipeline.push({ $match: { customer_type: customer_type_id } })
             if (zone_id) pipeline.push({ $match: { zone: zone_id } })
 
-            // Nombres de clasificaciones
             pipeline.push({ $lookup: { from: 'customer_classifications', localField: 'group', foreignField: '_id', as: 'group_doc' } })
             pipeline.push({ $unwind: { path: '$group_doc', preserveNullAndEmptyArrays: true } })
             pipeline.push({ $lookup: { from: 'customer_classifications', localField: 'business_type', foreignField: '_id', as: 'business_type_doc' } })
@@ -197,7 +193,6 @@ module.exports = class Invoicing {
             pipeline.push({ $lookup: { from: 'customer_classifications', localField: 'zone', foreignField: '_id', as: 'zone_doc' } })
             pipeline.push({ $unwind: { path: '$zone_doc', preserveNullAndEmptyArrays: true } })
 
-            // Remisiones en rango por cliente
             pipeline.push({
                 $lookup: {
                     from: 'invoices',
@@ -225,7 +220,6 @@ module.exports = class Invoicing {
                 }
             })
 
-            // Última compra global (sin límite de fechas)
             pipeline.push({
                 $lookup: {
                     from: 'invoices',
@@ -251,15 +245,12 @@ module.exports = class Invoicing {
                 }
             })
 
-            // Calcular agregados
             pipeline.push({
                 $addFields: {
                     frequency: { $size: '$invoices_in_range' },
                     total_amount: { $sum: '$invoices_in_range.total' },
                     total_profit: { $sum: '$invoices_in_range.invoice_profit' },
-                    dates: {
-                        $map: { input: '$invoices_in_range', as: 'inv', in: '$$inv.createdAt' }
-                    },
+                    dates: { $map: { input: '$invoices_in_range', as: 'inv', in: '$$inv.createdAt' } },
                     group_name: '$group_doc.name',
                     business_type_name: '$business_type_doc.name',
                     customer_type_name: '$customer_type_doc.name',
@@ -280,7 +271,8 @@ module.exports = class Invoicing {
                     _id: 1, name: 1, city: 1,
                     group: 1, business_type: 1, customer_type: 1, zone: 1,
                     group_name: 1, business_type_name: 1, customer_type_name: 1, zone_name: 1,
-                    frequency: 1, total_amount: 1, total_profit: 1, dates: 1, last_purchase_date: 1, days_since_last: 1
+                    frequency: 1, total_amount: 1, total_profit: 1, dates: 1, last_purchase_date: 1, days_since_last: 1,
+                    purchase_period_days: 1, high_grace_days: 1
                 }
             })
 
@@ -299,26 +291,40 @@ module.exports = class Invoicing {
                     for (let i = 1; i < dates.length; i++) {
                         const prev = dayjs(dates[i - 1])
                         const curr = dayjs(dates[i])
-                        // diff en horas con decimales y convertir a días
                         diffsDays += (curr.diff(prev, 'hour', true) / 24)
                     }
                     periodicity = round(diffsDays / (dates.length - 1), 2)
                 }
                 const days_since_last = r.days_since_last != null ? Number(r.days_since_last) : null
-                // Umbrales configurables: bajo <L, medio >=M y <H, alto >=H; sin última compra => alto
                 let risk_label = 'bajo'
                 if (days_since_last == null) {
                     risk_label = 'alto'
-                } else if (days_since_last >= H) {
-                    risk_label = 'alto'
-                } else if (days_since_last >= M) {
-                    risk_label = 'medio'
-                } else if (days_since_last < L) {
-                    risk_label = 'bajo'
                 } else {
-                    risk_label = 'bajo'
+                    const period = (r?.purchase_period_days != null) ? Number(r.purchase_period_days) : null
+                    const graceHigh = Number(r?.high_grace_days || 0)
+                    if (period != null) {
+                        const medium_min = period
+                        const high_min = period + graceHigh
+                        if (days_since_last >= high_min) {
+                            risk_label = 'alto'
+                        } else if (days_since_last >= medium_min) {
+                            risk_label = 'medio'
+                        } else {
+                            risk_label = 'bajo'
+                        }
+                    } else {
+                        if (days_since_last >= H) {
+                            risk_label = 'alto'
+                        } else if (days_since_last >= M) {
+                            risk_label = 'medio'
+                        } else if (days_since_last < L) {
+                            risk_label = 'bajo'
+                        } else {
+                            risk_label = 'bajo'
+                        }
+                    }
                 }
-                const risk_score = days_since_last // útil para ordenamientos futuros
+                const risk_score = days_since_last
                 return { _id: r._id, name: r.name, city: r.city || '', group: r.group || null, business_type: r.business_type || null, customer_type: r.customer_type || null, zone: r.zone || null, group_name: r.group_name || null, business_type_name: r.business_type_name || null, customer_type_name: r.customer_type_name || null, zone_name: r.zone_name || null, frequency: r.frequency || 0, total_amount: total, total_profit: profit, margin, periodicity, last_purchase_date: r.last_purchase_date || null, days_since_last, risk_score, risk_label }
             })
 
@@ -413,8 +419,8 @@ module.exports = class Invoicing {
         } catch (error) { throw error }
     }
 
-
     static async groupReport(payload) {
+        // ... rest of the code remains the same ...
 
     }
 

@@ -108,6 +108,14 @@ module.exports = class SaveCustomer {
                 .string()
                 .trim()
                 .optional(),
+            purchase_period_days: z
+                .number()
+                .min(0, { message: "El periodo de compra debe ser mayor o igual a 0." })
+                .optional(),
+            high_grace_days: z
+                .number()
+                .min(0, { message: "Los días de gracia para alto riesgo deben ser mayores o iguales a 0." })
+                .optional(),
             has_credit_enabled: z
                 .boolean()
                 .optional()
@@ -159,7 +167,7 @@ module.exports = class SaveCustomer {
         }
     }
 
-    async save({ name, business_name, type_organization, type_liability, type_regime, type_document_identification, document_number, dv, email, address, phone_number, department, municipality, user, company_id, city, observations, group, business_type, customer_type, zone, has_credit_enabled, credit_limit }){
+    async save({ name, business_name, type_organization, type_liability, type_regime, type_document_identification, document_number, dv, email, address, phone_number, department, municipality, user, company_id, city, observations, group, business_type, customer_type, zone, purchase_period_days, high_grace_days, has_credit_enabled, credit_limit }){
         try {
             const customer = await this.customer_model.create({
                 name,
@@ -182,6 +190,8 @@ module.exports = class SaveCustomer {
                 business_type,
                 customer_type,
                 zone,
+                purchase_period_days,
+                high_grace_days,
                 has_credit_enabled,
                 credit_limit,
             })
@@ -191,7 +201,7 @@ module.exports = class SaveCustomer {
         }
     }
 
-    async update({ name, business_name, type_organization, type_liability, type_regime, type_document_identification, document_number, dv, email, address, phone_number, department, municipality, user, customer_id, city, observations, group, business_type, customer_type, zone, has_credit_enabled, credit_limit }){
+    async update({ name, business_name, type_organization, type_liability, type_regime, type_document_identification, document_number, dv, email, address, phone_number, department, municipality, user, customer_id, city, observations, group, business_type, customer_type, zone, purchase_period_days, high_grace_days, has_credit_enabled, credit_limit }){
         try {
 
             const customer = await this.customer_model.findOneAndUpdate({ _id: customer_id }, {
@@ -215,6 +225,8 @@ module.exports = class SaveCustomer {
                     business_type,
                     customer_type,
                     zone,
+                    purchase_period_days,
+                    high_grace_days,
                     has_credit_enabled,
                     credit_limit,
                 }
