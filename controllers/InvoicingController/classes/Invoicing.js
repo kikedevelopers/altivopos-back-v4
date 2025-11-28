@@ -245,12 +245,40 @@ module.exports = class Invoicing {
                 }
             })
 
+            // Lookup rápido: últimas N compras por cliente para calcular periodicidad
+            const PERIODICITY_LIMIT = 10
+            pipeline.push({
+                $lookup: {
+                    from: 'invoices',
+                    let: { cid: '$_id' },
+                    pipeline: [
+                        {
+                            $match: {
+                                $expr: {
+                                    $and: [
+                                        { $eq: ['$customer', '$$cid'] },
+                                        { $eq: ['$company', company_id] },
+                                        { $eq: ['$isArchived', false] },
+                                        { $eq: ['$invoice_type', 'remission'] },
+                                    ]
+                                }
+                            }
+                        },
+                        { $sort: { createdAt: -1 } },
+                        { $limit: PERIODICITY_LIMIT },
+                        { $project: { _id: 0, createdAt: 1 } }
+                    ],
+                    as: 'last_invoices_for_periodicity'
+                }
+            })
+
             pipeline.push({
                 $addFields: {
                     frequency: { $size: '$invoices_in_range' },
                     total_amount: { $sum: '$invoices_in_range.total' },
                     total_profit: { $sum: '$invoices_in_range.invoice_profit' },
                     dates: { $map: { input: '$invoices_in_range', as: 'inv', in: '$$inv.createdAt' } },
+                    last_dates: { $map: { input: '$last_invoices_for_periodicity', as: 'inv', in: '$$inv.createdAt' } },
                     group_name: '$group_doc.name',
                     business_type_name: '$business_type_doc.name',
                     customer_type_name: '$customer_type_doc.name',
@@ -271,7 +299,7 @@ module.exports = class Invoicing {
                     _id: 1, name: 1, city: 1,
                     group: 1, business_type: 1, customer_type: 1, zone: 1,
                     group_name: 1, business_type_name: 1, customer_type_name: 1, zone_name: 1,
-                    frequency: 1, total_amount: 1, total_profit: 1, dates: 1, last_purchase_date: 1, days_since_last: 1,
+                    frequency: 1, total_amount: 1, total_profit: 1, dates: 1, last_dates: 1, last_purchase_date: 1, days_since_last: 1,
                     purchase_period_days: 1, high_grace_days: 1
                 }
             })
@@ -284,7 +312,9 @@ module.exports = class Invoicing {
                 const total = r.total_amount || 0
                 const profit = r.total_profit || 0
                 const margin = total > 0 ? round((profit / total) * 100, 2) : 0
-                const dates = (r.dates || []).sort((a, b) => new Date(a) - new Date(b))
+                // Para periodicidad usar últimas N compras (quick option). Si no hay, caer a fechas en rango.
+                const baseDates = (r.last_dates && r.last_dates.length > 0) ? r.last_dates : (r.dates || [])
+                const dates = [...baseDates].sort((a, b) => new Date(a) - new Date(b))
                 let periodicity = null
                 if (dates.length > 1) {
                     let diffsDays = 0
@@ -298,7 +328,7 @@ module.exports = class Invoicing {
                 const days_since_last = r.days_since_last != null ? Number(r.days_since_last) : null
                 let risk_label = 'bajo'
                 if (days_since_last == null) {
-                    risk_label = 'alto'
+                    risk_label = 'bajo'
                 } else {
                     const period = (r?.purchase_period_days != null) ? Number(r.purchase_period_days) : null
                     const graceHigh = Number(r?.high_grace_days || 0)
