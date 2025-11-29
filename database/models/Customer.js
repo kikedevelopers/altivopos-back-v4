@@ -85,6 +85,16 @@ const schema = new mongoose.Schema({
         type: String,
         trim: true,
     },
+    purchase_period_days: {
+        type: Number,
+        min: 0,
+        default: null,
+    },
+    high_grace_days: {
+        type: Number,
+        min: 0,
+        default: 0,
+    },
     observations: {
         type: String,
         trim: true,
