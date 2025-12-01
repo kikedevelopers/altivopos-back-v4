@@ -2,6 +2,7 @@ const { SuccessResponse } = require('../utils/AppResponse')
 const RetailController = require('../controllers/InvoicingController/Retail')
 const EditRemission = require('../controllers/InvoicingController/EditRemission')
 const routeLocals = require('../utils/RouteLocals')
+const Redis = require('../classes/Redis')
 
 const router = require('express').Router()
 const { requirePermissions } = require('../middlewares/AccessControl')
@@ -28,6 +29,12 @@ router.post('/Retail/CloseOrder/:order_id', requirePermissions(['register_order_
         const { order_id } = req.params
         const { user, company_id, apidian_token } = routeLocals(req)
         const resp = await RetailController.closeOrder({ ...body, order_id, user, company_id, apidian_token })
+
+        // Invalidate POS products cache so subsequent GET /PosProducts returns updated stock
+        try {
+            const cacheKey = `${company_id}:pos_products`
+            await Redis.delete(cacheKey)
+        } catch (_) { /* noop */ }
 
         res.status(201).json(SuccessResponse({
             message: "",
