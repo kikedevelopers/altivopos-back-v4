@@ -30,7 +30,7 @@ module.exports = class AddRemissionPayment {
 
             const { total, balance, invoice_payments, returned: previous_returned = 0 } = (remission || {})
 
-            if ((balance <= 0)) throw new Error("La remisión ya está pagada")
+            //if ((balance <= 0)) throw new Error("La remisión ya está pagada")
 
             this.#REDIS_KEY_CURRENT_BALANCE = `REDIS_KEY_CURRENT_BALANCE:${invoice_oid}`
             await this.#redis.set(this.#REDIS_KEY_CURRENT_BALANCE, balance, 60) // 1 minute
