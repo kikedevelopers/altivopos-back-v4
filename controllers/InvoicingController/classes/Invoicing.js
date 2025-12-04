@@ -355,7 +355,7 @@ module.exports = class Invoicing {
                     }
                 }
                 const risk_score = days_since_last
-                return { _id: r._id, name: r.name, city: r.city || '', group: r.group || null, business_type: r.business_type || null, customer_type: r.customer_type || null, zone: r.zone || null, group_name: r.group_name || null, business_type_name: r.business_type_name || null, customer_type_name: r.customer_type_name || null, zone_name: r.zone_name || null, frequency: r.frequency || 0, total_amount: total, total_profit: profit, margin, periodicity, last_purchase_date: r.last_purchase_date || null, days_since_last, risk_score, risk_label }
+                return { _id: r._id, name: r.name, city: r.city || '', group: r.group || null, business_type: r.business_type || null, customer_type: r.customer_type || null, zone: r.zone || null, group_name: r.group_name || null, business_type_name: r.business_type_name || null, customer_type_name: r.customer_type_name || null, zone_name: r.zone_name || null, frequency: r.frequency || 0, total_amount: total, total_profit: profit, margin, periodicity, last_purchase_date: r.last_purchase_date || null, days_since_last, purchase_period_days: r.purchase_period_days ?? null, high_grace_days: r.high_grace_days ?? 0, risk_score, risk_label }
             })
 
             const summary = {
