@@ -15,6 +15,7 @@ module.exports = class CommonMovements {
         { name: require('../../../../database/models/EmployeeBox').modelName, model: require('../../../../database/models/EmployeeBox') },
         { name: 'Purchase', model: require('../../../../database/models/Purchases') }, // Añadir modelo Purchases para movimientos de pagos de compras
         { name: require('../../../../database/models/Customer').modelName, model: require('../../../../database/models/Customer') },
+        { name: require('../../../../database/models/DeliveryShipping').modelName, model: require('../../../../database/models/DeliveryShipping') },
     ]
 
     #HttpError = require('../../../../classes/HttpError')

@@ -15,6 +15,7 @@ module.exports = {
         const Employees = require("../../database/models/Employees");
         const EmployeeBox = require("../../database/models/EmployeeBox");
         const Customer = require("../../database/models/Customer");
+        const DeliveryShipping = require("../../database/models/DeliveryShipping");
 
         return [
             Company.modelName,
@@ -27,6 +28,7 @@ module.exports = {
             Employees.modelName,
             EmployeeBox.modelName,
             Customer.modelName,
+            DeliveryShipping.modelName,
         ]
     },
     MOVEMENTS_TYPES,
