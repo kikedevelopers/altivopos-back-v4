@@ -25,7 +25,8 @@ const privates = [
     require('./roles'),
     require('./daily_cash_close'),
     require('./total_daily_cash_close'),
-    require('./close_inventory')
+    require('./close_inventory'),
+    require('./delivery')
 ]
 
 // Aplica control de tipo de usuario y adjunta rol antes de todas las rutas privadas
