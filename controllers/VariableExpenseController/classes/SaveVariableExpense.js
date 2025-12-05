@@ -1,5 +1,5 @@
 module.exports = class SaveVariableExpense {
-    constructor(props){
+    constructor(props) {
         const { session } = (props || {})
         this.session = session;
     }
@@ -16,24 +16,28 @@ module.exports = class SaveVariableExpense {
     #user = null
 
     async exec(payload) {
-        if( this.session ) await this.session.startTransaction()
+        const isExternalSession = Boolean(this.session)
+        const session = this.session || await require('mongoose').startSession()
+
         try {
+            if (!isExternalSession) await session.startTransaction()
+
             const expense_data = this.#ValidateVariableExpense.validate(payload)
             const { company, source } = (expense_data || {})
 
             this.#company_oid = company
             this.#user = payload.user
 
-            const expense = await this.#saveExpense(expense_data)
+            const expense = await this.#saveExpense(expense_data, session)
 
-            if( this.#isValidObjectId(source) === true && this.#isValidObjectId(expense?._id) ){
+            if (this.#isValidObjectId(source) === true && this.#isValidObjectId(expense?._id)) {
                 const BALANCE_EXPENSE = expense.balance
-                await this.#registerMovement(source, BALANCE_EXPENSE)
+                await this.#registerMovement(source, BALANCE_EXPENSE, session)
             }
 
             const response = await this.#model_variable_expense
                 .findById(this.#expense_oid)
-                .session(this.session)
+                .session(session)
                 .populate([
                     {
                         path: "movements",
@@ -47,30 +51,30 @@ module.exports = class SaveVariableExpense {
                 .lean()
 
 
-            if( this.session ) await this.session.commitTransaction()
+            if (!isExternalSession) await session.commitTransaction()
 
             return response
         } catch (error) {
-            if( this.session ) await this.session.abortTransaction()
+            if (!isExternalSession) await session.abortTransaction()
             throw error
-        }finally {
-            if( this.session ) await this.session.endSession()
+        } finally {
+            if (!isExternalSession) await session.endSession()
         }
     }
 
-    async #saveExpense(payload){
+    async #saveExpense(payload, session) {
         const { source, ...expense_data } = (payload || {})
-        let expense = await this.#model_variable_expense.create([expense_data], { session: this.session })
+        let expense = await this.#model_variable_expense.create([expense_data], { session })
         expense = expense?.[0] || null
 
-        if( !expense ) throw new this.#HttpError("No se pudo guardar el gasto.", 500, "SAVE_EXPENSE_ERROR")
+        if (!expense) throw new this.#HttpError("No se pudo guardar el gasto.", 500, "SAVE_EXPENSE_ERROR")
 
         this.#expense_oid = expense._id
 
         return expense
     }
 
-    async #registerMovement(source_id, amount){
+    async #registerMovement(source_id, amount, session) {
         try {
             const source_oid = this.#Validation.oid(source_id, "El identificador del origen del movimiento es invalido.")
             const expense_oid = this.#Validation.oid(this.#expense_oid, "El identificador del gasto es invalido.")
@@ -85,15 +89,15 @@ module.exports = class SaveVariableExpense {
                 user: this.#user
             }
 
-            const Movements = new this.#Movements({ session: this.session })
+            const Movements = new this.#Movements({ session })
             const movement = await Movements.newMovement(movement_payload)
 
-            if( this.#isValidObjectId(movement?._id) ){
+            if (this.#isValidObjectId(movement?._id)) {
                 await this.#model_variable_expense.findByIdAndUpdate(expense_oid, {
                     $push: { movements: movement._id }
                 })
-                .session(this.session)
-                .lean()
+                    .session(session)
+                    .lean()
             }
 
         } catch (error) {
