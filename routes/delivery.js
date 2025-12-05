@@ -6,7 +6,7 @@ const DeliveryController = require('../controllers/DeliveryController')
 const router = require('express').Router()
 
 // Crear / actualizar delivery
-router.post('/SaveDelivery/:delivery_id?', /* requirePermissions(['manage_cash'], { mode: 'any' }), */ async (req, res) => {
+router.post(['/SaveDelivery', '/SaveDelivery/:delivery_id'], /* requirePermissions(['manage_cash'], { mode: 'any' }), */ async (req, res) => {
   try {
     const body = req.body
     const { delivery_id } = req.params

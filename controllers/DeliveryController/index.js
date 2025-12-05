@@ -17,7 +17,7 @@ module.exports = {
 
     GetAllDelivery: async (payload) => { // Obtener empleado
         try {
-            const getDeliveries= new GetDelivery()
+            const getDeliveries = new GetDelivery()
             return await getDeliveries.all(payload)
         } catch (error) {
             throw error
@@ -37,6 +37,24 @@ module.exports = {
         try {
             const archivedDelivery = new ArchivedDelivery()
             return await archivedDelivery.exec(payload)
+        } catch (error) {
+            throw error
+        }
+    },
+
+    SaveShipping: async (payload) => { // Guardar envío
+        try {
+            const saveShipping = new SaveShipping()
+            return await saveShipping.exec(payload)
+        } catch (error) {
+            throw error
+        }
+    },
+
+    ShippingByInvoice: async (payload) => { // Obtener envío por factura
+        try {
+            const getShipping = new GetShipping()
+            return await getShipping.exec(payload)
         } catch (error) {
             throw error
         }
