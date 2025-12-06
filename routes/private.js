@@ -16,6 +16,7 @@ const privates = [
     require('./super'),
     require('./financial_management'),
     require('./variable_expenses'),
+    require('./fixed_expenses'),
     require('./utils'),
     require('./providers'),
     require('./purchase'),
@@ -32,7 +33,7 @@ const privates = [
 // Aplica control de tipo de usuario y adjunta rol antes de todas las rutas privadas
 router.use(requireAllowedAccess, attachEmployeeRole)
 
-for( let private of privates ){
+for (let private of privates) {
     router.use(private)
 }
 
