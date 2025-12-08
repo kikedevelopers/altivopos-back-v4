@@ -19,14 +19,10 @@ class MigrationConfig {
             const DB_NAME = 'FacillDB_V3';
             
             // IMPORTANTE: Forzar conexión a la base de datos de producción
-            // Hay dos opciones:
             
             // OPCIÓN 1: Usar túnel SSH (localhost) con parámetros explícitos
-            // Esta opción es preferible si el túnel SSH está correctamente configurado
-            //const connectionString = `mongodb://localhost:27017/${DB_NAME}`;
-            
-            // OPCIÓN 2: IP Remota (Solo si hay acceso directo)
-            // Descomenta esta línea y comenta la anterior si necesitas conexión directa
+            //ssh -i kikedevs -L 27018:localhost:27017 kike@apiv3.facill.co
+
             const connectionString = `mongodb://localhost:27018/${DB_NAME}`;
 
             this.v3Connection = mongoose.createConnection(connectionString, {
