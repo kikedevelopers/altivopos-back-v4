@@ -17,9 +17,17 @@ class MigrationConfig {
     async connectV3() {
         try {
             const DB_NAME = 'FacillDB_V3';
-
-            const connectionString =  `mongodb://localhost:27017/${DB_NAME}`;
-            //`mongodb://34.134.238.196:27017/${DB_NAME}`;
+            
+            // IMPORTANTE: Forzar conexión a la base de datos de producción
+            // Hay dos opciones:
+            
+            // OPCIÓN 1: Usar túnel SSH (localhost) con parámetros explícitos
+            // Esta opción es preferible si el túnel SSH está correctamente configurado
+            //const connectionString = `mongodb://localhost:27017/${DB_NAME}`;
+            
+            // OPCIÓN 2: IP Remota (Solo si hay acceso directo)
+            // Descomenta esta línea y comenta la anterior si necesitas conexión directa
+            const connectionString = `mongodb://localhost:27018/${DB_NAME}`;
 
             this.v3Connection = mongoose.createConnection(connectionString, {
                 useNewUrlParser: true,
@@ -37,10 +45,10 @@ class MigrationConfig {
                     reject(error);
                 });
             });
-            
+
             // Registrar schemas de V3
             this.registerV3Schemas();
-            
+
             return this.v3Connection;
         } catch (error) {
             console.error('✗ Error al conectar con MongoDB V3:', error.message);
@@ -58,10 +66,10 @@ class MigrationConfig {
             const DB_HOST = 'mongodb://altivopos_admindb:Alt1v0p02m0ng0DB@localhost:27019';
             //'mongodb://34.134.2.46:27027,34.134.2.46:27028,34.134.2.46:27029'
             //'mongodb://altivopos_admindb:Alt1v0p02m0ng0DB@localhost:27019';
-            
+
             // PRODUCCIÓN: Conexión directa
             // const DB_HOST = 'mongodb://altivopos_admindb:Alt1v0p02m0ng0DB@18.117.233.135:27017';
-            
+
             const DB_NAME = 'altivopos';
 
             const connectionString = `${DB_HOST}/${DB_NAME}?authSource=admin`;
@@ -117,7 +125,7 @@ class MigrationConfig {
     registerV3Schemas() {
         try {
             const basePath = '../../../../facillv3-back/database/models';
-            
+
             // Registrar modelos de V3 (extraer schema del modelo exportado)
             this.v3Connection.model('Business', require(`${basePath}/Business`).schema);
             this.v3Connection.model('BusinessSetting', require(`${basePath}/BusinessSetting`).schema);
@@ -136,7 +144,7 @@ class MigrationConfig {
             this.v3Connection.model('Banks', require(`${basePath}/Banks`).schema);
             this.v3Connection.model('Categories', require(`${basePath}/Categories`).schema);
             this.v3Connection.model('Employees', require(`${basePath}/Employees`).schema);
-            
+
             console.log('✓ Schemas V3 registrados correctamente');
         } catch (error) {
             console.error('✗ Error al registrar schemas V3:', error.message);
@@ -150,7 +158,7 @@ class MigrationConfig {
     registerV4Schemas() {
         try {
             const basePath = '../../../database/models';
-            
+
             // Registrar modelos de V4 (extraer schema del modelo exportado)
             this.v4Connection.model('Company', require(`${basePath}/Company`).schema);
             this.v4Connection.model('CompanyConfig', require(`${basePath}/CompanyConfig`).schema);
@@ -175,7 +183,7 @@ class MigrationConfig {
             this.v4Connection.model('InvoiceLines', require(`${basePath}/InvoiceLines`).schema);
             this.v4Connection.model('InvoicePayments', require(`${basePath}/InvoicePayments`).schema);
             this.v4Connection.model('TypePaymentsMode', require(`${basePath}/TypePaymentsMode`).schema);
-            
+
             console.log('✓ Schemas V4 registrados correctamente');
         } catch (error) {
             console.error('✗ Error al registrar schemas V4:', error.message);

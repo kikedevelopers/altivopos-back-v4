@@ -9,18 +9,18 @@ const schema = new mongoose.Schema({
     item_id: {
         type: mongoose.Schema.Types.ObjectId,
         ref: 'Product',
-        required: true
+        required: false // Cambiado a opcional para permitir migración de productos que no existen en V4
     },
     packaging: {
         _id: {
             type: mongoose.Schema.Types.ObjectId,
             ref: 'Product', // Hace referencia a modelo de EMBALAJE
-            required: true
+            required: false // Cambiado a opcional para permitir migración de productos sin packaging
         },
         name: {
             type: String,
             trim: true,
-            required: true,
+            required: false, // Cambiado a opcional para permitir migración de productos sin packaging
         },
     },
     name: {
