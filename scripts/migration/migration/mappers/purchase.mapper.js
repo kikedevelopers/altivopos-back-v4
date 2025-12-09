@@ -299,7 +299,7 @@ class PurchaseMapper {
             }
 
             if (!line.item_id) {
-                errors.push(`Línea ${i + 1}: El producto es requerido`);
+               // errors.push(`Línea ${i + 1}: El producto es requerido`);
             }
 
             if (!line.packaging || !line.packaging._id) {

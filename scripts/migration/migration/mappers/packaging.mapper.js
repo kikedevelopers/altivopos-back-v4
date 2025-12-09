@@ -10,7 +10,7 @@ class PackagingMapper {
      */
     createDefault(companyId) {
         const { ObjectId } = require('mongodb');
-        
+
         return {
             _id: new ObjectId(),
             company: new ObjectId(companyId),
@@ -30,13 +30,13 @@ class PackagingMapper {
             _id: packagingDoc._id,
             company: packagingDoc.business, // V3: business → V4: company
             name: packagingDoc.name || '',
-            
+
             // V3: quantity → V4: value
-            value: packagingDoc.quantity || 0,
-            
+            value: (typeof packagingDoc.quantity === 'number') ? packagingDoc.quantity : 0,
+
             // Estado
             isArchived: packagingDoc.isArchived || false
-            
+
             // NOTA: V4 NO tiene timestamps (createdAt, updatedAt)
         };
     }

@@ -5,6 +5,10 @@ const preValidator = require('./validators/pre-migration.validator');
 const postValidator = require('./validators/post-migration.validator');
 const mongoose = require('mongoose');
 
+// Constantes para filtro de fechas (últimos 3 meses: sept-dic 2025)
+const MIGRATION_START_DATE = new Date('2025-09-01T00:00:00.000Z');
+const MIGRATION_END_DATE = new Date('2025-12-07T23:59:59.999Z');
+
 /**
  * Limpia un documento de V3 eliminando todas las referencias BSON incompatibles
  * Convierte ObjectIds y otros tipos BSON a tipos JavaScript nativos
@@ -89,7 +93,7 @@ class ClientMigration {
         this.v3Connection = null;
         this.v4Connection = null;
         this.migratedCollections = [];
-        
+
         // Opciones para controlar qué fases ejecutar
         this.options = {
             startFromPhase: options.startFromPhase || 1,
@@ -112,27 +116,27 @@ class ClientMigration {
 
             // Cada fase tiene su propia transacción
             // Si falla una fase, las anteriores ya están guardadas
-            
+
             // ✅ RECONSTRUIR idMapper desde V4 (para reiniciar desde cualquier fase)
             await this.rebuildIdMapperFromV4();
-            
+
             // Ejecutar fases según configuración
             const phases = [
-                //{ num: 1, method: () => this.migratePhase1() }, // ✅ YA MIGRADO
-                //{ num: 2, method: () => this.migratePhase2() }, // ✅ YA MIGRADO  
-                //{ num: 3, method: () => this.migratePhase3() }, // ✅ YA MIGRADO
-                //{ num: 4, method: () => this.migratePhase4() }, // 🔄 REINICIAR DESDE AQUÍ
+                //{ num: 1, method: () => this.migratePhase1() },
+                //{ num: 2, method: () => this.migratePhase2() },
+                //{ num: 3, method: () => this.migratePhase3() },
+                //{ num: 4, method: () => this.migratePhase4() },
                 //{ num: 5, method: () => this.migratePhase5() },
                 { num: 6, method: () => this.migratePhase6() },
-                { num: 7, method: () => this.migratePhase7() },
-                { num: 8, method: () => this.migratePhase8() }
+                //{ num: 7, method: () => this.migratePhase7() },
+                //{ num: 8, method: () => this.migratePhase8() }
             ];
 
             for (const phase of phases) {
-                if (phase.num >= this.options.startFromPhase && 
-                    phase.num <= this.options.endAtPhase && 
+                if (phase.num >= this.options.startFromPhase &&
+                    phase.num <= this.options.endAtPhase &&
                     !this.options.skipPhases.includes(phase.num)) {
-                    
+
                     logger.info(`Ejecutando Fase ${phase.num}...`);
                     await phase.method();
                 } else {
@@ -167,7 +171,7 @@ class ClientMigration {
         try {
             logger.info('Reconstruyendo idMapper desde datos existentes en V4...');
             const { ObjectId } = require('mongodb');
-            
+
             // Mapear todas las colecciones que ya existen en V4
             const mappings = [
                 { v3Name: 'Provider', v4Model: 'Provider' },
@@ -184,18 +188,18 @@ class ClientMigration {
             ];
 
             let totalMapped = 0;
-            
+
             for (const mapping of mappings) {
                 try {
                     const ModelV4 = this.v4Connection.model(mapping.v4Model);
                     const docs = await ModelV4.find({ company: this.companyId }).select('_id').lean();
-                    
+
                     // Asumir que los IDs se conservaron (V3 _id = V4 _id)
                     for (const doc of docs) {
                         idMapper.set(mapping.v3Name, doc._id.toString(), doc._id);
                         totalMapped++;
                     }
-                    
+
                     if (docs.length > 0) {
                         logger.info(`  - ${mapping.v3Name}: ${docs.length} IDs mapeados`);
                     }
@@ -204,7 +208,7 @@ class ClientMigration {
                     logger.debug(`  - ${mapping.v3Name}: No se pudo mapear (${error.message})`);
                 }
             }
-            
+
             logger.success(`Total de IDs reconstruidos: ${totalMapped}`);
         } catch (error) {
             logger.warning('Error al reconstruir idMapper, continuando...', error.message);
@@ -441,9 +445,18 @@ class ClientMigration {
                 return;
             }
 
-            await CompanyModel.create([transformed], { session });
-            logger.success(`Empresa migrada: ${transformed.name}`);
-            this.migratedCollections.push({ v3Name: 'Business', v4Name: 'Company' });
+            // Verificación de duplicados para idempotencia
+            const existingCompany = await CompanyModel.findOne({ _id: transformed._id }).session(session);
+
+            if (existingCompany) {
+                logger.info(`Empresa existente: ${transformed.name}, saltando creación.`);
+                // Asegurar que el idMapper tiene la empresa (aunque es la misma)
+                this.migratedCollections.push({ v3Name: 'Business', v4Name: 'Company' });
+            } else {
+                await CompanyModel.create([transformed], { session });
+                logger.success(`Empresa migrada: ${transformed.name}`);
+                this.migratedCollections.push({ v3Name: 'Business', v4Name: 'Company' });
+            }
         } catch (error) {
             logger.error('Error al migrar empresa', error);
         }
@@ -484,8 +497,15 @@ class ClientMigration {
             const validation = companyConfigMapper.validate(transformed);
 
             if (validation.valid) {
-                await CompanyConfigModelV4.create([transformed], { session });
-                logger.success('Configuración de empresa migrada');
+                // Verificación de duplicados para idempotencia
+                const existingConfig = await CompanyConfigModelV4.findOne({ company: this.companyId }).session(session);
+
+                if (existingConfig) {
+                    logger.info('Configuración de empresa existente, saltando creación.');
+                } else {
+                    await CompanyConfigModelV4.create([transformed], { session });
+                    logger.success('Configuración de empresa migrada');
+                }
             } else {
                 logger.error(`Configuración omitida: ${validation.errors.join(', ')}`);
             }
@@ -600,9 +620,17 @@ class ClientMigration {
                 const validation = categoryMapper.validate(transformed);
 
                 if (validation.valid) {
-                    await CategoryModelV4.create([transformed], { session });
-                    idMapper.set('Category', category._id.toString(), transformed._id);
-                    migrated++;
+                    // Verificación de duplicados para idempotencia
+                    const existingCategory = await CategoryModelV4.findOne({ _id: transformed._id }).session(session);
+
+                    if (existingCategory) {
+                        logger.info(`Categoría existente: ${transformed.name}, saltando creación.`);
+                        idMapper.set('Category', category._id.toString(), existingCategory._id);
+                    } else {
+                        await CategoryModelV4.create([transformed], { session });
+                        idMapper.set('Category', category._id.toString(), transformed._id);
+                        migrated++;
+                    }
                 } else {
                     logger.warning(`Categoría ${category._id} (${category.name}) omitida: ${validation.errors.join(', ')}`);
                 }
@@ -619,70 +647,136 @@ class ClientMigration {
         try {
             logger.info('Migrando empaques...');
             const { ObjectId } = require('mongodb');
-            const PackagingModelV3 = this.v3Connection.db.collection('packaging');
+            const packagingCollection = this.v3Connection.db.collection('packaging');
             const PackagingModelV4 = this.v4Connection.model('Packaging');
 
-            const packagings = await PackagingModelV3.find({ business: new ObjectId(this.companyId) }).toArray();
+            // Buscar empaques en V3
+            let packagings = await packagingCollection.find({ business: new ObjectId(this.companyId) }).toArray();
+            packagings = JSON.parse(JSON.stringify(packagings));
             logger.info(`Encontrados ${packagings.length} empaques en V3`);
 
-            let migrated = 0;
+            // Verificar si existe el empaque por defecto "UNIDAD"
+            const defaultPackagingName = 'UNIDAD';
+            const existingDefaultPackaging = await PackagingModelV4.findOne({
+                company: this.companyId,
+                name: defaultPackagingName
+            }).session(session);
 
-            // Buscar si existe un paquete llamado "UNIDAD" en V3
-            const unidadPackaging = packagings.find(p =>
-                p.name && p.name.toUpperCase().trim() === 'UNIDAD'
-            );
+            if (!existingDefaultPackaging) {
+                logger.info(`No se encontró empaque "${defaultPackagingName}" en V3, creando uno por defecto...`);
+                const defaultPackaging = {
+                    _id: new ObjectId(),
+                    company: new ObjectId(this.companyId),
+                    name: defaultPackagingName,
+                    abbreviation: 'UND',
+                    value: 1,
+                    isActive: true,
+                    createdAt: new Date(),
+                    updatedAt: new Date()
+                };
 
-            if (unidadPackaging) {
-                // Si existe "UNIDAD" en V3, migrarlo primero
-                logger.info('Encontrado empaque "UNIDAD" en V3, migrándolo...');
-                const plainPackaging = cleanV3Document(unidadPackaging);
-                const transformed = packagingMapper.transform(plainPackaging);
-                const validation = packagingMapper.validate(transformed);
-
-                if (validation.valid) {
-                    await PackagingModelV4.create([transformed], { session });
-                    idMapper.set('Packaging', unidadPackaging._id.toString(), transformed._id);
-                    migrated++;
-                    logger.success('Empaque "UNIDAD" migrado desde V3');
-                } else {
-                    logger.warning(`Empaque UNIDAD de V3 inválido: ${validation.errors.join(', ')}`);
-                }
-            } else {
-                // Si no existe "UNIDAD" en V3, crearlo
-                logger.info('No se encontró empaque "UNIDAD" en V3, creando uno por defecto...');
-                const defaultPackaging = packagingMapper.createDefault(this.companyId);
                 await PackagingModelV4.create([defaultPackaging], { session });
-                idMapper.set('Packaging', 'default_unidad', defaultPackaging._id);
-                migrated++;
-                logger.success('Empaque por defecto "UNIDAD" creado');
+                idMapper.set('Packaging', 'default_unit', defaultPackaging._id);
+                logger.success(`Empaque por defecto "${defaultPackagingName}" creado`);
+            } else {
+                idMapper.set('Packaging', 'default_unit', existingDefaultPackaging._id);
+                logger.info(`Empaque por defecto "${defaultPackagingName}" ya existe`);
             }
 
-            // Migrar el resto de empaques (excluyendo "UNIDAD" si ya se migró)
-            const otherPackagings = packagings.filter(p =>
-                !p.name || p.name.toUpperCase().trim() !== 'UNIDAD'
-            );
+            // Migrar el resto de empaques
+            logger.info(`Migrando ${packagings.length} empaques adicionales...`);
 
-            if (otherPackagings.length > 0) {
-                logger.info(`Migrando ${otherPackagings.length} empaques adicionales...`);
-                for (const packaging of otherPackagings) {
+            // Detectar y manejar duplicados
+            const packagingsByName = {};
+            const duplicateNames = new Set();
+
+            // Agrupar por nombre y detectar duplicados
+            for (const packaging of packagings) {
+                const name = packaging.name || '';
+                if (packagingsByName[name]) {
+                    duplicateNames.add(name);
+                    packagingsByName[name].push(packaging);
+                } else {
+                    packagingsByName[name] = [packaging];
+                }
+            }
+
+            if (duplicateNames.size > 0) {
+                logger.info(`Encontrados ${duplicateNames.size} nombres de empaques duplicados:`);
+                for (const name of duplicateNames) {
+                    logger.info(`  - "${name}": ${packagingsByName[name].length} ocurrencias`);
+                }
+            }
+
+            // Migrar empaques uno por uno para manejar duplicados
+            let migrated = 0;
+            let skipped = 0;
+
+            for (const packaging of packagings) {
+                try {
                     const plainPackaging = cleanV3Document(packaging);
                     const transformed = packagingMapper.transform(plainPackaging);
                     const validation = packagingMapper.validate(transformed);
 
-                    if (validation.valid) {
-                        await PackagingModelV4.create([transformed], { session });
-                        idMapper.set('Packaging', packaging._id.toString(), transformed._id);
+                    if (!validation.valid) {
+                        logger.warning(`Empaque ${packaging._id} (${packaging.name}) omitido: ${validation.errors.join(', ')}`);
+                        skipped++;
+                        continue;
+                    }
+
+                    // Verificar si ya existe un empaque con el mismo nombre
+                    const existingPackaging = await PackagingModelV4.findOne({
+                        company: this.companyId,
+                        name: transformed.name
+                    }).session(session);
+
+                    if (existingPackaging) {
+                        // Si ya existe, usar ese ID para el mapeo
+                        idMapper.set('Packaging', packaging._id.toString(), existingPackaging._id);
+                        logger.info(`Empaque "${transformed.name}" ya existe, usando ID existente`);
                         migrated++;
                     } else {
-                        logger.warning(`Empaque ${packaging._id} (${packaging.name}) omitido: ${validation.errors.join(', ')}`);
+                        // Si no existe, crear nuevo
+                        const createdPackaging = await PackagingModelV4.create([transformed], { session });
+                        idMapper.set('Packaging', packaging._id.toString(), createdPackaging[0]._id);
+                        migrated++;
+                    }
+
+                    // Mostrar progreso cada 50 empaques
+                    if (migrated % 50 === 0) {
+                        logger.info(`Progreso: ${migrated}/${packagings.length} empaques migrados`);
+                    }
+                } catch (error) {
+                    if (error.code === 11000) {
+                        // Error de duplicado, intentar con nombre modificado
+                        try {
+                            const plainPackaging = cleanV3Document(packaging);
+                            const transformed = packagingMapper.transform(plainPackaging);
+
+                            // Modificar el nombre para evitar duplicados
+                            const originalName = transformed.name;
+                            transformed.name = `${originalName} (${packaging._id.toString().substring(0, 4)})`;
+
+                            const createdPackaging = await PackagingModelV4.create([transformed], { session });
+                            idMapper.set('Packaging', packaging._id.toString(), createdPackaging[0]._id);
+                            logger.info(`Empaque renombrado de "${originalName}" a "${transformed.name}" para evitar duplicados`);
+                            migrated++;
+                        } catch (retryError) {
+                            logger.error(`No se pudo migrar el empaque ${packaging._id} (${packaging.name}) incluso después de renombrarlo: ${retryError.message}`);
+                            skipped++;
+                        }
+                    } else {
+                        logger.error(`Error al migrar empaque ${packaging._id} (${packaging.name}): ${error.message}`);
+                        skipped++;
                     }
                 }
             }
 
-            logger.success(`${migrated} empaque(s) migrado(s) en total`);
-            this.migratedCollections.push({ v3Name: 'Packaging', v4Name: 'Packaging' });
+            logger.success(`${migrated}/${packagings.length} empaques migrados (${skipped} omitidos)`);
+            this.migratedCollections.push({ v3Name: 'packaging', v4Name: 'Packaging' });
         } catch (error) {
             logger.error('Error al migrar empaques', error);
+            // No lanzar el error para continuar con la migración
         }
     }
 
@@ -703,9 +797,17 @@ class ClientMigration {
                 const validation = haulierMapper.validate(transformed);
 
                 if (validation.valid) {
-                    await HauliersModelV4.create([transformed], { session });
-                    idMapper.set('Hauliers', haulier._id.toString(), transformed._id);
-                    migrated++;
+                    // Verificación de duplicados para idempotencia
+                    const existingHaulier = await HauliersModelV4.findOne({ _id: transformed._id }).session(session);
+
+                    if (existingHaulier) {
+                        logger.info(`Transportista existente: ${transformed.name}, saltando creación.`);
+                        idMapper.set('Hauliers', haulier._id.toString(), existingHaulier._id);
+                    } else {
+                        await HauliersModelV4.create([transformed], { session });
+                        idMapper.set('Hauliers', haulier._id.toString(), transformed._id);
+                        migrated++;
+                    }
                 } else {
                     logger.warning(`Transportista ${haulier._id} (${haulier.name}) omitido: ${validation.errors.join(', ')}`);
                 }
@@ -744,9 +846,36 @@ class ClientMigration {
                 const validation = providerMapper.validate(transformed);
 
                 if (validation.valid) {
-                    await ProviderModelV4.create([transformed], { session });
-                    idMapper.set('Provider', provider._id.toString(), transformed._id);
-                    migrated++;
+                    // Verificación de duplicados para idempotencia (clave compuesta unique: company + name)
+                    const existingProvider = await ProviderModelV4.findOne({
+                        company: transformed.company,
+                        name: transformed.name
+                    }).session(session);
+
+                    if (existingProvider) {
+                        logger.info(`Proveedor existente: ${transformed.name}, saltando creación.`);
+                        idMapper.set('Provider', provider._id.toString(), existingProvider._id);
+                    } else {
+                        try {
+                            await ProviderModelV4.create([transformed], { session });
+                            idMapper.set('Provider', provider._id.toString(), transformed._id);
+                            migrated++;
+                        } catch (e) {
+                            if (e.code === 11000) {
+                                logger.warning(`Proveedor duplicado encontrado al insertar: ${transformed.name} - ${e.message}`);
+                                // Intentar recuperar el existente si falló por carrera
+                                const retryExisting = await ProviderModelV4.findOne({
+                                    company: transformed.company,
+                                    name: transformed.name
+                                }).session(session);
+                                if (retryExisting) {
+                                    idMapper.set('Provider', provider._id.toString(), retryExisting._id);
+                                }
+                            } else {
+                                throw e;
+                            }
+                        }
+                    }
                 } else {
                     logger.warning(`Proveedor ${provider._id} (${provider.name}) omitido: ${validation.errors.join(', ')}`);
                 }
@@ -815,9 +944,18 @@ class ClientMigration {
                     }
                 }
 
-                await CustomerModelV4.create([transformed], { session });
-                idMapper.set('Customer', customer._id.toString(), transformed._id);
-                migrated++;
+                // Verificación de duplicados para idempotencia
+                const existingCustomer = await CustomerModelV4.findOne({ _id: transformed._id }).session(session);
+
+                if (existingCustomer) {
+                    logger.info(`Cliente existente: ${transformed.name}, saltando creación.`);
+                    idMapper.set('Customer', customer._id.toString(), existingCustomer._id);
+                    migrated++;
+                } else {
+                    await CustomerModelV4.create([transformed], { session });
+                    idMapper.set('Customer', customer._id.toString(), transformed._id);
+                    migrated++;
+                }
             }
 
             logger.success(`${migrated}/${customers.length} clientes migrados`);
@@ -887,9 +1025,19 @@ class ClientMigration {
                 const validation = productMapper.validate(transformed);
 
                 if (validation.valid) {
-                    await ProductModelV4.create([transformed], { session });
-                    idMapper.set('Product', product._id.toString(), transformed._id);
-                    migrated++;
+                    // Verificación de duplicados para idempotencia
+                    const existingProduct = await ProductModelV4.findOne({ _id: transformed._id }).session(session);
+
+                    if (existingProduct) {
+                        logger.info(`Producto existente: ${transformed.name} (${transformed._id}), saltando creación.`);
+                        idMapper.set('Product', product._id.toString(), existingProduct._id);
+                        migrated++;
+                    } else {
+                        await ProductModelV4.create([transformed], { session });
+                        idMapper.set('Product', product._id.toString(), transformed._id);
+                        migrated++;
+                    }
+
                     try {
                         if (product && product.compound && product.productParent) {
                             let units = 1;
@@ -1016,7 +1164,7 @@ class ClientMigration {
         }
     }
 
-// ...
+    // ...
     async migratePurchases(session) {
         try {
             logger.info('Migrando compras...');
@@ -1026,8 +1174,50 @@ class ClientMigration {
             const PurchaseModelV4 = this.v4Connection.model('Purchase');
             const PurchaseLineModelV4 = this.v4Connection.model('PurchaseLine');
 
-            const purchases = await PurchasesModelV3.find({ business: new ObjectId(this.companyId) }).toArray();
-            logger.info(`Encontradas ${purchases.length} compras`);
+            // Diagnóstico: Mostrar companyId y query
+            logger.info(`CompanyId: ${this.companyId} (tipo: ${typeof this.companyId})`);
+            logger.info(`ObjectId convertido: ${new ObjectId(this.companyId).toString()}`);
+
+            // Contar total sin filtro de fecha
+            const totalCount = await PurchasesModelV3.countDocuments({ business: new ObjectId(this.companyId) });
+            logger.info(`Total de compras para esta empresa (sin filtro de fecha): ${totalCount}`);
+
+            const query = {
+                business: new ObjectId(this.companyId),
+                createdAt: { $gte: MIGRATION_START_DATE, $lte: MIGRATION_END_DATE }
+            };
+            logger.info(`Query de filtro: ${JSON.stringify(query, null, 2)}`);
+
+            const purchases = await PurchasesModelV3.find(query).toArray();
+            logger.info(`Encontradas ${purchases.length} compras en el período ${MIGRATION_START_DATE.toISOString().split('T')[0]} a ${MIGRATION_END_DATE.toISOString().split('T')[0]}`);
+
+            // Si no encuentra nada, mostrar rango de fechas real
+            if (purchases.length === 0 && totalCount > 0) {
+                logger.warning('No se encontraron compras en el rango de fechas. Verificando rango real...');
+
+                // Mostrar información de conexión
+                logger.info(`Base de datos V3: ${this.v3Connection.db.databaseName}`);
+                logger.info(`Colección: purchases`);
+
+                // Obtener algunos registros de muestra para verificar las fechas
+                const sampleRecords = await PurchasesModelV3.find({ business: new ObjectId(this.companyId) })
+                    .sort({ createdAt: -1 })
+                    .limit(5)
+                    .toArray();
+
+                logger.info(`Mostrando 5 registros más recientes:`);
+                sampleRecords.forEach((record, index) => {
+                    logger.info(`  ${index + 1}. ID: ${record._id}, Fecha: ${record.createdAt}, Total: ${record.total}`);
+                });
+
+                const dateRange = await PurchasesModelV3.aggregate([
+                    { $match: { business: new ObjectId(this.companyId) } },
+                    { $group: { _id: null, minDate: { $min: '$createdAt' }, maxDate: { $max: '$createdAt' } } }
+                ]).toArray();
+                if (dateRange.length > 0) {
+                    logger.info(`Rango real de fechas en V3: ${dateRange[0].minDate} a ${dateRange[0].maxDate}`);
+                }
+            }
 
             let migrated = 0;
             let linesCreated = 0;
@@ -1080,9 +1270,18 @@ class ClientMigration {
                         // Agregar las referencias de las líneas a la compra
                         transformedPurchase.purchase_lines = createdLineIds;
 
-                        // Crear la compra
-                        await PurchaseModelV4.create([transformedPurchase], { session: purchaseSession });
-                        idMapper.set('Purchase', purchase._id.toString(), transformedPurchase._id);
+                        // Verificar si la compra ya existe
+                        const existingPurchase = await PurchaseModelV4.findOne({ _id: transformedPurchase._id }).session(purchaseSession);
+                        
+                        if (existingPurchase) {
+                            // Si ya existe, actualizar el idMapper y continuar
+                            logger.info(`Compra ${purchase._id} ya existe en V4, saltando creación`);
+                            idMapper.set('Purchase', purchase._id.toString(), existingPurchase._id);
+                        } else {
+                            // Crear la compra
+                            await PurchaseModelV4.create([transformedPurchase], { session: purchaseSession });
+                            idMapper.set('Purchase', purchase._id.toString(), transformedPurchase._id);
+                        }
                         migrated++;
                     });
 
@@ -1119,11 +1318,14 @@ class ClientMigration {
             const TypePaymentsModeModelV4 = this.v4Connection.model('TypePaymentsMode');
             const UsersModelV4 = this.v4Connection.model('Users');
 
-            const payments = await PurchasePaymentHistoryModelV3.find({ business: new ObjectId(this.companyId) }).toArray();
-            logger.info(`Encontrados ${payments.length} pagos de compras`);
+            const payments = await PurchasePaymentHistoryModelV3.find({
+                business: new ObjectId(this.companyId),
+                createdAt: { $gte: MIGRATION_START_DATE, $lte: MIGRATION_END_DATE }
+            }).toArray();
+            logger.info(`Encontrados ${payments.length} pagos de compras en el período filtrado`);
 
             // Obtener método de pago por defecto (Efectivo)
-            let defaultPaymentMethod = await TypePaymentsModeModelV4.findOne({ 
+            let defaultPaymentMethod = await TypePaymentsModeModelV4.findOne({
                 $or: [
                     { name: 'Efectivo' },
                     { value: 'cash' },
@@ -1149,7 +1351,7 @@ class ClientMigration {
 
             let migrated = 0;
             const PurchaseModelV4 = this.v4Connection.model('Purchase');
-            
+
             for (const payment of payments) {
                 const plainPayment = cleanV3Document(payment);
                 const transformed = purchasePaymentMapper.transform(plainPayment, defaultPaymentMethod, defaultUser);
@@ -1159,7 +1361,7 @@ class ClientMigration {
                     // Crear el pago
                     await PurchasePaymentsModelV4.create([transformed], { session });
                     idMapper.set('PurchasePayment', payment._id.toString(), transformed._id);
-                    
+
                     // ✅ ACTUALIZAR LA COMPRA: Agregar el pago al array purchase_payments
                     if (transformed.purchase_id) {
                         try {
@@ -1172,7 +1374,7 @@ class ClientMigration {
                             logger.warning(`No se pudo actualizar compra ${transformed.purchase_id} con pago ${transformed._id}: ${updateError.message}`);
                         }
                     }
-                    
+
                     migrated++;
                 } else {
                     logger.warning(`Pago ${payment._id} omitido: ${validation.errors.join(', ')}`);
@@ -1200,8 +1402,29 @@ class ClientMigration {
             const InvoicesModelV4 = this.v4Connection.model('Invoices');
             const InvoiceLinesModelV4 = this.v4Connection.model('InvoiceLines');
 
-            const sales = await SaleModelV3.find({ business: new ObjectId(this.companyId) }).toArray();
-            logger.info(`Encontradas ${sales.length} ventas`);
+            // Diagnóstico: Contar total sin filtro de fecha
+            const totalSales = await SaleModelV3.countDocuments({ business: new ObjectId(this.companyId) });
+            logger.info(`Total de ventas para esta empresa (sin filtro de fecha): ${totalSales}`);
+
+            const salesQuery = {
+                business: new ObjectId(this.companyId),
+                createdAt: { $gte: MIGRATION_START_DATE, $lte: MIGRATION_END_DATE }
+            };
+
+            const sales = await SaleModelV3.find(salesQuery).toArray();
+            logger.info(`Encontradas ${sales.length} ventas en el período ${MIGRATION_START_DATE.toISOString().split('T')[0]} a ${MIGRATION_END_DATE.toISOString().split('T')[0]}`);
+
+            // Si no encuentra nada, mostrar rango de fechas real
+            if (sales.length === 0 && totalSales > 0) {
+                logger.warning('No se encontraron ventas en el rango de fechas. Verificando rango real...');
+                const dateRange = await SaleModelV3.aggregate([
+                    { $match: { business: new ObjectId(this.companyId) } },
+                    { $group: { _id: null, minDate: { $min: '$createdAt' }, maxDate: { $max: '$createdAt' } } }
+                ]).toArray();
+                if (dateRange.length > 0) {
+                    logger.info(`Rango real de fechas en V3: ${dateRange[0].minDate} a ${dateRange[0].maxDate}`);
+                }
+            }
 
             let migrated = 0;
 
@@ -1362,8 +1585,11 @@ class ClientMigration {
             const InvoicePaymentsModelV4 = this.v4Connection.model('InvoicePayments');
             const InvoicesModelV4 = this.v4Connection.model('Invoices');
 
-            const payments = await SalesCreditHistoryModelV3.find({ business: new ObjectId(this.companyId) }).toArray();
-            logger.info(`Encontrados ${payments.length} pagos de ventas`);
+            const payments = await SalesCreditHistoryModelV3.find({
+                business: new ObjectId(this.companyId),
+                createdAt: { $gte: MIGRATION_START_DATE, $lte: MIGRATION_END_DATE }
+            }).toArray();
+            logger.info(`Encontrados ${payments.length} pagos de ventas en el período filtrado`);
 
             // Obtener método de pago por defecto (Efectivo)
             const TypePaymentsModeModelV4 = this.v4Connection.model('TypePaymentsMode');
@@ -1534,6 +1760,116 @@ class ClientMigration {
         }
     }
 
+    // NOTA: La implementación correcta de migratePhase3 ya está definida arriba (líneas 310-323)
+    // Esta segunda definición ha sido comentada para evitar conflictos
+    async _migratePhase3_OLD() {
+        try {
+            logger.info('Migrando proveedores (fase 3)...');
+
+            // Como los proveedores ya fueron migrados en la fase 2, obtenemos los proveedores de V4
+            const providersV4 = await this.v4Connection.model('Provider').find({
+                company: this.companyId
+            }).lean();
+
+            logger.info(`Encontrados ${providersV4.length} proveedores ya migrados en V4`);
+
+            // Crear un proveedor por defecto para compras sin proveedor
+            let defaultProviderId = null;
+            try {
+                // Verificar si ya existe un proveedor por defecto
+                const existingDefaultProvider = await this.v4Connection.model('Provider').findOne({
+                    company: this.companyId,
+                    name: 'PROVEEDOR POR DEFECTO'
+                });
+
+                if (existingDefaultProvider) {
+                    defaultProviderId = existingDefaultProvider._id;
+                    logger.info(`Proveedor por defecto ya existe con ID: ${defaultProviderId}`);
+                } else {
+                    // Obtener el primer usuario de la empresa para usar como created_by
+                    const firstUser = await this.v4Connection.model('Users').findOne({ company: this.companyId });
+
+                    if (!firstUser) {
+                        logger.warning('No se encontró ningún usuario para asignar como creador del proveedor por defecto');
+                        throw new Error('Se requiere un usuario para crear el proveedor por defecto');
+                    }
+
+                    // Crear proveedor por defecto
+                    const defaultProvider = new (this.v4Connection.model('Provider'))({
+                        company: this.companyId,
+                        name: 'PROVEEDOR POR DEFECTO',
+                        identification: 'N/A',
+                        address: 'N/A',
+                        created_by: {
+                            _id: firstUser._id,
+                            name: firstUser.name || 'Usuario Sistema'
+                        },
+                        isArchived: false,
+                        createdAt: new Date(),
+                        updatedAt: new Date()
+                    });
+
+                    const savedDefaultProvider = await defaultProvider.save();
+                    defaultProviderId = savedDefaultProvider._id;
+                    logger.info(`Creado proveedor por defecto con ID: ${defaultProviderId}`);
+                }
+
+                // Guardar el ID del proveedor por defecto para usarlo en la fase 4
+                global.defaultProviderId = defaultProviderId;
+
+            } catch (error) {
+                logger.error(`Error al crear proveedor por defecto: ${error.message}`);
+            }
+
+            // Crear mapeo de proveedores usando los que ya existen en V4
+            const providerMappings = {};
+
+            // Recorrer los proveedores ya migrados en V4
+            for (const provider of providersV4) {
+                // Si tiene originalId, usarlo para el mapeo
+                if (provider.originalId) {
+                    providerMappings[provider.originalId] = provider._id;
+                }
+            }
+
+            // Guardar el mapeo de proveedores para usarlo en la fase 4
+            global.providerMappings = providerMappings;
+
+            logger.success(`Procesados ${Object.keys(providerMappings).length} mapeos de proveedores`);
+            logger.success(`Proveedor por defecto ID: ${defaultProviderId || 'No creado'}`);
+
+            // No añadir a migratedCollections porque ya se migró en fase 2
+        } catch (error) {
+            logger.error('Error al procesar proveedores en fase 3', error);
+        }
+    }
+
+    async migratePhase4() {
+        const session = await this.v4Connection.startSession();
+        try {
+            logger.info('='.repeat(80));
+            logger.info('FASE 4: MIGRANDO COMPRAS');
+            logger.info('='.repeat(80));
+
+            // Usar withTransaction para asegurar consistencia si es posible,
+            // o simplemente pasar la sesión si los métodos manejan sus propias transacciones internas.
+            // Dado que migratePurchases itera, pasar la sesión permite que todo sea atómico O 
+            // que use la sesión para operaciones.
+            // Si es muy grande, podría fallar. Vamos a intentar sin transacción global única gigante,
+            // pero pasando la sesión por si acaso.
+
+            await this.migratePurchases(session);
+            await this.migratePurchasePayments(session);
+
+            logger.success('FASE 4 COMPLETADA');
+        } catch (error) {
+            logger.error('Error en Fase 4', error);
+            throw error;
+        } finally {
+            await session.endSession();
+        }
+    }
+
     async migrateRoles(session) {
         try {
             logger.info('Migrando roles...');
@@ -1615,7 +1951,16 @@ class ClientMigration {
             ];
 
             // Crear roles por defecto
-            await RolesModelV4.insertMany(defaultRoles, { session });
+            // Crear roles por defecto (verificando existencia individualmente)
+            let createdDefaultRoles = 0;
+            for (const role of defaultRoles) {
+                const existingDefaultRole = await RolesModelV4.findOne({ _id: role._id }).session(session);
+                if (!existingDefaultRole) {
+                    await RolesModelV4.create([role], { session });
+                    createdDefaultRoles++;
+                }
+            }
+            logger.info(`${createdDefaultRoles} roles por defecto creados (nuevos)`);
 
             // Guardar el ID del rol Vendedor para usarlo como default en empleados
             const sellerRole = defaultRoles.find(r => r.internalName === 'seller');
@@ -1635,9 +1980,17 @@ class ClientMigration {
                 const validation = roleMapper.validate(transformed);
 
                 if (validation.valid) {
-                    await RolesModelV4.create([transformed], { session });
-                    idMapper.set('Role', role._id.toString(), transformed._id);
-                    migrated++;
+                    // Verificación de duplicados para idempotencia
+                    const existingRole = await RolesModelV4.findOne({ _id: transformed._id }).session(session);
+
+                    if (existingRole) {
+                        logger.info(`Rol existente: ${transformed.name}, saltando creación.`);
+                        idMapper.set('Role', role._id.toString(), existingRole._id);
+                    } else {
+                        await RolesModelV4.create([transformed], { session });
+                        idMapper.set('Role', role._id.toString(), transformed._id);
+                        migrated++;
+                    }
                 } else {
                     logger.warning(`Rol ${role._id} (${role.name}) omitido: ${validation.errors.join(', ')}`);
                 }
@@ -1686,9 +2039,17 @@ class ClientMigration {
                 const validation = employeeMapper.validate(transformed);
 
                 if (validation.valid) {
-                    await EmployeesModelV4.create([transformed], { session });
-                    idMapper.set('Employees', employee._id.toString(), transformed._id);
-                    migrated++;
+                    // Verificación de duplicados para idempotencia
+                    const existingEmployee = await EmployeesModelV4.findOne({ _id: transformed._id }).session(session);
+
+                    if (existingEmployee) {
+                        logger.info(`Empleado existente: ${transformed.name}, saltando creación.`);
+                        idMapper.set('Employees', employee._id.toString(), existingEmployee._id);
+                    } else {
+                        await EmployeesModelV4.create([transformed], { session });
+                        idMapper.set('Employees', employee._id.toString(), transformed._id);
+                        migrated++;
+                    }
                 } else {
                     logger.warning(`Empleado ${employee._id} (${employee.name}) omitido: ${validation.errors.join(', ')}`);
                 }
