@@ -12,7 +12,8 @@ module.exports = class ValidateVariableExpense {
             extend: {
                 description: z.string({ message: "La descripción del gasto es requerida." }).trim().min(MAX_LENGTH_DESCRIPTION_CHARACTER, { message: `El detalle del gasto debe contener al menos ${MAX_LENGTH_DESCRIPTION_CHARACTER} caracteres.` }),
                 amount: z.number({ message: "El monto del gasto es requerido." }).refine((value) => (value > 0),{ message: "El monto del gasto debe ser superior a $ 0" }),
-                source: z.any().refine(value => (isValidObjectId(value) === true), { message: "El origen del gasto es requerido." } )
+                source: z.any().refine(value => (isValidObjectId(value) === true), { message: "El origen del gasto es requerido." } ),
+                tag: z.string().trim().optional(),
             }
         })
 

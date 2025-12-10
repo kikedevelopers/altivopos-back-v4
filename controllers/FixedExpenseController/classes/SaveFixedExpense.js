@@ -16,6 +16,7 @@ module.exports = class SaveFixedExpense {
                 fixed_expense_id: z.any().optional().refine(v => (v === undefined || isValidObjectId(v)), { message: 'El identificador del gasto fijo es inválido.' }),
                 name: z.string({ message: 'El nombre es requerido.' }).min(1, { message: 'El nombre no puede estar vacío.' }),
                 base_amount: z.number({ message: 'El monto base es requerido.' }).min(0, { message: 'El monto base no puede ser negativo.' }),
+                tag: z.string().trim().optional(),
             }
         })
 
@@ -31,7 +32,7 @@ module.exports = class SaveFixedExpense {
             if (!this.session) await session.startTransaction()
 
             const data = this.validate(payload)
-            const { user, company_id, fixed_expense_id, name, base_amount } = payload
+            const { user, company_id, fixed_expense_id, name, base_amount, tag } = payload
             const company = this.Validation.oid(company_id, 'El identificador de la empresa es requerido.')
 
             let fixed_expense
@@ -43,6 +44,7 @@ module.exports = class SaveFixedExpense {
                     {
                         name,
                         base_amount,
+                        tag,
                     },
                     { new: true, session }
                 ).lean()
@@ -51,6 +53,7 @@ module.exports = class SaveFixedExpense {
                 const created = await this.model_fixed_expense.create([{
                     name,
                     base_amount,
+                    tag,
                     company,
                     created_by: { _id: user?._id, name: user?.name },
                 }], { session })

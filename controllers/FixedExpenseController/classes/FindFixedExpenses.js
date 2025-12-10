@@ -22,9 +22,10 @@ module.exports = class FindFixedExpenses {
             }
 
             // Get all expenses
+            const archivedFlag = (archived === 1 || archived === '1' || archived === true || archived === 'true')
             const filter = {
                 company,
-                isArchived: archived === 0 ? false : true
+                isArchived: archivedFlag,
             }
 
             const expenses = await this.model_fixed_expense
