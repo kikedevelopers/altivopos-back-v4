@@ -11,6 +11,11 @@ const schema = new mongoose.Schema({
         min: 0,
         required: true,
     },
+    tag: {
+        type: String,
+        trim: true,
+        default: undefined,
+    },
     isArchived: {
         type: Boolean,
         required: true,

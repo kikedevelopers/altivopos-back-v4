@@ -75,6 +75,7 @@ module.exports = class SaveShipping {
           source,
           company_id: company,
           user,
+          tag: 'Domicilio',
         }
 
         const saveVariableExpense = new this.SaveVariableExpense({ session })
