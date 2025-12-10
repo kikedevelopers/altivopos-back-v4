@@ -15,4 +15,9 @@ module.exports = class GetShipping {
       return row
     } catch (error) { throw error }
   }
+
+  // Alias para compatibilidad con DeliveryController.ShippingByInvoice
+  async exec(payload) {
+    return this.byInvoice(payload)
+  }
 }

@@ -3,7 +3,7 @@ const mongoose = require("mongoose");
 const schema = new mongoose.Schema({
   invoice: {
     type: mongoose.Schema.Types.ObjectId,
-    ref: 'Invoices',
+    ref: 'Invoice',
     required: true,
   },
   delivery: {

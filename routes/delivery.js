@@ -78,4 +78,14 @@ router.get('/GetInvoiceShipping/:invoice_id', /* requirePermissions(['view_sales
   } catch (error) { throw error }
 })
 
+// Listar envíos paginados por rango de fechas
+router.get('/ListShippings', /* requirePermissions(['view_reports','view_sales'], { mode: 'any' }), */ async (req, res) => {
+  try {
+    const queries = req.query
+    const { company_id } = routeLocals(req)
+    const resp = await DeliveryController.ListShippings({ company_id, ...queries })
+    res.status(200).json(SuccessResponse({ message: 'Envíos obtenidos exitosamente.', payload: resp }))
+  } catch (error) { throw error }
+})
+
 module.exports = router
