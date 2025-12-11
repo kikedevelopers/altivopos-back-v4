@@ -16,7 +16,6 @@ const privates = [
     require('./super'),
     require('./financial_management'),
     require('./variable_expenses'),
-    require('./fixed_expenses'),
     require('./utils'),
     require('./providers'),
     require('./purchase'),

@@ -8,7 +8,7 @@ const schema = new mongoose.Schema({
     },
     type: {
         type: String,
-        enum: ["group", "business_type", "customer_type", "zone"],
+        enum: ["group", "business_type", "customer_type", "zone", "expense_tag"],
         required: true,
         trim: true,
     },
