@@ -615,36 +615,69 @@ module.exports = class Invoicing {
         const InvoiceModel = require('../../../database/models/Invoices')
         const Validation = require('../../../classes/Validation')
         const dayjs = require('dayjs')
+        const customParseFormat = require('dayjs/plugin/customParseFormat')
+        dayjs.extend(customParseFormat)
         try {
-            let { company_id, min_date, max_date, filter_user_id, customer_id } = (payload || {})
+            let { company_id, min_date, max_date, filter_user_id, seller_id, customer_id, status, page = 1, limit = 50, invoice_number } = (payload || {})
 
             company_id = Validation.oid(company_id, "El identificador de la empresa es requerido.")
-            if (filter_user_id) {
-                filter_user_id = Validation.oid(filter_user_id, "El identificador del usuario no es válido.")
-            }
+            // compatibilidad: frontend envía seller_id; backend histórico usa filter_user_id
+            if (!filter_user_id && seller_id) filter_user_id = seller_id
+            if (filter_user_id) filter_user_id = Validation.oid(filter_user_id, "El identificador del usuario no es válido.")
             if (customer_id) {
                 customer_id = Validation.oid(customer_id, "El identificador del cliente no es válido.")
             }
 
-            // Set default date range if not provided (last 30 days)
-            // Si se está filtrando por customer_id y no se proporcionan fechas, no aplicar filtro de fechas
+            page = Number(page || 1)
+            limit = Number(limit || 50)
+            if (!Number.isFinite(page) || page < 1) page = 1
+            if (!Number.isFinite(limit) || limit < 1) limit = 50
+            if (limit > 200) limit = 200
+
+            // Solo filtrar por fecha si el usuario envía min_date o max_date
             let endDate = null
             let startDate = null
 
-            if (max_date || min_date || !customer_id) {
-                endDate = max_date ? dayjs(max_date, "DD-MM-YYYY").hour(23).minute(59).second(59).millisecond(999).toDate() : dayjs().hour(23).minute(59).second(59).millisecond(999).toDate()
-                startDate = min_date ? dayjs(min_date, "DD-MM-YYYY").hour(0).minute(0).second(0).millisecond(0).toDate() : dayjs().subtract(30, 'day').hour(0).minute(0).second(0).millisecond(0).toDate()
+            if (max_date || min_date) {
+                const endCandidate = max_date ? dayjs(max_date, "DD-MM-YYYY", true) : dayjs()
+                const startCandidate = min_date ? dayjs(min_date, "DD-MM-YYYY", true) : endCandidate.subtract(30, 'day')
+
+                if (max_date && !endCandidate.isValid()) throw new Error('Formato de fecha final inválido. Use DD-MM-YYYY')
+                if (min_date && !startCandidate.isValid()) throw new Error('Formato de fecha inicial inválido. Use DD-MM-YYYY')
+
+                endDate = endCandidate.hour(23).minute(59).second(59).millisecond(999).toDate()
+                startDate = startCandidate.hour(0).minute(0).second(0).millisecond(0).toDate()
             }
 
-            // Find all credit invoices within date range
-            const creditInvoices = await InvoiceModel.find({
+            const todayStart = dayjs().hour(0).minute(0).second(0).millisecond(0).toDate()
+
+            const parsedInvoiceNumber = (invoice_number !== undefined && invoice_number !== null && String(invoice_number).trim() !== '')
+                ? Number(String(invoice_number).trim())
+                : null
+
+            // base query
+            const query = {
                 company: company_id,
                 'credit_info.is_credit': true,
                 isArchived: false,
                 ...(startDate && endDate ? { createdAt: { $gte: startDate, $lte: endDate } } : {}),
                 ...(filter_user_id ? { $or: [{ created_by: filter_user_id }, { 'created_by._id': filter_user_id }] } : {}),
                 ...(customer_id ? { customer: customer_id } : {}),
-            })
+                ...(Number.isFinite(parsedInvoiceNumber) ? { $or: [{ order_number: parsedInvoiceNumber }, { remission_number: parsedInvoiceNumber }] } : {}),
+                ...(status === 'overdue' ? { 'credit_info.expiration_date': { $lt: todayStart } } : {}),
+                ...(status === 'current' ? {
+                    $or: [
+                        { 'credit_info.expiration_date': { $gte: todayStart } },
+                        { 'credit_info.expiration_date': { $exists: false } },
+                        { 'credit_info.expiration_date': null },
+                    ]
+                } : {}),
+            }
+
+            const total_items = await InvoiceModel.countDocuments(query)
+
+            // Find credit invoices within date range (paginated)
+            const creditInvoices = await InvoiceModel.find(query)
                 .populate({
                     path: 'customer',
                     select: 'name identification_number'
@@ -659,10 +692,12 @@ module.exports = class Invoicing {
                     select: 'amount'
                 })
                 .sort({ createdAt: -1 })
+                .skip((page - 1) * limit)
+                .limit(limit)
                 .lean()
 
             // Process each invoice to calculate payments and status
-            const processedInvoices = creditInvoices.map(invoice => {
+            let processedInvoices = creditInvoices.map(invoice => {
                 const totalPayments = (invoice.invoice_payments || []).reduce((sum, payment) => sum + (payment.amount || 0), 0)
                 const balance = Math.max(0, invoice.total - totalPayments)
                 const isOverdue = invoice.credit_info?.expiration_date
@@ -700,6 +735,12 @@ module.exports = class Invoicing {
                     total_invoices: processedInvoices.length,
                     overdue_invoices: overdueCount,
                     current_invoices: currentCount
+                },
+                pagination: {
+                    page,
+                    limit,
+                    total_items,
+                    total_pages: Math.max(1, Math.ceil(total_items / limit)),
                 },
                 invoices: processedInvoices.map(invoice => ({
                     ...invoice,
