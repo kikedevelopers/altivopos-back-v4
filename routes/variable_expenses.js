@@ -26,6 +26,31 @@ router.post('/SaveExpense', requirePermissions(['register_expenses','manage_cash
     }
 })
 
+router.post('/UpdateExpense', requirePermissions(['register_expenses','manage_cash'], { mode: 'any' }), async (req, res) => {
+    try {
+        const body = req.body
+        const { user, company_id, is_employee, user_type } = routeLocals(req)
+        const role_privileges = req?.locals?.role_privileges || null
+
+        const isAdminLike = (!is_employee && ['super','admin','development'].includes(user_type)) || role_privileges === 'all'
+
+        const resp = await VariableExpenseController.updateExpense({
+            ...body,
+            user,
+            company_id,
+            is_admin_like: isAdminLike,
+        })
+
+        res.status(201).json(SuccessResponse({
+            message: 'Gasto actualizado exitosamente.',
+            payload: resp
+        }))
+
+    } catch (error) {
+        throw error
+    }
+})
+
 router.get('/GetVariableExpenses', requirePermissions(['view_finances','view_reports'], { mode: 'any' }), async (req, res) => {
     try {
         const { user, company_id, is_employee, user_type } = routeLocals(req)

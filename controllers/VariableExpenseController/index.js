@@ -8,6 +8,13 @@ module.exports = {
             throw error
         }
     },
+    updateExpense: async (payload) => {
+        try {
+            return await VariableExpense.update(payload)
+        } catch (error) {
+            throw error
+        }
+    },
     getExpenses: async (payload) => {
         try {
             return await VariableExpense.getAll(payload)
