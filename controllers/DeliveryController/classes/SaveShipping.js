@@ -11,6 +11,15 @@ module.exports = class SaveShipping {
     this.SaveVariableExpense = require('../../VariableExpenseController/classes/SaveVariableExpense')
   }
 
+  async buildExpenseDescription({ session, delivery_id, invoice_id }) {
+    const delivery = await this.delivery_model.findById(delivery_id).session(session).select('name').lean()
+    const invoice = await this.invoice_model.findById(invoice_id).session(session).select('remission_number order_number').lean()
+
+    const deliveryName = delivery?.name || 'Desconocido'
+    const invoiceNumber = invoice?.remission_number || invoice?.order_number || 'N/A'
+    return `Envío a domicilio ${deliveryName}, remisión ${invoiceNumber}`
+  }
+
   validate(payload) {
     const { z } = require('zod')
     const isValidObjectId = this.mongoose.isValidObjectId
@@ -43,6 +52,7 @@ module.exports = class SaveShipping {
       if (!this.session) await session.startTransaction()
       const data = this.validate(payload)
       const { user, company_id, payer_mode, amount, source } = payload
+      const safeUser = user ? { ...user, full_name: (user?.full_name || user?.name || user?.fullName || '').toString() } : user
       const company = this.Validation.oid(company_id, 'El identificador de la empresa es requerido.')
 
       // Crear registro de envío
@@ -50,7 +60,7 @@ module.exports = class SaveShipping {
         invoice: data.invoice,
         delivery: data.delivery,
         company: company,
-        created_by: { _id: user?._id, name: user?.name },
+        created_by: { _id: safeUser?._id, name: (safeUser?.full_name || safeUser?.name) },
         payer_mode,
         amount,
         balance: amount,
@@ -59,13 +69,7 @@ module.exports = class SaveShipping {
 
       // Si paga en caja, crear gasto variable
       if (payer_mode === 'cash' && amount > 0 && source) {
-        // Obtener información del delivery y la factura para la descripción
-        const delivery = await this.delivery_model.findById(data.delivery).session(session).select('name').lean()
-        const invoice = await this.invoice_model.findById(data.invoice).session(session).select('remission_number order_number').lean()
-
-        const deliveryName = delivery?.name || 'Desconocido'
-        const invoiceNumber = invoice?.remission_number || invoice?.order_number || 'N/A'
-        const description = `Envío a domicilio ${deliveryName}, remisión ${invoiceNumber}`
+        const description = await this.buildExpenseDescription({ session, delivery_id: data.delivery, invoice_id: data.invoice })
 
         // Crear gasto variable (esto creará automáticamente el movimiento)
         const expensePayload = {
@@ -74,12 +78,21 @@ module.exports = class SaveShipping {
           balance: amount,
           source,
           company_id: company,
-          user,
+          user: safeUser,
           tag: 'Domicilio',
         }
 
         const saveVariableExpense = new this.SaveVariableExpense({ session })
-        await saveVariableExpense.exec(expensePayload)
+        const expense = await saveVariableExpense.exec(expensePayload)
+
+        const expenseId = expense?._id || null
+        if (expenseId) {
+          shipping = await this.shipping_model.findOneAndUpdate(
+            { _id: shipping._id, company },
+            { $set: { variable_expense: expenseId } },
+            { new: true }
+          ).session(session).lean()
+        }
       }
 
       if (!this.session) { await session.commitTransaction(); committed = true }

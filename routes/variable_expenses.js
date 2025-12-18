@@ -10,6 +10,7 @@ router.post('/SaveExpense', requirePermissions(['register_expenses','manage_cash
         const body = req.body
         const { user, company_id } = routeLocals(req)
 
+
         const resp = await VariableExpenseController.saveExpense({
             ...body,
             user,
@@ -30,13 +31,14 @@ router.post('/UpdateExpense', requirePermissions(['register_expenses','manage_ca
     try {
         const body = req.body
         const { user, company_id, is_employee, user_type } = routeLocals(req)
+        const safeUser = user ? { ...user, full_name: (user?.full_name || user?.name || user?.fullName || '').toString() } : user
         const role_privileges = req?.locals?.role_privileges || null
 
         const isAdminLike = (!is_employee && ['super','admin','development'].includes(user_type)) || role_privileges === 'all'
 
         const resp = await VariableExpenseController.updateExpense({
             ...body,
-            user,
+            user: safeUser,
             company_id,
             is_admin_like: isAdminLike,
         })

@@ -6,6 +6,11 @@ const schema = new mongoose.Schema({
     ref: 'Invoice',
     required: true,
   },
+  variable_expense: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'VariableExpense',
+    default: null,
+  },
   delivery: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'Delivery',

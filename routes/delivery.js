@@ -68,6 +68,30 @@ router.post('/SaveDeliveryShipping', /* requirePermissions(['manage_cash','view_
   } catch (error) { throw error }
 })
 
+// Actualizar envío (editar domicilio)
+router.post('/UpdateDeliveryShipping/:shipping_id', /* requirePermissions(['manage_cash','view_sales'], { mode: 'any' }), */ async (req, res) => {
+  try {
+    const body = req.body
+    const { shipping_id } = req.params
+    const { company_id, user } = routeLocals(req)
+    const resp = await DeliveryController.UpdateShipping({ ...body, shipping_id, company_id, user })
+    res.status(200).json(SuccessResponse({ message: 'Envío actualizado exitosamente.', payload: resp }))
+  } catch (error) { throw error }
+})
+
+// Archivar / recuperar envío
+router.post('/ArchiveDeliveryShipping/:shipping_id', /* requirePermissions(['manage_cash','view_sales'], { mode: 'any' }), */ async (req, res) => {
+  try {
+    const { shipping_id } = req.params
+    const { company_id } = routeLocals(req)
+    const resp = await DeliveryController.ArchivedShipping({ shipping_id, company_id })
+    res.status(200).json(SuccessResponse({
+      message: (resp?.isArchived === true) ? 'Envío archivado exitosamente.' : 'Envío recuperado exitosamente.',
+      payload: resp
+    }))
+  } catch (error) { throw error }
+})
+
 // Envío por factura
 router.get('/GetInvoiceShipping/:invoice_id', /* requirePermissions(['view_sales'], { mode: 'any' }), */ async (req, res) => {
   try {
