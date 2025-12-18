@@ -3,6 +3,9 @@ module.exports = class SaveDelivery {
         const mongoose = require('mongoose')
         this.mongoose = mongoose
         this.delivery_model = require('../../../database/models/Delivery')
+        this.shipping_model = require('../../../database/models/DeliveryShipping')
+        this.invoice_model = require('../../../database/models/Invoices')
+        this.variable_expense_model = require('../../../database/models/VariableExpense')
     }
 
     validateMetadata(payload){
@@ -67,6 +70,44 @@ module.exports = class SaveDelivery {
                 }, { new: true })
                 .select({})
                 .lean()
+
+                // Si se cambió el nombre, actualizar descripción de gastos variables asociados a envíos
+                try {
+                    const shippings = await this.shipping_model
+                        .find({ company: company_id, delivery: delivery_id, variable_expense: { $ne: null } })
+                        .select({ variable_expense: 1, invoice: 1 })
+                        .lean()
+
+                    if (Array.isArray(shippings) && shippings.length > 0) {
+                        const invoiceIds = shippings.map(s => s.invoice).filter(Boolean)
+                        const invoices = await this.invoice_model
+                            .find({ _id: { $in: invoiceIds } })
+                            .select({ remission_number: 1, order_number: 1 })
+                            .lean()
+
+                        const invoiceMap = new Map((invoices || []).map(inv => [String(inv._id), inv]))
+                        const deliveryName = updated?.name || data.name
+
+                        const ops = shippings
+                            .filter(s => Boolean(s.variable_expense))
+                            .map(s => {
+                                const inv = invoiceMap.get(String(s.invoice))
+                                const invoiceNumber = inv?.remission_number || inv?.order_number || 'N/A'
+                                const description = `Envío a domicilio ${deliveryName}, remisión ${invoiceNumber}`
+                                return {
+                                    updateOne: {
+                                        filter: { _id: s.variable_expense, company: company_id, isArchived: false },
+                                        update: { $set: { description } }
+                                    }
+                                }
+                            })
+
+                        if (ops.length > 0) {
+                            await this.variable_expense_model.bulkWrite(ops, { ordered: false })
+                        }
+                    }
+                } catch (_) { /* noop */ }
+
                 return updated
             }
         } catch (error) { throw error }

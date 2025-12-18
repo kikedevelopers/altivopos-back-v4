@@ -1,10 +1,11 @@
-
 const SaveDelivery = require('./classes/SaveDelivery')
 const GetDelivery = require('./classes/GetDelivery')
 const ArchivedDelivery = require('./classes/ArchivedDelivery')
 const SaveShipping = require('./classes/SaveShipping')
 const GetShipping = require('./classes/GetShipping')
 const ListShippings = require('./classes/ListShippings')
+const ArchivedShipping = require('./classes/ArchivedShipping')
+const UpdateShipping = require('./classes/UpdateShipping')
 
 module.exports = {
     SaveDelivery: async (payload) => { // Registrar o Actualizar empleado
@@ -47,6 +48,24 @@ module.exports = {
         try {
             const saveShipping = new SaveShipping()
             return await saveShipping.exec(payload)
+        } catch (error) {
+            throw error
+        }
+    },
+
+    UpdateShipping: async (payload) => { // Actualizar envío
+        try {
+            const updateShipping = new UpdateShipping()
+            return await updateShipping.exec(payload)
+        } catch (error) {
+            throw error
+        }
+    },
+
+    ArchivedShipping: async (payload) => { // Archivar / recuperar envío
+        try {
+            const archivedShipping = new ArchivedShipping()
+            return await archivedShipping.exec(payload)
         } catch (error) {
             throw error
         }
