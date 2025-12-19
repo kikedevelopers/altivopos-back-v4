@@ -305,12 +305,34 @@ class EditRemission {
                 // ARCHIVAR: Devolver productos al inventario y balance al cliente
                 
                 // Devolver productos al inventario
+                const restore = new Map();
                 for (const line of invoiceLines) {
-                    await Product.findByIdAndUpdate(
-                        line.item_id._id,
-                        { $inc: { stock: line.invoiced_quantity } },
-                        { session }
-                    );
+                    const qty = typeof line.invoiced_quantity === 'number' && line.invoiced_quantity > 0 ? line.invoiced_quantity : 0;
+                    if (!line?.item_id || qty <= 0) continue;
+
+                    if (line.item_id.isCompound === true && Array.isArray(line.item_id.recipes) && line.item_id.recipes.length > 0) {
+                        for (const r of line.item_id.recipes) {
+                            const units = typeof r.units === 'number' && r.units > 0 ? r.units : 0;
+                            const need = units * qty;
+                            if (need > 0) {
+                                const key = String(r.item_id);
+                                restore.set(key, (restore.get(key) || 0) + need);
+                            }
+                        }
+                    } else {
+                        const key = String(line.item_id._id);
+                        restore.set(key, (restore.get(key) || 0) + qty);
+                    }
+                }
+
+                if (restore.size > 0) {
+                    const ops = [...restore.entries()].map(([pid, amount]) => ({
+                        updateOne: {
+                            filter: { _id: pid, company: company_id },
+                            update: { $inc: { stock: amount } }
+                        }
+                    }));
+                    await Product.bulkWrite(ops, { session, ordered: true });
                 }
                 
                 // Si hay cliente, devolver el total al balance
@@ -383,12 +405,34 @@ class EditRemission {
                 // DESARCHIVAR: Quitar productos del inventario y balance del cliente
                 
                 // Quitar productos del inventario
+                const consume = new Map();
                 for (const line of invoiceLines) {
-                    await Product.findByIdAndUpdate(
-                        line.item_id._id,
-                        { $inc: { stock: -line.invoiced_quantity } },
-                        { session }
-                    );
+                    const qty = typeof line.invoiced_quantity === 'number' && line.invoiced_quantity > 0 ? line.invoiced_quantity : 0;
+                    if (!line?.item_id || qty <= 0) continue;
+
+                    if (line.item_id.isCompound === true && Array.isArray(line.item_id.recipes) && line.item_id.recipes.length > 0) {
+                        for (const r of line.item_id.recipes) {
+                            const units = typeof r.units === 'number' && r.units > 0 ? r.units : 0;
+                            const need = units * qty;
+                            if (need > 0) {
+                                const key = String(r.item_id);
+                                consume.set(key, (consume.get(key) || 0) + need);
+                            }
+                        }
+                    } else {
+                        const key = String(line.item_id._id);
+                        consume.set(key, (consume.get(key) || 0) + qty);
+                    }
+                }
+
+                if (consume.size > 0) {
+                    const ops = [...consume.entries()].map(([pid, amount]) => ({
+                        updateOne: {
+                            filter: { _id: pid, company: company_id },
+                            update: { $inc: { stock: -amount } }
+                        }
+                    }));
+                    await Product.bulkWrite(ops, { session, ordered: true });
                 }
                 
                 // Si hay cliente, quitar el total del balance
@@ -517,12 +561,44 @@ class EditRemission {
      * @param {Object} session - Sesión de MongoDB
      */
     static async updateInventory(differences, session) {
+        if (!Array.isArray(differences) || differences.length === 0) return;
+
+        const ids = [...new Set(differences.map(d => String(d.product_id)))]
+        const products = await Product.find({
+            _id: { $in: ids }
+        }).select({ _id: 1, isCompound: 1, recipes: 1 }).lean().session(session)
+
+        const prodMap = new Map(products.map(p => [String(p._id), p]))
+
+        const opsMap = new Map() // product_id => qty
         for (const diff of differences) {
-            await Product.findByIdAndUpdate(
-                diff.product_id,
-                { $inc: { stock: diff.quantity } },
-                { session }
-            );
+            const prod = prodMap.get(String(diff.product_id))
+            const qty = typeof diff.quantity === 'number' ? diff.quantity : 0
+            if (!prod || qty === 0) continue
+
+            if (prod.isCompound === true && Array.isArray(prod.recipes) && prod.recipes.length > 0) {
+                for (const r of prod.recipes) {
+                    const units = typeof r.units === 'number' && r.units > 0 ? r.units : 0
+                    const need = units * qty
+                    if (need !== 0) {
+                        const key = String(r.item_id)
+                        opsMap.set(key, (opsMap.get(key) || 0) + need)
+                    }
+                }
+            } else {
+                const key = String(diff.product_id)
+                opsMap.set(key, (opsMap.get(key) || 0) + qty)
+            }
+        }
+
+        if (opsMap.size > 0) {
+            const ops = [...opsMap.entries()].map(([pid, amount]) => ({
+                updateOne: {
+                    filter: { _id: pid },
+                    update: { $inc: { stock: amount } }
+                }
+            }))
+            await Product.bulkWrite(ops, { session, ordered: true })
         }
     }
 

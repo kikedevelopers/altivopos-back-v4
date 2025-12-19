@@ -139,11 +139,41 @@ module.exports = class CreateCreditNote extends MongoSession {
             creditNote.credit_note_lines = savedLines.map(l => l._id)
             await creditNote.save({ session: this.session })
 
-            // Devolver productos al inventario (incrementar stock por cada línea)
-            const bulkInventoryOps = savedLines.map((line) => ({
+            // Devolver productos al inventario.
+            // Si el producto es compuesto, devolver inventario a los productos simples de su receta.
+            const itemIds = [...new Set(savedLines.map(l => String(l.item_id)))]
+            const products = await this.#model_product.find({
+                _id: { $in: itemIds },
+                company: company_oid,
+            }).select({ _id: 1, isCompound: 1, recipes: 1 }).lean().session(this.session)
+
+            const prodMap = new Map(products.map(p => [String(p._id), p]))
+
+            const restore = new Map() // product_id => qty
+            for (const line of savedLines) {
+                const prod = prodMap.get(String(line.item_id))
+                const qty = typeof line.invoiced_quantity === 'number' && line.invoiced_quantity > 0 ? line.invoiced_quantity : 0
+                if (!prod || qty <= 0) continue
+
+                if (prod.isCompound === true && Array.isArray(prod.recipes) && prod.recipes.length > 0) {
+                    for (const r of prod.recipes) {
+                        const units = typeof r.units === 'number' && r.units > 0 ? r.units : 0
+                        const need = units * qty
+                        if (need > 0) {
+                            const key = String(r.item_id)
+                            restore.set(key, (restore.get(key) || 0) + need)
+                        }
+                    }
+                } else {
+                    const key = String(line.item_id)
+                    restore.set(key, (restore.get(key) || 0) + qty)
+                }
+            }
+
+            const bulkInventoryOps = [...restore.entries()].map(([pid, qty]) => ({
                 updateOne: {
-                    filter: { _id: line.item_id, company: company_oid },
-                    update: { $inc: { stock: line.invoiced_quantity } }
+                    filter: { _id: pid, company: company_oid },
+                    update: { $inc: { stock: qty } }
                 }
             }))
 

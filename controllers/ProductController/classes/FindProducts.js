@@ -15,10 +15,10 @@ module.exports = class FindProducts {
             isArchived: this.#validateBoleanParam(archived),
             ...this.#isCompound(compound)
         }
-        const select_default = { updatedAt: 0, company: 0, recipes: 0 }
+        const select_default = { updatedAt: 0, company: 0 }
         const select = this.#QueryConstructor.selectField(select_fields, select_default)
 
-        const product = await this.model_product.find(QUERY)
+        const products = await this.model_product.find(QUERY)
             .select(select)
             .populate({
                 path: 'variant_recipes',
@@ -37,11 +37,47 @@ module.exports = class FindProducts {
             })
             .lean()
 
-        if( (product?.isCompound === true) && ((product?.recipes??[]).length > 0) ) {
-            product.recipes = this.formatRecipe(product.recipes)
-            product.stock = this.calculateStockByRecipe(product.recipes)
+        if( Array.isArray(products) && products.length > 0 ){
+            const recipeItemIds = new Set()
+            for( const p of products ){
+                if( p?.isCompound === true && Array.isArray(p?.recipes) && p.recipes.length > 0 ){
+                    for( const r of p.recipes ){
+                        if( r?.item_id ) recipeItemIds.add(String(r.item_id))
+                    }
+                }
+            }
+
+            if( recipeItemIds.size > 0 ){
+                const simples = await this.model_product.find({
+                    _id: { $in: [...recipeItemIds] },
+                    company: company_id,
+                }).select({ _id: 1, stock: 1, cost: 1 }).lean()
+
+                const stockMap = new Map(simples.map(p => [String(p._id), Number(p.stock) || 0]))
+                const costMap = new Map(simples.map(p => [String(p._id), Number(p.cost) || 0]))
+
+                for( const p of products ){
+                    if( p?.isCompound === true && Array.isArray(p?.recipes) && p.recipes.length > 0 ){
+                        const quantity = p.recipes.map((r) => {
+                            const recipeStock = stockMap.get(String(r.item_id)) || 0
+                            const recipeUnits = (typeof r.units === 'number' && r.units > 0) ? r.units : 1
+                            return Math.floor(recipeStock / recipeUnits)
+                        })
+                        p.stock = (quantity.length > 0) ? Math.min(...quantity) : 0
+
+                        // Costo dinámico: suma(units * cost_del_componente)
+                        const computedCost = p.recipes.reduce((sum, r) => {
+                            const units = (typeof r.units === 'number' && r.units > 0) ? r.units : 0
+                            const c = costMap.get(String(r.item_id)) || 0
+                            return sum + (units * c)
+                        }, 0)
+                        p.cost = Math.round((computedCost + Number.EPSILON) * 100) / 100
+                    }
+                }
+            }
         }
-        return product
+
+        return products
     }
 
     async one({ company_id, product_id }){
@@ -52,7 +88,7 @@ module.exports = class FindProducts {
             .select({ updatedAt: 0, company: 0 })
             .populate({
                 path: 'recipes.item_id',
-                select: { name: 1, stock: 1 }
+                select: { name: 1, stock: 1, cost: 1 }
             })
             .populate({
                 path: 'variant_recipes',
@@ -74,6 +110,14 @@ module.exports = class FindProducts {
         if( (product?.isCompound === true) && ((product?.recipes??[]).length > 0) ) {
             product.recipes = this.formatRecipe(product.recipes)
             product.stock = this.calculateStockByRecipe(product.recipes)
+            const computedCost = (product.recipes || []).reduce((sum, r) => {
+                const units = (typeof r.units === 'number' && r.units > 0) ? r.units : 0
+                const c = (typeof r?.item_id === 'object' && r?.item_id !== null)
+                    ? (Number(r?.item_id?.cost) || 0)
+                    : (Number(r?.cost) || 0)
+                return sum + (units * c)
+            }, 0)
+            product.cost = Math.round((computedCost + Number.EPSILON) * 100) / 100
         }
 
         return product
@@ -97,7 +141,7 @@ module.exports = class FindProducts {
             .select({ name: 1, stock: 1, skucode: 1, barcode: 1, cost: 1, prices: 1, isCompound: 1, images: 1, recipes: 1 })
             .populate({
                 path: 'recipes.item_id',
-                select: { name: 1, stock: 1 }
+                select: { name: 1, stock: 1, cost: 1 }
             })
             .populate({
                 path: 'category',
@@ -121,6 +165,14 @@ module.exports = class FindProducts {
             if( (product?.isCompound === true) && ((product?.recipes??[]).length > 0) ) {
                 product.recipes = this.formatRecipe(product.recipes)
                 product.stock = this.calculateStockByRecipe(product.recipes)
+                const computedCost = (product.recipes || []).reduce((sum, r) => {
+                    const units = (typeof r.units === 'number' && r.units > 0) ? r.units : 0
+                    const c = (typeof r?.item_id === 'object' && r?.item_id !== null)
+                        ? (Number(r?.item_id?.cost) || 0)
+                        : (Number(r?.cost) || 0)
+                    return sum + (units * c)
+                }, 0)
+                product.cost = Math.round((computedCost + Number.EPSILON) * 100) / 100
                 delete product.recipes
             }
 
@@ -140,9 +192,11 @@ module.exports = class FindProducts {
             recipes.forEach((recipe) => {
                 // Verificar que item_id existe y no es null antes de acceder a sus propiedades
                 if (recipe.item_id && typeof recipe.item_id === 'object') {
-                    recipe.name = recipe.item_id.name || 'Producto no encontrado'
-                    recipe.stock = recipe.item_id.stock || 0
-                    recipe.item_id = recipe.item_id._id
+                    const item = recipe.item_id
+                    recipe.name = item.name || 'Producto no encontrado'
+                    recipe.stock = item.stock || 0
+                    recipe.cost = Number(item.cost) || 0
+                    recipe.item_id = item._id
                 } else {
                     // Si item_id es null o no es un objeto, asignar valores por defecto
                     recipe.name = 'Producto no encontrado'
