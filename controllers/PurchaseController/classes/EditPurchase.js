@@ -326,28 +326,67 @@ module.exports = class EditPurchase extends MongoSession {
         if (!purchase_lines || purchase_lines.length === 0) return;
         
         try {
-            const bulkOperations = purchase_lines.map(line => {
-                const item_id = typeof line.item_id === 'object' && line.item_id !== null && line.item_id.toString ?
-                    line.item_id.toString() : line.item_id;
+            const itemIds = purchase_lines.map(line => (
+                typeof line.item_id === 'object' && line.item_id !== null && line.item_id.toString
+                    ? line.item_id.toString()
+                    : line.item_id
+            ))
 
-                return {
-                    updateOne: {
-                        filter: {
-                            _id: item_id,
-                            company: this.#company_id
-                        },
-                        update: {
-                            $inc: { stock: line.invoiced_quantity }
+            const products = await this.product_model.find({
+                _id: { $in: itemIds },
+                company: this.#company_id
+            }).select({ _id: 1, isCompound: 1 }).lean().session(this.session)
+
+            const prodMap = new Map(products.map(p => [String(p._id), p]))
+
+            const lastUnitCostByProduct = new Map()
+            for (const line of purchase_lines) {
+                const item_id = typeof line.item_id === 'object' && line.item_id !== null && line.item_id.toString
+                    ? line.item_id.toString()
+                    : line.item_id;
+
+                const qty = typeof line.invoiced_quantity === 'number' && line.invoiced_quantity > 0 ? line.invoiced_quantity : 0
+                const unitCost = Number.isFinite(Number(line.subtotal))
+                    ? Number(line.subtotal)
+                    : (qty > 0 && Number.isFinite(Number(line?.item_totals?.subtotal)) ? (Number(line.item_totals.subtotal) / qty) : NaN)
+
+                if (Number.isFinite(unitCost) && unitCost >= 0) {
+                    lastUnitCostByProduct.set(String(item_id), unitCost)
+                }
+            }
+
+            const bulkOperations = purchase_lines
+                .map(line => {
+                    const item_id = typeof line.item_id === 'object' && line.item_id !== null && line.item_id.toString ?
+                        line.item_id.toString() : line.item_id;
+
+                    const prod = prodMap.get(String(item_id))
+                    if (prod?.isCompound === true) return null
+
+                    const unitCost = lastUnitCostByProduct.get(String(item_id))
+
+                    return {
+                        updateOne: {
+                            filter: {
+                                _id: item_id,
+                                company: this.#company_id
+                            },
+                            update: {
+                                $inc: { stock: line.invoiced_quantity },
+                                ...(Number.isFinite(unitCost) ? { $set: { cost: unitCost } } : {})
+                            }
                         }
-                    }
-                };
-            });
+                    };
+                })
+                .filter(Boolean)
+
+            if (bulkOperations.length === 0) return;
 
             const result = await this.product_model.bulkWrite(bulkOperations, { session: this.session });
 
-            if (result.modifiedCount !== purchase_lines.length) {
+            if (result.modifiedCount !== bulkOperations.length) {
                 throw new HttpError(
-                    `No se pudieron actualizar todos los inventarios. Actualizados: ${result.modifiedCount} de ${purchase_lines.length}`,
+                    `No se pudieron actualizar todos los inventarios. Actualizados: ${result.modifiedCount} de ${bulkOperations.length}`,
                     400,
                     'INVENTORY_UPDATE_ERROR'
                 );
@@ -375,22 +414,42 @@ module.exports = class EditPurchase extends MongoSession {
 
             if (linesToDelete.length === 0) return;
 
-            const bulkOperations = linesToDelete.map(line => {
-                const item_id = typeof line.item_id === 'object' && line.item_id !== null && line.item_id.toString ?
-                    line.item_id.toString() : line.item_id;
+            const itemIds = linesToDelete.map(line => (
+                typeof line.item_id === 'object' && line.item_id !== null && line.item_id.toString
+                    ? line.item_id.toString()
+                    : line.item_id
+            ))
 
-                return {
-                    updateOne: {
-                        filter: {
-                            _id: item_id,
-                            company: this.#company_id
-                        },
-                        update: {
-                            $inc: { stock: -line.invoiced_quantity } // Restar la cantidad
+            const products = await this.product_model.find({
+                _id: { $in: itemIds },
+                company: this.#company_id
+            }).select({ _id: 1, isCompound: 1 }).lean().session(this.session)
+
+            const prodMap = new Map(products.map(p => [String(p._id), p]))
+
+            const bulkOperations = linesToDelete
+                .map(line => {
+                    const item_id = typeof line.item_id === 'object' && line.item_id !== null && line.item_id.toString ?
+                        line.item_id.toString() : line.item_id;
+
+                    const prod = prodMap.get(String(item_id))
+                    if (prod?.isCompound === true) return null
+
+                    return {
+                        updateOne: {
+                            filter: {
+                                _id: item_id,
+                                company: this.#company_id
+                            },
+                            update: {
+                                $inc: { stock: -line.invoiced_quantity } // Restar la cantidad
+                            }
                         }
-                    }
-                };
-            });
+                    };
+                })
+                .filter(Boolean)
+
+            if (bulkOperations.length === 0) return;
 
             await this.product_model.bulkWrite(bulkOperations, { session: this.session });
         } catch (error) {

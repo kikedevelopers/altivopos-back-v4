@@ -37,7 +37,7 @@ module.exports = class RegisterMovement extends CommonMovements {
                 const Company = require('../../../../../database/models/Company')
                 const updatedCompany = await Company.findOne({ _id: movement.target }).lean()
                 
-                if (io && updatedCompany) {
+                if (io && typeof io.to === 'function' && updatedCompany) {
                     io.to(movement.company.toString()).emit('financial_management:update_company_movements_data', {
                         code: "COMPANY_MOVEMENTS_UPDATED",
                         message: "Actualizar información de la caja principal."
