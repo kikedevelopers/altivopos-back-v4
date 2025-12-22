@@ -16,7 +16,7 @@ router.get('/InvoiceDetails/:invoice_id', requirePermissions(['view_sales','view
             company_id,
         })
         res.status(201).json(SuccessResponse({
-            message: Boolean(resp?._id) ? `Detalles de factura obtenidos exitosamente.` : `No se encontraron detalles de factura.`,
+            message: Boolean(resp?._id) ? `Detalles de la factura obtenidos exitosamente.` : `No se encontraron detalles de factura.`,
             payload: resp
         }))
     } catch (error) {
