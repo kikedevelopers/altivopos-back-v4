@@ -111,7 +111,7 @@ module.exports = class FindProducts {
             product.recipes = this.formatRecipe(product.recipes)
             product.stock = this.calculateStockByRecipe(product.recipes)
             const computedCost = (product.recipes || []).reduce((sum, r) => {
-                const units = (typeof r.units === 'number' && r.units > 0) ? r.units : 0
+                const units = (Number(r?.units) > 0) ? Number(r.units) : 1
                 const c = (typeof r?.item_id === 'object' && r?.item_id !== null)
                     ? (Number(r?.item_id?.cost) || 0)
                     : (Number(r?.cost) || 0)
@@ -127,7 +127,6 @@ module.exports = class FindProducts {
         if( !this.isValidObjectId(company_id) ) throw new this.HttpError('El identificador del negocio no es valido.', 400, 'INVALID_ID')
         
         const filter_by_category = (this.isValidObjectId(category_id) === true) ? { category: category_id } : {}
-        console.log("🚀 ~ file: FindProducts.js:86 ~ filter_by_category:", filter_by_category)
         const filter_by_name = (name) ? { name: { $regex: name, $options: 'i' } } : {}
 
         const products = await this.model_product.find({
@@ -166,8 +165,9 @@ module.exports = class FindProducts {
                 product.recipes = this.formatRecipe(product.recipes)
                 product.stock = this.calculateStockByRecipe(product.recipes)
                 const computedCost = (product.recipes || []).reduce((sum, r) => {
-                    const units = (typeof r.units === 'number' && r.units > 0) ? r.units : 0
-                    const c = (typeof r?.item_id === 'object' && r?.item_id !== null)
+                    const units = (Number(r?.units) > 0) ? Number(r.units) : 1
+                    const hasPopulatedItem = (r?.item_id && typeof r.item_id === 'object' && Object.prototype.hasOwnProperty.call(r.item_id, 'cost'))
+                    const c = hasPopulatedItem
                         ? (Number(r?.item_id?.cost) || 0)
                         : (Number(r?.cost) || 0)
                     return sum + (units * c)
