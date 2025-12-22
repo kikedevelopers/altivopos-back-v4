@@ -8,6 +8,7 @@ const InvoicePayment = require('../../database/models/InvoicePayments');
 const Product = require('../../database/models/Product');
 const Customer = require('../../database/models/Customer');
 const Movement = require('../../database/models/Movement');
+const Redis = require('../../classes/Redis');
 
 // Clases de utilidad
 const HttpError = require('../../classes/HttpError');
@@ -248,6 +249,8 @@ class EditRemission {
             );
 
             await session.commitTransaction();
+
+            await Redis.delete(`invoice_data_${company_id}:${invoice_id}`)
 
             return {
                 success: true,
