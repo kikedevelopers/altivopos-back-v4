@@ -1,6 +1,7 @@
 const { SuccessResponse } = require('../utils/AppResponse')
 const CustomerController = require('../controllers/CustomerController')
 const routeLocals = require('../utils/RouteLocals')
+const Redis = require('../classes/Redis')
 
 const router = require('express').Router()
 const { requirePermissions } = require('../middlewares/AccessControl')
@@ -17,6 +18,8 @@ router.post('/SaveCustomer{/:customer_id}', requirePermissions(['create_customer
             user,
             company_id
         })
+
+        await Redis.del(`${company_id}:pos_customers`)
         res.status(201).json(SuccessResponse({
             message: Boolean(customer_id) ? 'Datos del cliente actualizados exitosamente.' : 'Cliente registrado exitosamente.',
             payload: resp
@@ -61,6 +64,8 @@ router.post('/ChangeCustomerStatus/:customer_id', requirePermissions(['edit_cust
         const { company_id } = routeLocals(req)
 
         const resp = await CustomerController.ChangeCustomerStatus({ company_id, customer_id })
+
+        await Redis.del(`${company_id}:pos_customers`)
         res.status(200).json(SuccessResponse({
             message: (resp?.isArchived === true) ? 'Cliente archivado exitosamente' : 'Cliente recuperado exitosamente',
             payload: resp
