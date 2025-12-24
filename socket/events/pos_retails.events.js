@@ -9,18 +9,11 @@ module.exports = ({ socket, io, user_type }) => {
     
     // Función para obtener órdenes del día actual
     const getRetailOrders = async (companyId) => {
-        const dayjs = require("dayjs");
-        const init_date = dayjs().subtract(24, 'hour').toDate()
-        const end_date = dayjs().toDate()
-
         return await InvoiceModel.find({
             company: companyId,
             invoice_type: "order",
             isArchived: false,
-            createdAt: {
-                $gte: init_date,
-                $lte: end_date,
-            }
+            balance: { $gt: 0 }
         })
         .populate({
             path: "customer",
