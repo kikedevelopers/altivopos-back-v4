@@ -61,7 +61,7 @@ module.exports = class FindProducts {
                         const quantity = p.recipes.map((r) => {
                             const recipeStock = stockMap.get(String(r.item_id)) || 0
                             const recipeUnits = (typeof r.units === 'number' && r.units > 0) ? r.units : 1
-                            return Math.floor(recipeStock / recipeUnits)
+                            return recipeStock / recipeUnits
                         })
                         p.stock = (quantity.length > 0) ? Math.min(...quantity) : 0
 
@@ -215,7 +215,7 @@ module.exports = class FindProducts {
                 // Verificar que stock y units existen y son números válidos
                 const recipeStock = recipe.stock || 0;
                 const recipeUnits = recipe.units || 1; // Evitar división por cero
-                return Math.floor(recipeStock / recipeUnits);
+                return recipeStock / recipeUnits;
             });
             stock = Math.min(...quantity);
         }
