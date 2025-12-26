@@ -29,6 +29,7 @@ class SellerReports {
       const baseQuery = {
         company: company_id,
         isArchived: false,
+        branch: null,
         ...query_date_range,
         ...query_invoice_type,
       }

@@ -162,6 +162,46 @@ router.get('/CreditReport', requirePermissions(['view_reports','view_credits'], 
     }
 })
 
+router.get('/BranchCashReport', requirePermissions(['view_reports','view_sales'], { mode: 'any' }), async (req, res) => {
+    try {
+        const queries = req.query
+        const { company_id } = routeLocals(req)
+
+        const resp = await InvoicingController.branchCashReport({
+            ...queries,
+            company_id,
+        })
+
+        const hasResults = resp?.invoices && resp.invoices.length > 0;
+        res.status(200).json(SuccessResponse({
+            message: hasResults ? `Reporte de ventas a sucursales (contado) obtenido` : `No se encontró un reporte`,
+            payload: resp
+        }))
+    } catch (error) {
+        throw error
+    }
+})
+
+router.get('/BranchCreditReport', requirePermissions(['view_reports','view_credits'], { mode: 'any' }), async (req, res) => {
+    try {
+        const queries = req.query
+        const { company_id } = routeLocals(req)
+
+        const resp = await InvoicingController.branchCreditReport({
+            ...queries,
+            company_id,
+        })
+
+        const hasResults = resp?.invoices && resp.invoices.length > 0;
+        res.status(200).json(SuccessResponse({
+            message: hasResults ? `Reporte de ventas a sucursales (crédito) obtenido` : `No se encontró un reporte`,
+            payload: resp
+        }))
+    } catch (error) {
+        throw error
+    }
+})
+
 router.get('/CustomerCreditSummary/:customer_id', requirePermissions(['view_sales','view_credits'], { mode: 'any' }), async (req, res) => {
     try {
         const { customer_id } = req.params

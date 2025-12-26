@@ -30,6 +30,20 @@ module.exports = {
             throw error
         }
     },
+    branchCreditReport: async (payload) => {
+        try {
+            return await Invoicing.branchCreditReport(payload)
+        } catch (error) {
+            throw error
+        }
+    },
+    branchCashReport: async (payload) => {
+        try {
+            return await Invoicing.branchCashReport(payload)
+        } catch (error) {
+            throw error
+        }
+    },
     creditNoteReport: async (payload) => {
         try {
             return await Invoicing.creditNoteReport(payload)

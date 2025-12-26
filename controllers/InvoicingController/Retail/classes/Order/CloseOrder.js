@@ -21,16 +21,18 @@ module.exports = class CloseOrder extends MongoSession {
      * @param {string} params.order_id - ID de la orden a cerrar
      * @param {string} params.company_id - ID de la compañía
      * @param {string} params.observations - Observaciones de la orden
+     * @param {string} [params.branch] - ID de la sucursal (opcional)
      * @param {number} params.discount - Descuento aplicado a la orden
      * @param {string} params.discount_type - Tipo de descuento ("amount" o "percentage")
      * @returns {Promise<Object>} - Orden transformada en remisión
      */
-    async exec({ order_id, company_id, observations = "", discount = 0, discount_type = "amount" }) {
+    async exec({ order_id, company_id, observations = "", discount = 0, discount_type = "amount", branch = undefined }) {
         await this.startTransaction()
         try {
             // Validar IDs temprano para evitar operaciones innecesarias
             const order_oid = Validation.oid(order_id, "El identificador del pedido es requerido.")
             const company_oid = Validation.oid(company_id, "El identificador del negocio es requerido.")
+            const branch_oid = (branch && this.#isValidObjectId(branch)) ? Validation.oid(branch, "El identificador de la sucursal no es válido.") : undefined
 
             // Optimizar la consulta usando lean() inicialmente para reducir coste de memoria
             // y solo convertir a documento si es necesario
@@ -137,9 +139,17 @@ module.exports = class CloseOrder extends MongoSession {
             order.remission_number = await consecutive.assign(order.company)
             order.invoice_type = "remission"
             order.observations = observations || ""
+
+            // Persistir sucursal si llega en el payload
+            if (branch_oid) {
+                order.branch = branch_oid
+            }
             
             // Aplicar descuento si se especifica
-            if (discount > 0) {
+            if (order.sale_context === 'branch_cost') {
+                order.discount = 0
+                order.total = order.subtotal
+            } else if (discount > 0) {
                 let discountAmount = 0
                 if (discount_type === "percentage") {
                     discountAmount = order.subtotal * (discount / 100)

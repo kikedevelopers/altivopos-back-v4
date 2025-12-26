@@ -93,6 +93,220 @@ module.exports = class Invoicing {
         }
     }
 
+    static async branchCreditReport(payload) {
+        const InvoiceModel = require('../../../database/models/Invoices')
+        const Validation = require('../../../classes/Validation')
+        const dayjs = require('dayjs')
+        const customParseFormat = require('dayjs/plugin/customParseFormat')
+        dayjs.extend(customParseFormat)
+        try {
+            let { company_id, min_date, max_date, filter_user_id, seller_id, branch_id, status, page = 1, limit = 50, invoice_number } = (payload || {})
+
+            company_id = Validation.oid(company_id, "El identificador de la empresa es requerido.")
+            if (!filter_user_id && seller_id) filter_user_id = seller_id
+            if (filter_user_id) filter_user_id = Validation.oid(filter_user_id, "El identificador del usuario no es válido.")
+            if (branch_id) branch_id = Validation.oid(branch_id, "El identificador de la sucursal no es válido.")
+
+            page = Number(page || 1)
+            limit = Number(limit || 50)
+            if (!Number.isFinite(page) || page < 1) page = 1
+            if (!Number.isFinite(limit) || limit < 1) limit = 50
+            if (limit > 200) limit = 200
+
+            // Solo filtrar por fecha si el usuario envía min_date o max_date
+            let endDate = null
+            let startDate = null
+
+            if (max_date || min_date) {
+                const endCandidate = max_date ? dayjs(max_date, "DD-MM-YYYY", true) : dayjs()
+                const startCandidate = min_date ? dayjs(min_date, "DD-MM-YYYY", true) : endCandidate.subtract(30, 'day')
+
+                if (max_date && !endCandidate.isValid()) throw new Error('Formato de fecha final inválido. Use DD-MM-YYYY')
+                if (min_date && !startCandidate.isValid()) throw new Error('Formato de fecha inicial inválido. Use DD-MM-YYYY')
+
+                endDate = endCandidate.hour(23).minute(59).second(59).millisecond(999).toDate()
+                startDate = startCandidate.hour(0).minute(0).second(0).millisecond(0).toDate()
+            }
+
+            const todayStart = dayjs().hour(0).minute(0).second(0).millisecond(0).toDate()
+
+            const parsedInvoiceNumber = (invoice_number !== undefined && invoice_number !== null && String(invoice_number).trim() !== '')
+                ? Number(String(invoice_number).trim())
+                : null
+
+            const query = {
+                company: company_id,
+                'credit_info.is_credit': true,
+                isArchived: false,
+                branch: { $ne: null },
+                ...(branch_id ? { branch: branch_id } : {}),
+                ...(startDate && endDate ? { createdAt: { $gte: startDate, $lte: endDate } } : {}),
+                ...(filter_user_id ? { $or: [{ created_by: filter_user_id }, { 'created_by._id': filter_user_id }] } : {}),
+                ...(Number.isFinite(parsedInvoiceNumber) ? { $or: [{ order_number: parsedInvoiceNumber }, { remission_number: parsedInvoiceNumber }] } : {}),
+                ...(status === 'overdue' ? { 'credit_info.expiration_date': { $lt: todayStart } } : {}),
+                ...(status === 'current' ? {
+                    $or: [
+                        { 'credit_info.expiration_date': { $gte: todayStart } },
+                        { 'credit_info.expiration_date': { $exists: false } },
+                        { 'credit_info.expiration_date': null },
+                    ]
+                } : {}),
+            }
+
+            const total_items = await InvoiceModel.countDocuments(query)
+            const invoices = await InvoiceModel.find(query)
+                .populate({ path: 'branch', select: 'name' })
+                .populate({ path: 'created_by', select: 'name' })
+                .populate({ path: 'invoice_payments', match: { isArchived: false }, select: 'amount' })
+                .sort({ createdAt: -1 })
+                .skip((page - 1) * limit)
+                .limit(limit)
+                .lean()
+
+            const processedInvoices = invoices.map(invoice => {
+                const totalPayments = (invoice.invoice_payments || []).reduce((sum, payment) => sum + (payment.amount || 0), 0)
+                const balance = Math.max(0, invoice.total - totalPayments)
+                const isOverdue = invoice.credit_info?.expiration_date
+                    ? dayjs().isAfter(dayjs(invoice.credit_info.expiration_date), 'day')
+                    : false
+
+                return {
+                    _id: invoice._id,
+                    branch: invoice.branch || null,
+                    invoice_number: invoice.order_number || invoice.remission_number,
+                    total: invoice.total,
+                    payments: totalPayments,
+                    balance,
+                    seller: invoice.created_by?.name || 'SIN VENDEDOR',
+                    due_date: invoice.credit_info?.expiration_date
+                        ? dayjs(invoice.credit_info.expiration_date).format('DD-MM-YYYY')
+                        : 'SIN FECHA',
+                    is_overdue: isOverdue,
+                    invoice_date: dayjs(invoice.createdAt).format('DD-MM-YYYY hh:mm A')
+                }
+            })
+
+            const totalCredit = processedInvoices.reduce((sum, inv) => sum + inv.total, 0)
+            const totalPayments = processedInvoices.reduce((sum, inv) => sum + inv.payments, 0)
+            const totalPending = processedInvoices.reduce((sum, inv) => sum + inv.balance, 0)
+            const overdueCount = processedInvoices.filter(inv => inv.is_overdue).length
+            const currentCount = processedInvoices.length - overdueCount
+
+            return {
+                summary: {
+                    total_credit: totalCredit,
+                    total_payments: totalPayments,
+                    total_pending: totalPending,
+                    total_invoices: processedInvoices.length,
+                    overdue_invoices: overdueCount,
+                    current_invoices: currentCount
+                },
+                pagination: {
+                    page,
+                    limit,
+                    total_items,
+                    total_pages: Math.max(1, Math.ceil(total_items / limit)),
+                },
+                invoices: processedInvoices.map(invoice => ({
+                    ...invoice,
+                    due_date: invoice.is_overdue ? `${invoice.due_date} VENCIDO` : invoice.due_date,
+                    is_overdue: undefined
+                }))
+            }
+        } catch (error) {
+            throw error
+        }
+    }
+
+    static async branchCashReport(payload) {
+        const InvoiceModel = require('../../../database/models/Invoices')
+        const Validation = require('../../../classes/Validation')
+        const dayjs = require('dayjs')
+        const customParseFormat = require('dayjs/plugin/customParseFormat')
+        dayjs.extend(customParseFormat)
+        try {
+            let { company_id, min_date, max_date, filter_user_id, seller_id, branch_id, page = 1, limit = 50, invoice_number } = (payload || {})
+
+            company_id = Validation.oid(company_id, "El identificador de la empresa es requerido.")
+            if (!filter_user_id && seller_id) filter_user_id = seller_id
+            if (filter_user_id) filter_user_id = Validation.oid(filter_user_id, "El identificador del usuario no es válido.")
+            if (branch_id) branch_id = Validation.oid(branch_id, "El identificador de la sucursal no es válido.")
+
+            page = Number(page || 1)
+            limit = Number(limit || 50)
+            if (!Number.isFinite(page) || page < 1) page = 1
+            if (!Number.isFinite(limit) || limit < 1) limit = 50
+            if (limit > 200) limit = 200
+
+            let endDate = null
+            let startDate = null
+            if (max_date || min_date) {
+                const endCandidate = max_date ? dayjs(max_date, "DD-MM-YYYY", true) : dayjs()
+                const startCandidate = min_date ? dayjs(min_date, "DD-MM-YYYY", true) : endCandidate.subtract(30, 'day')
+                if (max_date && !endCandidate.isValid()) throw new Error('Formato de fecha final inválido. Use DD-MM-YYYY')
+                if (min_date && !startCandidate.isValid()) throw new Error('Formato de fecha inicial inválido. Use DD-MM-YYYY')
+                endDate = endCandidate.hour(23).minute(59).second(59).millisecond(999).toDate()
+                startDate = startCandidate.hour(0).minute(0).second(0).millisecond(0).toDate()
+            }
+
+            const parsedInvoiceNumber = (invoice_number !== undefined && invoice_number !== null && String(invoice_number).trim() !== '')
+                ? Number(String(invoice_number).trim())
+                : null
+
+            // Nota: aquí "cash" se interpreta como NO crédito (credit_info.is_credit != true)
+            const query = {
+                company: company_id,
+                isArchived: false,
+                branch: { $ne: null },
+                ...(branch_id ? { branch: branch_id } : {}),
+                ...(startDate && endDate ? { createdAt: { $gte: startDate, $lte: endDate } } : {}),
+                ...(filter_user_id ? { $or: [{ created_by: filter_user_id }, { 'created_by._id': filter_user_id }] } : {}),
+                ...(Number.isFinite(parsedInvoiceNumber) ? { $or: [{ order_number: parsedInvoiceNumber }, { remission_number: parsedInvoiceNumber }] } : {}),
+                $or: [
+                    { 'credit_info.is_credit': { $ne: true } },
+                    { credit_info: { $exists: false } },
+                    { credit_info: null },
+                ],
+            }
+
+            const total_items = await InvoiceModel.countDocuments(query)
+            const invoices = await InvoiceModel.find(query)
+                .populate({ path: 'branch', select: 'name' })
+                .populate({ path: 'created_by', select: 'name' })
+                .sort({ createdAt: -1 })
+                .skip((page - 1) * limit)
+                .limit(limit)
+                .lean()
+
+            const processedInvoices = invoices.map(invoice => ({
+                _id: invoice._id,
+                branch: invoice.branch || null,
+                invoice_number: invoice.order_number || invoice.remission_number,
+                total: invoice.total,
+                seller: invoice.created_by?.name || 'SIN VENDEDOR',
+                invoice_date: dayjs(invoice.createdAt).format('DD-MM-YYYY hh:mm A')
+            }))
+
+            const totalSales = processedInvoices.reduce((sum, inv) => sum + (inv.total || 0), 0)
+
+            return {
+                summary: {
+                    total_sales: totalSales,
+                    total_invoices: processedInvoices.length,
+                },
+                pagination: {
+                    page,
+                    limit,
+                    total_items,
+                    total_pages: Math.max(1, Math.ceil(total_items / limit)),
+                },
+                invoices: processedInvoices
+            }
+        } catch (error) {
+            throw error
+        }
+    }
+
     static async creditNoteDetails(payload) {
         const CreditNoteModel = require('../../../database/models/CreditNotes')
         const InvoiceLineModel = require('../../../database/models/InvoiceLines')
@@ -660,6 +874,7 @@ module.exports = class Invoicing {
                 company: company_id,
                 'credit_info.is_credit': true,
                 isArchived: false,
+                branch: null,
                 ...(startDate && endDate ? { createdAt: { $gte: startDate, $lte: endDate } } : {}),
                 ...(filter_user_id ? { $or: [{ created_by: filter_user_id }, { 'created_by._id': filter_user_id }] } : {}),
                 ...(customer_id ? { customer: customer_id } : {}),

@@ -5,6 +5,11 @@ const schema = new mongoose.Schema({
         type: mongoose.Schema.Types.ObjectId,
         ref: 'Customer',
     },
+    branch: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'Branch',
+        default: null
+    },
     method_payment: {
         type: String,
         enum: ["cash", "credit"],
@@ -143,6 +148,7 @@ const schema = new mongoose.Schema({
 
 schema.index({ company: 1, invoice_type: 1, isArchived: 1, createdAt: -1 });
 schema.index({ company: 1, order_number: 1 }, { unique: true, sparse: true });
+schema.index({ company: 1, sale_context: 1, isArchived: 1, createdAt: -1 });
 
 schema.index(
     { company: 1, remission_number: 1 },
