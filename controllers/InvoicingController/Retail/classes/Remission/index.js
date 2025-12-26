@@ -81,7 +81,8 @@ module.exports = class Remission {
                     total: 1,
                     'payments.amount': 1,
                     'payments.isArchived': 1,
-                    customer: 1
+                    customer: 1,
+                    branch: 1
                 }
             });
 
@@ -90,7 +91,19 @@ module.exports = class Remission {
             }
 
             // Verificar si es elegible para crédito
-            const { payments = [], balance = 0, total = 0, customer } = (details || {});
+            const { payments = [], balance = 0, total = 0, customer, branch } = (details || {});
+
+            const hasValidBranch = (() => {
+                if (!branch) return false;
+                if (branch?._id) return true;
+                // branch puede venir como ObjectId (string/oid) y no como objeto poblado
+                try {
+                    const mongoose = require('mongoose');
+                    return mongoose.isValidObjectId(branch);
+                } catch (_) {
+                    return false;
+                }
+            })();
 
             // Calcular total de pagos con reduce optimizado
             const totalize_payments = payments.reduce((acc, payment) => {
@@ -106,10 +119,10 @@ module.exports = class Remission {
                 );
             }
 
-            // Validar que la factura tenga un cliente asignado
-            if (!customer?._id) {
+            // Validar que la factura tenga un cliente o una sucursal asignada
+            if (!customer?._id && !hasValidBranch) {
                 throw new HttpError(
-                    'La factura debe tener un cliente asignado para poder convertir a crédito.',
+                    'La factura debe tener un cliente o una sucursal asignada para poder convertir a crédito.',
                     400,
                     'CUSTOMER_REQUIRED'
                 );
@@ -122,8 +135,8 @@ module.exports = class Remission {
                 .lean();
             const enforceCustomerCredit = companyConfig?.enforce_customer_credit !== false; // por defecto true
 
-            // Validaciones de crédito por cliente (solo si enforceCustomerCredit === true)
-            if (enforceCustomerCredit) {
+            // Validaciones de crédito por cliente (solo si enforceCustomerCredit === true y existe customer)
+            if (enforceCustomerCredit && customer?._id) {
                 // Validar que el cliente tenga crédito habilitado
                 if (!customer.has_credit_enabled) {
                     throw new HttpError(
@@ -184,18 +197,20 @@ module.exports = class Remission {
                 .session(session)
                 .lean();
 
-            // Actualizar el balance del cliente (aumentar su deuda)
-            const Customer = require('../../../../../database/models/Customer');
-            await Customer.updateOne(
-                { _id: customer._id, company: company_id },
-                { 
-                    $inc: { 
-                        balance: balance // Incrementar la deuda del cliente por el monto pendiente
+            // Actualizar el balance del cliente (aumentar su deuda) solo si existe customer
+            if (customer?._id) {
+                const Customer = require('../../../../../database/models/Customer');
+                await Customer.updateOne(
+                    { _id: customer._id, company: company_id },
+                    { 
+                        $inc: { 
+                            balance: balance // Incrementar la deuda del cliente por el monto pendiente
+                        }
                     }
-                }
-            )
-                .session(session)
-                .lean();
+                )
+                    .session(session)
+                    .lean();
+            }
 
             return ((update_result?.modifiedCount === 1) && (update_result?.matchedCount === 1));
         } catch (error) {

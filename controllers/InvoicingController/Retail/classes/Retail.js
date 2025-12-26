@@ -55,7 +55,7 @@ module.exports = class Retail {
             // Cerrar la orden en una operación atómica
             const CloseOrder = require('./Order/CloseOrder');
             const closeOrder = new CloseOrder({ session, enable_session_usage: false });
-            const remission = await closeOrder.exec({ order_id, company_id, observations, discount, discount_type });
+            const remission = await closeOrder.exec({ order_id, company_id, observations, discount, discount_type, branch: (data || {})?.branch });
 
             // IMPORTANTE: Confirmar la transacción inmediatamente para que la remisión
             // sea visible para otros procesos que no usan la misma sesión (pagos)

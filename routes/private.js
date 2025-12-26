@@ -7,6 +7,7 @@ const privates = [
     require('./customers'),
     require('./customer_classifications'),
     require('./categories'),
+    require('./branches'),
     require('./packaging'),
     require('./products_and_services'),
     require('./invoicing'),

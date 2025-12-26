@@ -164,7 +164,8 @@ module.exports = class SaveDailyCashClose {
             },
             {
                 $match: {
-                    'invoice.credit_info.is_credit': { $ne: true } // Excluir facturas a crédito
+                    'invoice.credit_info.is_credit': { $ne: true }, // Excluir facturas a crédito
+                    'invoice.branch': null // Excluir ventas a sucursal
                 }
             },
             {
@@ -227,15 +228,19 @@ module.exports = class SaveDailyCashClose {
             createdAt: { $gte: this.today, $lt: this.tomorrow },
             'means_of_payment.name': 'Consignación',  // Nombre exacto según el documento
             isArchived: false
-        }).populate('invoice_id', 'invoice_number remission_number order_number customer discount subtotal')
+        }).populate('invoice_id', 'invoice_number remission_number order_number customer discount subtotal branch')
 
-        if (consignmentPayments.length > 0) {
-            const total = consignmentPayments.reduce((sum, payment) => sum + payment.amount, 0)
+        const filteredConsignmentPayments = consignmentPayments.filter((payment) => {
+            return (payment?.invoice_id?.branch === null) || (payment?.invoice_id?.branch === undefined)
+        })
+
+        if (filteredConsignmentPayments.length > 0) {
+            const total = filteredConsignmentPayments.reduce((sum, payment) => sum + payment.amount, 0)
 
             this.transactions.push({
                 closure_of: 'consignment_sales',
                 total,
-                items: consignmentPayments.map(payment => ({
+                items: filteredConsignmentPayments.map(payment => ({
                     _id: payment._id,
                     remission_number: payment.invoice_id?.remission_number,
                     order_number: payment.invoice_id?.order_number,
@@ -274,6 +279,7 @@ module.exports = class SaveDailyCashClose {
                     'created_by._id': new mongoose.Types.ObjectId(user_id),
                     createdAt: { $gte: this.today, $lt: this.tomorrow },
                     'credit_info.is_credit': true,
+                    branch: null,
                     isArchived: false
                 }
             },
@@ -351,7 +357,8 @@ module.exports = class SaveDailyCashClose {
             {
                 $match: {
                     'invoice.credit_info.is_credit': true,
-                    'invoice.createdAt': { $gte: this.today, $lt: this.tomorrow }
+                    'invoice.createdAt': { $gte: this.today, $lt: this.tomorrow },
+                    'invoice.branch': null
                 }
             },
             {
@@ -432,7 +439,8 @@ module.exports = class SaveDailyCashClose {
             {
                 $match: {
                     'invoice.credit_info.is_credit': true,
-                    'invoice.createdAt': { $lt: this.today }
+                    'invoice.createdAt': { $lt: this.today },
+                    'invoice.sale_context': { $ne: 'branch_cost' }
                 }
             },
             {

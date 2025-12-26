@@ -13,6 +13,10 @@ module.exports = class OrderValidate {
         let schema = Invoice.schema({
             extend: {
                 company_id: z.any().refine((value) => (isValidObjectId(value) === true), { message: "El identificador del negocio es requerido." }),
+                branch: z.any()
+                    .refine((value) => (value === null) || (value === undefined) || (isValidObjectId(value) === true), { message: "El identificador de la sucursal no es valido." })
+                    .optional()
+                    .default(null),
                 order_number: z.number({ message: "El numero consecutivo del pedido es requerido." }).refine((value) => (value >= 1), { message: "El numero consecutivo del pedido debe ser mayor a 0" } ),
                 user: z.object({
                     _id: z.any().refine((value) => (isValidObjectId(value) === true), { message: "El identificador del usuario es requerido." }),
