@@ -690,7 +690,7 @@ module.exports = class Invoicing {
                 { invoice_type: { $in: ["order", "remission"] } } // Excluir credit_note
 
             const query_date_range = {
-                createdAt: {
+                updatedAt: {
                     $gte: dayjs(min_date, "DD-MM-YYYY").startOf("day").toDate(),
                     $lte: dayjs(max_date, "DD-MM-YYYY").endOf("day").toDate(),
                 }
@@ -699,13 +699,14 @@ module.exports = class Invoicing {
             const query = {
                 company: company_id,
                 ...query_invoice_type,
+                credit_info: { is_credit: false },
                 isArchived: false,
                 ...query_date_range,
                 ...(filter_user_id ? { $or: [{ created_by: filter_user_id }, { 'created_by._id': filter_user_id }] } : {}),
             }
 
             let invoices = await InvoiceModel.find(query)
-                .select({ created_by: 1, customer: 1, order_number: 1, remission_number: 1, invoice_lines: 1, balance: 1, electronic_document: 1, createdAt: 1 })
+                .select({ created_by: 1, customer: 1, order_number: 1, remission_number: 1, invoice_lines: 1, balance: 1, electronic_document: 1, createdAt: 1, updatedAt: 1 })
                 .populate({
                     path: "invoice_lines",
                     select: { item_totals: 1 }
@@ -714,12 +715,12 @@ module.exports = class Invoicing {
                     path: "customer",
                     select: { name: 1, _id: 1 }
                 })
-                .sort({ createdAt: -1 })
+                .sort({ updatedAt: -1 })
                 .lean()
 
             if ((group_by === "date")) {
                 invoices = _.groupBy(invoices, (invoice) => {
-                    return dayjs(invoice.createdAt).format("MM-DD-YYYY")
+                    return dayjs(invoice.updatedAt).format("MM-DD-YYYY")
                 })
                 let new_array = []
                 Object.keys(invoices).forEach((key, index) => {
@@ -785,7 +786,8 @@ module.exports = class Invoicing {
                     billing_reference: 1,
                     discrepancy_response: 1,
                     observations: 1,
-                    createdAt: 1
+                    createdAt: 1,
+                    updatedAt: 1,
                 })
                 .populate({
                     path: "customer",
@@ -875,7 +877,7 @@ module.exports = class Invoicing {
                 'credit_info.is_credit': true,
                 isArchived: false,
                 branch: null,
-                ...(startDate && endDate ? { createdAt: { $gte: startDate, $lte: endDate } } : {}),
+                ...(startDate && endDate ? { updatedAt: { $gte: startDate, $lte: endDate } } : {}),
                 ...(filter_user_id ? { $or: [{ created_by: filter_user_id }, { 'created_by._id': filter_user_id }] } : {}),
                 ...(customer_id ? { customer: customer_id } : {}),
                 ...(Number.isFinite(parsedInvoiceNumber) ? { $or: [{ order_number: parsedInvoiceNumber }, { remission_number: parsedInvoiceNumber }] } : {}),
@@ -906,7 +908,7 @@ module.exports = class Invoicing {
                     match: { isArchived: false },
                     select: 'amount'
                 })
-                .sort({ createdAt: -1 })
+                .sort({ updatedAt: -1 })
                 .skip((page - 1) * limit)
                 .limit(limit)
                 .lean()
@@ -931,7 +933,9 @@ module.exports = class Invoicing {
                         ? dayjs(invoice.credit_info.expiration_date).format('DD-MM-YYYY')
                         : 'SIN FECHA',
                     is_overdue: isOverdue,
-                    invoice_date: dayjs(invoice.createdAt).format('DD-MM-YYYY hh:mm A')
+                    invoice_date: dayjs(invoice.createdAt).format('DD-MM-YYYY hh:mm A'),
+                    createdAt: invoice.createdAt,
+                    updatedAt: invoice.updatedAt,
                 }
             })
 
