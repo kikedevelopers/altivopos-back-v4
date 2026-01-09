@@ -20,6 +20,7 @@ module.exports = class SavePurchase extends MongoSession {
         this.#model_purchase = require('../../../database/models/Purchases')
         this.#model_purchase_line = require('../../../database/models/PurchaseLine')
         this.product_model = require('../../../database/models/Product')
+        this.packaging_model = require('../../../database/models/Packaging')
         this.#isValidObjectId = require('mongoose').isValidObjectId
         this.#round = require('lodash').round
         this.#Consecutive = new Consecutive({
@@ -261,6 +262,28 @@ module.exports = class SavePurchase extends MongoSession {
         if (this.#isValidObjectId(this.#company_id) === false) throw new HttpError("El identificador del negocio es requerido.", 400, 'VALIDATION_ERROR')
         if (this.#isValidObjectId(this.#purchase_id) === false) throw new HttpError("El identificador de la compra es requerido.", 400, 'VALIDATION_ERROR')
 
+        const packagingIds = Array.from(new Set(
+            (purchase_lines || [])
+                .map(line => {
+                    const packaging_id = line?.packaging?._id
+                    return (typeof packaging_id === 'object' && packaging_id !== null && packaging_id.toString)
+                        ? packaging_id.toString()
+                        : packaging_id
+                })
+                .filter(Boolean)
+                .map(String)
+        ))
+
+        const packagingDocs = packagingIds.length > 0
+            ? await this.packaging_model.find({
+                _id: { $in: packagingIds },
+                company: this.#company_id,
+                isArchived: false
+            }).select({ _id: 1, name: 1, value: 1 }).lean().session(this.session)
+            : []
+
+        const packagingMap = new Map(packagingDocs.map(p => [String(p._id), p]))
+
         // Validar y preparar las líneas de compra
         purchase_lines = purchase_lines?.map((line) => {
             // Validar campos requeridos
@@ -278,6 +301,13 @@ module.exports = class SavePurchase extends MongoSession {
 
             const packaging_id = typeof line?.packaging?._id === 'object' && line?.packaging?._id !== null && line?.packaging?._id.toString ?
                 line?.packaging?._id.toString() : line?.packaging?._id;
+
+            const packagingDoc = packagingMap.get(String(packaging_id))
+            const packagingValueRaw = (line?.packaging && Number.isFinite(Number(line.packaging.value)))
+                ? Number(line.packaging.value)
+                : (packagingDoc && Number.isFinite(Number(packagingDoc.value)) ? Number(packagingDoc.value) : 1)
+
+            const packagingValue = packagingValueRaw > 0 ? packagingValueRaw : 1
 
             // Calcular el subtotal unitario y el IVA unitario
             const subtotal = this.#round(line.item_totals.subtotal / line.invoiced_quantity, 2);
@@ -308,7 +338,8 @@ module.exports = class SavePurchase extends MongoSession {
                 item_id,
                 packaging: {
                     _id: packaging_id,
-                    name: line.packaging.name || line.name
+                    name: line.packaging.name || packagingDoc?.name || line.name,
+                    value: packagingValue
                 },
                 name: line.name,
                 subtotal: subtotal,
@@ -354,6 +385,28 @@ module.exports = class SavePurchase extends MongoSession {
                     : line.item_id
             ))
 
+            const packagingIds = Array.from(new Set(
+                (purchase_lines || [])
+                    .map(line => {
+                        const packaging_id = line?.packaging?._id
+                        return (typeof packaging_id === 'object' && packaging_id !== null && packaging_id.toString)
+                            ? packaging_id.toString()
+                            : packaging_id
+                    })
+                    .filter(Boolean)
+                    .map(String)
+            ))
+
+            const packagingDocs = packagingIds.length > 0
+                ? await this.packaging_model.find({
+                    _id: { $in: packagingIds },
+                    company: this.#company_id,
+                    isArchived: false
+                }).select({ _id: 1, value: 1 }).lean().session(this.session)
+                : []
+
+            const packagingValueMap = new Map(packagingDocs.map(p => [String(p._id), Number(p.value)]))
+
             const products = await this.product_model.find({
                 _id: { $in: itemIds },
                 company: this.#company_id
@@ -368,10 +421,24 @@ module.exports = class SavePurchase extends MongoSession {
                     ? line.item_id.toString()
                     : line.item_id;
 
-                const qty = typeof line.invoiced_quantity === 'number' && line.invoiced_quantity > 0 ? line.invoiced_quantity : 0
-                const unitCost = Number.isFinite(Number(line.subtotal))
-                    ? Number(line.subtotal)
-                    : (qty > 0 && Number.isFinite(Number(line?.item_totals?.subtotal)) ? (Number(line.item_totals.subtotal) / qty) : NaN)
+                const qtyPacks = typeof line.invoiced_quantity === 'number' && line.invoiced_quantity > 0 ? line.invoiced_quantity : 0
+
+                const packaging_id = typeof line?.packaging?._id === 'object' && line?.packaging?._id !== null && line?.packaging?._id.toString
+                    ? line?.packaging?._id.toString()
+                    : line?.packaging?._id
+
+                const packagingValueRaw = (line?.packaging && Number.isFinite(Number(line.packaging.value)))
+                    ? Number(line.packaging.value)
+                    : (packagingValueMap.has(String(packaging_id)) ? Number(packagingValueMap.get(String(packaging_id))) : 1)
+
+                const packagingValue = packagingValueRaw > 0 ? packagingValueRaw : 1
+                const units = qtyPacks * packagingValue
+
+                const baseSubtotal = Number.isFinite(Number(line?.item_totals?.subtotal))
+                    ? Number(line.item_totals.subtotal)
+                    : (Number.isFinite(Number(line.subtotal)) && qtyPacks > 0 ? Number(line.subtotal) * qtyPacks : NaN)
+
+                const unitCost = units > 0 && Number.isFinite(baseSubtotal) ? (baseSubtotal / units) : NaN
 
                 if (Number.isFinite(unitCost) && unitCost >= 0) {
                     lastUnitCostByProduct.set(String(item_id), unitCost)
@@ -389,6 +456,19 @@ module.exports = class SavePurchase extends MongoSession {
 
                     const unitCost = lastUnitCostByProduct.get(String(item_id))
 
+                    const qtyPacks = typeof line.invoiced_quantity === 'number' && line.invoiced_quantity > 0 ? line.invoiced_quantity : 0
+
+                    const packaging_id = typeof line?.packaging?._id === 'object' && line?.packaging?._id !== null && line?.packaging?._id.toString
+                        ? line?.packaging?._id.toString()
+                        : line?.packaging?._id
+
+                    const packagingValueRaw = (line?.packaging && Number.isFinite(Number(line.packaging.value)))
+                        ? Number(line.packaging.value)
+                        : (packagingValueMap.has(String(packaging_id)) ? Number(packagingValueMap.get(String(packaging_id))) : 1)
+
+                    const packagingValue = packagingValueRaw > 0 ? packagingValueRaw : 1
+                    const units = qtyPacks * packagingValue
+
                     return {
                         updateOne: {
                             filter: {
@@ -396,7 +476,7 @@ module.exports = class SavePurchase extends MongoSession {
                                 company: this.#company_id
                             },
                             update: {
-                                $inc: { stock: line.invoiced_quantity },
+                                $inc: { stock: units },
                                 ...(Number.isFinite(unitCost) ? { $set: { cost: unitCost } } : {})
                             }
                         }

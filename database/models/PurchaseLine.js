@@ -22,6 +22,12 @@ const schema = new mongoose.Schema({
             trim: true,
             required: false, // Cambiado a opcional para permitir migración de productos sin packaging
         },
+        value: {
+            type: Number,
+            required: false,
+            min: 0,
+            default: 1
+        },
     },
     name: {
         type: String,

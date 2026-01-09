@@ -64,7 +64,8 @@ module.exports = class ValidatePurchase {
                         item_id: objectIdSchema,
                         packaging: z.object({
                             _id: objectIdSchema,
-                            name: z.string().optional()
+                            name: z.string().optional(),
+                            value: z.number().min(0).optional().nullable()
                         }),
                         name: z.string().min(3, { message: "El nombre del producto debe contener al menos 3 caracteres." }),
                         iva: z.object({
