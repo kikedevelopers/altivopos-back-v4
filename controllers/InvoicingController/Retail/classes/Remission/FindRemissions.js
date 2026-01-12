@@ -26,7 +26,7 @@ module.exports = class FindRemissions {
             })
             .populate({
                 path: 'customer',
-                select: { name: 1, identification: 1, email: 1 }
+                select: { name: 1, identification: 1, email: 1, phone_number: 1, document_number: 1 }
             })
             .populate({
                 path: 'invoice_lines',
