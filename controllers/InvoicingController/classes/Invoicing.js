@@ -699,14 +699,13 @@ module.exports = class Invoicing {
             const query = {
                 company: company_id,
                 ...query_invoice_type,
-                credit_info: { is_credit: false },
                 isArchived: false,
                 ...query_date_range,
                 ...(filter_user_id ? { $or: [{ created_by: filter_user_id }, { 'created_by._id': filter_user_id }] } : {}),
             }
 
             let invoices = await InvoiceModel.find(query)
-                .select({ created_by: 1, customer: 1, order_number: 1, remission_number: 1, invoice_lines: 1, balance: 1, electronic_document: 1, createdAt: 1, updatedAt: 1 })
+                .select({ created_by: 1, customer: 1, order_number: 1, remission_number: 1, invoice_lines: 1, balance: 1, electronic_document: 1, createdAt: 1, updatedAt: 1, credit_info: 1 })
                 .populate({
                     path: "invoice_lines",
                     select: { item_totals: 1 }
@@ -714,6 +713,10 @@ module.exports = class Invoicing {
                 .populate({
                     path: "customer",
                     select: { name: 1, _id: 1 }
+                })
+                .populate({
+                    path: "invoice_payments",
+                    select: { _id: 1, means_of_payment: 1 }
                 })
                 .sort({ updatedAt: -1 })
                 .lean()
