@@ -410,7 +410,7 @@ module.exports = class SavePurchase extends MongoSession {
             const products = await this.product_model.find({
                 _id: { $in: itemIds },
                 company: this.#company_id
-            }).select({ _id: 1, isCompound: 1 }).lean().session(this.session)
+            }).select({ _id: 1, isCompound: 1, prices: 1 }).lean().session(this.session)
 
             const prodMap = new Map(products.map(p => [String(p._id), p]))
 
@@ -469,6 +469,22 @@ module.exports = class SavePurchase extends MongoSession {
                     const packagingValue = packagingValueRaw > 0 ? packagingValueRaw : 1
                     const units = qtyPacks * packagingValue
 
+                    const recalculatedPrices = (Number.isFinite(unitCost) && Array.isArray(prod?.prices))
+                        ? prod.prices.map((p) => {
+                            const sale_price = Number(p?.sale_price || 0)
+                            const rawProfit = sale_price - Number(unitCost)
+                            const profit = rawProfit > 0 ? this.#round(rawProfit, 2) : 0
+                            const percentage = (Number(unitCost) > 0 && profit > 0)
+                                ? this.#round((profit * 100) / Number(unitCost), 2)
+                                : 0
+                            return {
+                                sale_price: this.#round(sale_price, 2),
+                                profit,
+                                percentage,
+                            }
+                        })
+                        : null
+
                     return {
                         updateOne: {
                             filter: {
@@ -477,7 +493,14 @@ module.exports = class SavePurchase extends MongoSession {
                             },
                             update: {
                                 $inc: { stock: units },
-                                ...(Number.isFinite(unitCost) ? { $set: { cost: unitCost } } : {})
+                                ...(Number.isFinite(unitCost)
+                                    ? {
+                                        $set: {
+                                            cost: unitCost,
+                                            ...(recalculatedPrices ? { prices: recalculatedPrices } : {})
+                                        }
+                                    }
+                                    : {})
                             }
                         }
                     };
