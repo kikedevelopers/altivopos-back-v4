@@ -26,6 +26,11 @@ module.exports = class FindProducts {
                 match: { isArchived: false },
             })
             .populate({
+                path: 'provider',
+                select: { name: 1, _id: 1 },
+                match: { isArchived: false },
+            })
+            .populate({
                 path: 'packaging',
                 select: { name: 1, value: 1, _id: 1 },
                 match: { isArchived: false }
@@ -89,6 +94,11 @@ module.exports = class FindProducts {
             .populate({
                 path: 'recipes.item_id',
                 select: { name: 1, stock: 1, cost: 1 }
+            })
+            .populate({
+                path: 'provider',
+                select: { name: 1, _id: 1 },
+                match: { isArchived: false },
             })
             .populate({
                 path: 'variant_recipes',

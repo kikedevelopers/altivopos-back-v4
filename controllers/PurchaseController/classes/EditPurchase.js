@@ -64,7 +64,9 @@ module.exports = class EditPurchase extends MongoSession {
 
             // Actualizar las líneas de compra si se proporcionaron
             if (purchase_lines && purchase_lines.length > 0) {
-                await this.#updatePurchaseLines(purchase_id, purchase_lines, existingPurchase.purchase_lines)
+                const freight_total = Number(payload?.totals?.freight ?? purchase_data?.totals?.freight ?? purchase_data?.freight_information?.freight ?? 0) || 0
+                const provider_id = payload?.provider ?? purchase_data?.provider ?? existingPurchase?.provider ?? null
+                await this.#updatePurchaseLines(purchase_id, purchase_lines, existingPurchase.purchase_lines, { freight_total, provider_id })
             }
 
             await this.commitTransaction()
@@ -227,7 +229,7 @@ module.exports = class EditPurchase extends MongoSession {
         }
     }
 
-    async #updatePurchaseLines(purchase_id, new_purchase_lines, existing_line_ids) {
+    async #updatePurchaseLines(purchase_id, new_purchase_lines, existing_line_ids, { freight_total = 0, provider_id = null } = {}) {
         // Eliminar las líneas existentes
         if (existing_line_ids && existing_line_ids.length > 0) {
             await this.#model_purchase_line.deleteMany(
@@ -243,7 +245,7 @@ module.exports = class EditPurchase extends MongoSession {
         await this.#savePurchaseLines(new_purchase_lines);
         
         // Actualizar el inventario con las nuevas líneas
-        await this.#updateProductStock(new_purchase_lines);
+        await this.#updateProductStock(new_purchase_lines, { freight_total, provider_id });
     }
 
     async #savePurchaseLines(purchase_lines) {
@@ -353,10 +355,12 @@ module.exports = class EditPurchase extends MongoSession {
         }, { session: this.session })
     }
 
-    async #updateProductStock(purchase_lines) {
+    async #updateProductStock(purchase_lines, { freight_total = 0, provider_id = null } = {}) {
         if (!purchase_lines || purchase_lines.length === 0) return;
         
         try {
+            const validProviderId = (provider_id && this.#isValidObjectId(provider_id)) ? provider_id : null
+
             const itemIds = purchase_lines.map(line => (
                 typeof line.item_id === 'object' && line.item_id !== null && line.item_id.toString
                     ? line.item_id.toString()
@@ -392,6 +396,14 @@ module.exports = class EditPurchase extends MongoSession {
 
             const prodMap = new Map(products.map(p => [String(p._id), p]))
 
+            const lineSubtotalsSum = purchase_lines.reduce((acc, line) => {
+                const qty = typeof line.invoiced_quantity === 'number' && line.invoiced_quantity > 0 ? line.invoiced_quantity : 0
+                const subtotalTotal = Number.isFinite(Number(line?.item_totals?.subtotal))
+                    ? Number(line.item_totals.subtotal)
+                    : (Number.isFinite(Number(line.subtotal)) && qty > 0 ? Number(line.subtotal) * qty : 0)
+                return acc + (Number.isFinite(subtotalTotal) ? subtotalTotal : 0)
+            }, 0)
+
             const lastUnitCostByProduct = new Map()
             for (const line of purchase_lines) {
                 const item_id = typeof line.item_id === 'object' && line.item_id !== null && line.item_id.toString
@@ -415,10 +427,20 @@ module.exports = class EditPurchase extends MongoSession {
                     ? Number(line.item_totals.subtotal)
                     : (Number.isFinite(Number(line.subtotal)) && qtyPacks > 0 ? Number(line.subtotal) * qtyPacks : NaN)
 
-                const unitCost = units > 0 && Number.isFinite(baseSubtotal) ? (baseSubtotal / units) : NaN
+                const baseIva = Number.isFinite(Number(line?.item_totals?.iva))
+                    ? Number(line.item_totals.iva)
+                    : (Number.isFinite(Number(line?.iva?.amount)) ? Number(line.iva.amount) : 0)
+
+                const freightShare = (Number(freight_total) > 0 && lineSubtotalsSum > 0 && Number.isFinite(baseSubtotal))
+                    ? (Number(freight_total) * (Number(baseSubtotal) / lineSubtotalsSum))
+                    : 0
+
+                const totalCost = (Number.isFinite(baseSubtotal) ? baseSubtotal : 0) + (Number.isFinite(baseIva) ? baseIva : 0) + (Number.isFinite(freightShare) ? freightShare : 0)
+
+                const unitCost = units > 0 ? (totalCost / units) : NaN
 
                 if (Number.isFinite(unitCost) && unitCost >= 0) {
-                    lastUnitCostByProduct.set(String(item_id), unitCost)
+                    lastUnitCostByProduct.set(String(item_id), this.#round(unitCost, 2))
                 }
             }
 
@@ -461,6 +483,14 @@ module.exports = class EditPurchase extends MongoSession {
                         })
                         : null
 
+                    const setObj = {
+                        ...(validProviderId ? { provider: validProviderId } : {}),
+                        ...(Number.isFinite(unitCost) ? {
+                            cost: unitCost,
+                            ...(recalculatedPrices ? { prices: recalculatedPrices } : {})
+                        } : {})
+                    }
+
                     return {
                         updateOne: {
                             filter: {
@@ -469,14 +499,7 @@ module.exports = class EditPurchase extends MongoSession {
                             },
                             update: {
                                 $inc: { stock: units },
-                                ...(Number.isFinite(unitCost)
-                                    ? {
-                                        $set: {
-                                            cost: unitCost,
-                                            ...(recalculatedPrices ? { prices: recalculatedPrices } : {})
-                                        }
-                                    }
-                                    : {})
+                                ...(Object.keys(setObj).length > 0 ? { $set: setObj } : {})
                             }
                         }
                     };

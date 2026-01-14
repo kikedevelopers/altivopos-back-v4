@@ -63,6 +63,12 @@ const schema = new mongoose.Schema({
         ref: 'Company',
         required: true
     },
+    provider: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'Provider',
+        required: false,
+        default: null,
+    },
     category: {
         type: mongoose.Schema.Types.ObjectId,
         ref: 'Category',
@@ -98,6 +104,12 @@ schema.index({ company: 1, category: 1 }, {
 });
 
 schema.index({ company: 1, isCompound: 1, isArchived: 1, createdAt: -1 });
+
+schema.index({ company: 1, provider: 1 }, {
+    partialFilterExpression: {
+        provider: { $exists: true }
+    }
+});
 
 schema.index({ company: 1, name: 1 }, { unique: true });
 
