@@ -55,7 +55,8 @@ module.exports = class SavePurchase extends MongoSession {
 
             if (purchase_lines && purchase_lines.length > 0) {
                 await this.#savePurchaseLines(purchase_lines) // Registrar líneas de la compra
-                await this.#updateProductStock(purchase_lines) // Actualizar inventario de productos
+                const freight_total = Number(payload?.totals?.freight ?? purchase_data?.totals?.freight ?? purchase_data?.freight_information?.freight ?? 0) || 0
+                await this.#updateProductStock(purchase_lines, { freight_total }) // Actualizar inventario de productos
             }
 
             // Procesar pagos si existen en el payload
@@ -376,7 +377,7 @@ module.exports = class SavePurchase extends MongoSession {
      * @param {Array} purchase_lines - Líneas de compra con información de productos
      * @returns {Promise<void>}
      */
-    async #updateProductStock(purchase_lines) {
+    async #updateProductStock(purchase_lines, { freight_total = 0 } = {}) {
         if (!purchase_lines || purchase_lines.length === 0) return;
         try {
             const itemIds = purchase_lines.map(line => (
@@ -415,6 +416,14 @@ module.exports = class SavePurchase extends MongoSession {
             const prodMap = new Map(products.map(p => [String(p._id), p]))
 
             // Preparar operaciones solo para productos simples
+            const lineSubtotalsSum = purchase_lines.reduce((acc, line) => {
+                const qty = typeof line.invoiced_quantity === 'number' && line.invoiced_quantity > 0 ? line.invoiced_quantity : 0
+                const subtotalTotal = Number.isFinite(Number(line?.item_totals?.subtotal))
+                    ? Number(line.item_totals.subtotal)
+                    : (Number.isFinite(Number(line.subtotal)) && qty > 0 ? Number(line.subtotal) * qty : 0)
+                return acc + (Number.isFinite(subtotalTotal) ? subtotalTotal : 0)
+            }, 0)
+
             const lastUnitCostByProduct = new Map()
             for (const line of purchase_lines) {
                 const item_id = typeof line.item_id === 'object' && line.item_id !== null && line.item_id.toString
@@ -438,10 +447,20 @@ module.exports = class SavePurchase extends MongoSession {
                     ? Number(line.item_totals.subtotal)
                     : (Number.isFinite(Number(line.subtotal)) && qtyPacks > 0 ? Number(line.subtotal) * qtyPacks : NaN)
 
-                const unitCost = units > 0 && Number.isFinite(baseSubtotal) ? (baseSubtotal / units) : NaN
+                const baseIva = Number.isFinite(Number(line?.item_totals?.iva))
+                    ? Number(line.item_totals.iva)
+                    : (Number.isFinite(Number(line?.iva?.amount)) ? Number(line.iva.amount) : 0)
+
+                const freightShare = (Number(freight_total) > 0 && lineSubtotalsSum > 0 && Number.isFinite(baseSubtotal))
+                    ? (Number(freight_total) * (Number(baseSubtotal) / lineSubtotalsSum))
+                    : 0
+
+                const totalCost = (Number.isFinite(baseSubtotal) ? baseSubtotal : 0) + (Number.isFinite(baseIva) ? baseIva : 0) + (Number.isFinite(freightShare) ? freightShare : 0)
+
+                const unitCost = units > 0 ? (totalCost / units) : NaN
 
                 if (Number.isFinite(unitCost) && unitCost >= 0) {
-                    lastUnitCostByProduct.set(String(item_id), unitCost)
+                    lastUnitCostByProduct.set(String(item_id), this.#round(unitCost, 2))
                 }
             }
 
