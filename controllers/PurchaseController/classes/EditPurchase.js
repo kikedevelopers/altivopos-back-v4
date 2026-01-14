@@ -65,7 +65,8 @@ module.exports = class EditPurchase extends MongoSession {
             // Actualizar las líneas de compra si se proporcionaron
             if (purchase_lines && purchase_lines.length > 0) {
                 const freight_total = Number(payload?.totals?.freight ?? purchase_data?.totals?.freight ?? purchase_data?.freight_information?.freight ?? 0) || 0
-                await this.#updatePurchaseLines(purchase_id, purchase_lines, existingPurchase.purchase_lines, { freight_total })
+                const provider_id = payload?.provider ?? purchase_data?.provider ?? existingPurchase?.provider ?? null
+                await this.#updatePurchaseLines(purchase_id, purchase_lines, existingPurchase.purchase_lines, { freight_total, provider_id })
             }
 
             await this.commitTransaction()
@@ -228,7 +229,7 @@ module.exports = class EditPurchase extends MongoSession {
         }
     }
 
-    async #updatePurchaseLines(purchase_id, new_purchase_lines, existing_line_ids, { freight_total = 0 } = {}) {
+    async #updatePurchaseLines(purchase_id, new_purchase_lines, existing_line_ids, { freight_total = 0, provider_id = null } = {}) {
         // Eliminar las líneas existentes
         if (existing_line_ids && existing_line_ids.length > 0) {
             await this.#model_purchase_line.deleteMany(
@@ -244,7 +245,7 @@ module.exports = class EditPurchase extends MongoSession {
         await this.#savePurchaseLines(new_purchase_lines);
         
         // Actualizar el inventario con las nuevas líneas
-        await this.#updateProductStock(new_purchase_lines, { freight_total });
+        await this.#updateProductStock(new_purchase_lines, { freight_total, provider_id });
     }
 
     async #savePurchaseLines(purchase_lines) {
@@ -354,10 +355,12 @@ module.exports = class EditPurchase extends MongoSession {
         }, { session: this.session })
     }
 
-    async #updateProductStock(purchase_lines, { freight_total = 0 } = {}) {
+    async #updateProductStock(purchase_lines, { freight_total = 0, provider_id = null } = {}) {
         if (!purchase_lines || purchase_lines.length === 0) return;
         
         try {
+            const validProviderId = (provider_id && this.#isValidObjectId(provider_id)) ? provider_id : null
+
             const itemIds = purchase_lines.map(line => (
                 typeof line.item_id === 'object' && line.item_id !== null && line.item_id.toString
                     ? line.item_id.toString()
@@ -480,6 +483,14 @@ module.exports = class EditPurchase extends MongoSession {
                         })
                         : null
 
+                    const setObj = {
+                        ...(validProviderId ? { provider: validProviderId } : {}),
+                        ...(Number.isFinite(unitCost) ? {
+                            cost: unitCost,
+                            ...(recalculatedPrices ? { prices: recalculatedPrices } : {})
+                        } : {})
+                    }
+
                     return {
                         updateOne: {
                             filter: {
@@ -488,14 +499,7 @@ module.exports = class EditPurchase extends MongoSession {
                             },
                             update: {
                                 $inc: { stock: units },
-                                ...(Number.isFinite(unitCost)
-                                    ? {
-                                        $set: {
-                                            cost: unitCost,
-                                            ...(recalculatedPrices ? { prices: recalculatedPrices } : {})
-                                        }
-                                    }
-                                    : {})
+                                ...(Object.keys(setObj).length > 0 ? { $set: setObj } : {})
                             }
                         }
                     };
