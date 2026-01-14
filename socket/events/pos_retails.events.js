@@ -6,14 +6,48 @@ module.exports = ({ socket, io, user_type }) => {
     const socket_context = (socket?.locals || {})
     const COMPANY_ID = socket_context?.company?._id
     const COMPANY_ROOM_NAME = `${COMPANY_ID}`
+    const USER_ID = socket_context?.user?._id
+    const ROLE_PRIVILEGES = socket_context?.role_privileges
+    const PERMISSIONS = socket_context?.permissions
+
+    const hasPermission = (permission) => {
+        try {
+            if (ROLE_PRIVILEGES === 'all') return true
+            if (PERMISSIONS && typeof PERMISSIONS.has === 'function') return PERMISSIONS.has(permission)
+            return false
+        } catch (_) {
+            return false
+        }
+    }
+
+    const canSeeAllOrders = () => {
+        const isEmployee = Boolean(socket_context?.user?.is_employee)
+        if (!isEmployee && (user_type === 'super' || user_type === 'admin' || user_type === 'development')) return true
+        return hasPermission('see_all_order_list')
+    }
+
+    const canSeeAllRemissions = () => {
+        const isEmployee = Boolean(socket_context?.user?.is_employee)
+        if (!isEmployee && (user_type === 'super' || user_type === 'admin' || user_type === 'development')) return true
+        return hasPermission('see_all_remission_list')
+    }
     
     // Función para obtener órdenes del día actual
-    const getRetailOrders = async (companyId) => {
-        return await InvoiceModel.find({
+    const getRetailOrders = async (companyId, options = {}) => {
+        const { userId, includeAll = false } = (options || {})
+        const query = {
             company: companyId,
             invoice_type: "order",
             isArchived: false,
             balance: { $gt: 0 }
+        }
+
+        if (!includeAll && userId) {
+            query['created_by._id'] = userId
+        }
+
+        return await InvoiceModel.find({
+            ...query
         })
         .populate({
             path: "customer",
@@ -29,18 +63,27 @@ module.exports = ({ socket, io, user_type }) => {
     };
 
     // Función para obtener remisiones del día actual
-    const getRetailRemissions = async (companyId) => {
+    const getRetailRemissions = async (companyId, options = {}) => {
+        const { userId, includeAll = false } = (options || {})
         const dayjs = require("dayjs");
         const init_date = dayjs().startOf("day").toDate()
         const end_date = dayjs().endOf("day").toDate()
 
-        return await InvoiceModel.find({
+        const query = {
             company: companyId,
             invoice_type: "remission",
             createdAt: {
                 $gte: init_date,
                 $lte: end_date,
             }
+        }
+
+        if (!includeAll && userId) {
+            query['created_by._id'] = userId
+        }
+
+        return await InvoiceModel.find({
+            ...query
         })
         .populate({
             path: "customer",
@@ -62,7 +105,7 @@ module.exports = ({ socket, io, user_type }) => {
     // Evento para solicitar órdenes de retail
     const handleGetOrders = async () => {
         try {
-            const orders = await getRetailOrders(COMPANY_ID);
+            const orders = await getRetailOrders(COMPANY_ID, { userId: USER_ID, includeAll: canSeeAllOrders() });
             socket.emit("retail_order_list", orders);
             console.log(`Enviadas ${orders.length} órdenes retail al socket ${socket.id}`);
         } catch (error) {
@@ -77,7 +120,7 @@ module.exports = ({ socket, io, user_type }) => {
     // Evento para solicitar remisiones de retail
     const handleGetRemissions = async () => {
         try {
-            const remissions = await getRetailRemissions(COMPANY_ID);
+            const remissions = await getRetailRemissions(COMPANY_ID, { userId: USER_ID, includeAll: canSeeAllRemissions() });
             socket.emit("retail_remission_list", remissions);
             console.log(`Enviadas ${remissions.length} remisiones retail al socket ${socket.id}`);
         } catch (error) {
@@ -111,10 +154,11 @@ module.exports = ({ socket, io, user_type }) => {
             await Redis.del(`${COMPANY_ID}:pos_retail_orders`);
             console.log(`Caché eliminado: ${COMPANY_ID}:pos_retail_orders para obtener órdenes actualizadas`);
             
-            // Obtener órdenes actualizadas y enviarlas a todos los clientes en la sala
-            const updatedOrders = await getRetailOrders(COMPANY_ID);
-            io.to(COMPANY_ROOM_NAME).emit("retail_order_list", updatedOrders);
-            console.log(`Enviadas ${updatedOrders.length} órdenes retail actualizadas a todos los clientes`);
+            // Actualizar lista sólo para el socket solicitante (cada usuario puede ver un subconjunto distinto)
+            const updatedOrders = await getRetailOrders(COMPANY_ID, { userId: USER_ID, includeAll: canSeeAllOrders() });
+            socket.emit("retail_order_list", updatedOrders);
+            // Pedir a los demás clientes que refresquen su propia lista
+            io.to(COMPANY_ROOM_NAME).emit("re_request_data", { code: "UPDATE_ORDER_LIST" });
             
             // Responder al cliente que realizó la acción
             socket.emit('pos:retail_order_saved', { 
@@ -154,10 +198,11 @@ module.exports = ({ socket, io, user_type }) => {
             await Redis.del(`${COMPANY_ID}:pos_retail_orders`);
             console.log(`Caché eliminado: ${COMPANY_ID}:pos_retail_orders para obtener órdenes actualizadas`);
             
-            // Obtener órdenes actualizadas y enviarlas a todos los clientes en la sala
-            const updatedOrders = await getRetailOrders(COMPANY_ID);
-            io.to(COMPANY_ROOM_NAME).emit("retail_order_list", updatedOrders);
-            console.log(`Enviadas ${updatedOrders.length} órdenes retail actualizadas a todos los clientes`);
+            // Actualizar lista sólo para el socket solicitante (cada usuario puede ver un subconjunto distinto)
+            const updatedOrders = await getRetailOrders(COMPANY_ID, { userId: USER_ID, includeAll: canSeeAllOrders() });
+            socket.emit("retail_order_list", updatedOrders);
+            // Pedir a los demás clientes que refresquen su propia lista
+            io.to(COMPANY_ROOM_NAME).emit("re_request_data", { code: "UPDATE_ORDER_LIST" });
             
             // Responder al cliente que realizó la acción
             socket.emit('pos:retail_order_closed', { 
@@ -197,10 +242,11 @@ module.exports = ({ socket, io, user_type }) => {
             await Redis.del(`${COMPANY_ID}:pos_remissions`);
             console.log(`Caché eliminado: ${COMPANY_ID}:pos_remissions para obtener remisiones actualizadas`);
             
-            // Obtener remisiones actualizadas y enviarlas a todos los clientes en la sala
-            const updatedRemissions = await getRetailRemissions(COMPANY_ID);
-            io.to(COMPANY_ROOM_NAME).emit("retail_remission_list", updatedRemissions);
-            console.log(`Enviadas ${updatedRemissions.length} remisiones retail actualizadas a todos los clientes`);
+            // Actualizar lista sólo para el socket solicitante (cada usuario puede ver un subconjunto distinto)
+            const updatedRemissions = await getRetailRemissions(COMPANY_ID, { userId: USER_ID, includeAll: canSeeAllRemissions() });
+            socket.emit("retail_remission_list", updatedRemissions);
+            // Pedir a los demás clientes que refresquen su propia lista
+            io.to(COMPANY_ROOM_NAME).emit("re_request_data", { code: "UPDATE_REMISSION_LIST" });
             
             // Responder al cliente que realizó la acción
             socket.emit('pos:retail_remission_saved', { 
