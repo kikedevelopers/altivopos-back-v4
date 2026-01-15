@@ -8,6 +8,13 @@ module.exports = {
             throw error
         }
     },
+    saveQuote: async (payload) => {
+        try {
+            return await Retail.saveQuote(payload)
+        } catch (error) {
+            throw error
+        }
+    },
     closeOrder: async (payload) => {
         try {
             return await Retail.closeOrder(payload)
@@ -25,6 +32,20 @@ module.exports = {
     getOrder: async (payload) => {
         try {
             return await Retail.getOrder(payload)
+        } catch (error) {
+            throw error
+        }
+    },
+    getQuote: async (payload) => {
+        try {
+            return await Retail.getQuote(payload)
+        } catch (error) {
+            throw error
+        }
+    },
+    convertQuoteToOrder: async (payload) => {
+        try {
+            return await Retail.convertQuoteToOrder(payload)
         } catch (error) {
             throw error
         }

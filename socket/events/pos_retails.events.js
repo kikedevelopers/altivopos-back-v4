@@ -31,6 +31,12 @@ module.exports = ({ socket, io, user_type }) => {
         if (!isEmployee && (user_type === 'super' || user_type === 'admin' || user_type === 'development')) return true
         return hasPermission('see_all_remission_list')
     }
+
+    const canSeeAllQuotes = () => {
+        const isEmployee = Boolean(socket_context?.user?.is_employee)
+        if (!isEmployee && (user_type === 'super' || user_type === 'admin' || user_type === 'development')) return true
+        return hasPermission('see_all_quote_list')
+    }
     
     // Función para obtener órdenes del día actual
     const getRetailOrders = async (companyId, options = {}) => {
@@ -97,6 +103,35 @@ module.exports = ({ socket, io, user_type }) => {
         .select({ invoice_type: 1, electronic_document: 1, remission_number: 1, total: 1, balance: 1, created_by: 1, createdAt: 1, isArchived: 1 })
         .lean()
     };
+
+    // Función para obtener cotizaciones de retail
+    const getRetailQuotes = async (companyId, options = {}) => {
+        const { userId, includeAll = false } = (options || {})
+        const query = {
+            company: companyId,
+            invoice_type: "quote",
+            isArchived: false,
+        }
+
+        if (!includeAll && userId) {
+            query['created_by._id'] = userId
+        }
+
+        return await InvoiceModel.find({
+            ...query
+        })
+        .populate({
+            path: "customer",
+            select: { name: 1 }
+        })
+        .populate({
+            path: "table",
+            select: { name: 1, _id: 1 }
+        })
+        .sort({ createdAt: -1 })
+        .select({ invoice_type: 1, quote_number: 1, total: 1, balance: 1, created_by: 1, createdAt: 1, isArchived: 1 })
+        .lean()
+    };
     
     // Nota: Ya no necesitamos emitir pos:update_invoice_data porque ahora enviamos directamente los datos actualizados
     
@@ -131,6 +166,21 @@ module.exports = ({ socket, io, user_type }) => {
 
     socket.on('get_remission_list', handleGetRemissions);
     socket.on('pos:get_remissions', handleGetRemissions);
+
+    // Evento para solicitar cotizaciones de retail
+    const handleGetQuotes = async () => {
+        try {
+            const quotes = await getRetailQuotes(COMPANY_ID, { userId: USER_ID, includeAll: canSeeAllQuotes() });
+            socket.emit("retail_quote_list", quotes);
+            console.log(`Enviadas ${quotes.length} cotizaciones retail al socket ${socket.id}`);
+        } catch (error) {
+            console.error('Error al solicitar cotizaciones retail:', error);
+            socket.emit("retail_quote_list", []);
+        }
+    };
+
+    socket.on('get_quote_list', handleGetQuotes);
+    socket.on('pos:get_quotes', handleGetQuotes);
 
     // Eventos para guardar órdenes de retail
     socket.on('pos:save_retail_order', async (payload) => {
