@@ -17,13 +17,22 @@ const schema = new mongoose.Schema({
     },
     invoice_type: {
         type: String,
-        enum: ["order", "remission"],
+        enum: ["order", "remission", "quote"],
         trim: true,
         required: true,
     },
     order_number: {
         type: Number,
-        required: true,
+        required: function () {
+            return this.invoice_type !== 'quote'
+        },
+        min: 1,
+    },
+    quote_number: {
+        type: Number,
+        required: function () {
+            return this.invoice_type === 'quote'
+        },
         min: 1,
     },
     remission_number: {
@@ -149,6 +158,16 @@ const schema = new mongoose.Schema({
 schema.index({ company: 1, invoice_type: 1, isArchived: 1, createdAt: -1 });
 schema.index({ company: 1, order_number: 1 }, { unique: true, sparse: true });
 schema.index({ company: 1, sale_context: 1, isArchived: 1, createdAt: -1 });
+
+schema.index(
+    { company: 1, quote_number: 1 },
+    {
+        unique: true,
+        partialFilterExpression: {
+            quote_number: { $exists: true }
+        }
+    }
+);
 
 schema.index(
     { company: 1, remission_number: 1 },

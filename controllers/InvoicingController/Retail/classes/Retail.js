@@ -16,6 +16,17 @@ module.exports = class Retail {
         }
     }
 
+    static async saveQuote(payload) {
+        try {
+            const session = await require('mongoose').startSession();
+            const SaveQuote = require('./Quote/SaveQuote');
+            const saveQuote = new SaveQuote({ session });
+            return await saveQuote.exec(payload);
+        } catch (error) {
+            throw error;
+        }
+    }
+
     /**
      * Cierra una orden de venta, procesa pagos, facturación electrónica y/o crédito según se requiera
      * @param {Object} payload - Datos para cerrar la orden
@@ -174,6 +185,25 @@ module.exports = class Retail {
         try {
             const Order = require('./Order')
             return await Order.getOrder(payload)
+        } catch (error) {
+            throw error
+        }
+    }
+
+    static async getQuote(payload) {
+        try {
+            const Quote = require('./Quote')
+            return await Quote.getQuote(payload)
+        } catch (error) {
+            throw error
+        }
+    }
+
+    static async convertQuoteToOrder(payload) {
+        try {
+            const Quote = require('./Quote')
+            const quote = new Quote({ enable_session_usage: true })
+            return await quote.convertToOrder(payload)
         } catch (error) {
             throw error
         }

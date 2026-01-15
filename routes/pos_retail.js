@@ -23,6 +23,22 @@ router.post('/Retail/SaveOrder{/:order_id}', requirePermissions(['register_order
     }
 })
 
+router.post('/Retail/SaveQuote{/:quote_id}', requirePermissions(['register_order', 'create_sales'], { mode: 'any' }), async (req, res) => {
+    try {
+        const body = req.body
+        const { quote_id } = req.params
+        const { user, company_id } = routeLocals(req)
+        const resp = await RetailController.saveQuote({ ...body, quote_id, user, company_id })
+
+        res.status(201).json(SuccessResponse({
+            message: Boolean(quote_id) ? `La cotización se actualizo exitosamente #Q-${resp?.['quote_number']}..` : `La cotización se registro exitosamente #Q-${resp?.['quote_number']}.`,
+            payload: resp
+        }))
+    } catch (error) {
+        throw error
+    }
+})
+
 router.post('/Retail/CloseOrder/:order_id', requirePermissions(['register_order_and_print', 'create_sales'], { mode: 'any' }), async (req, res) => {
     try {
         const body = req.body
@@ -69,6 +85,37 @@ router.get('/Retail/GetOrder/:order_id', requirePermissions(['register_order', '
 
         res.status(200).json(SuccessResponse({
             message: "Pedido obtenido exitosamente.",
+            payload: resp
+        }))
+    } catch (error) {
+        throw error
+    }
+})
+
+router.get('/Retail/GetQuote/:quote_id', requirePermissions(['register_order', 'create_sales'], { mode: 'any' }), async (req, res) => {
+    try {
+        const { quote_id } = req.params
+        const { user, company_id } = routeLocals(req)
+        const resp = await RetailController.getQuote({ quote_id, user, company_id })
+
+        res.status(200).json(SuccessResponse({
+            message: "Cotización obtenida exitosamente.",
+            payload: resp
+        }))
+    } catch (error) {
+        throw error
+    }
+})
+
+router.post('/Retail/ConvertQuoteToOrder/:quote_id', requirePermissions(['register_order', 'create_sales'], { mode: 'any' }), async (req, res) => {
+    try {
+        const body = req.body
+        const { quote_id } = req.params
+        const { user, company_id } = routeLocals(req)
+        const resp = await RetailController.convertQuoteToOrder({ ...body, quote_id, user, company_id })
+
+        res.status(201).json(SuccessResponse({
+            message: `Cotización convertida a pedido #P-${resp?.['order_number']}.`,
             payload: resp
         }))
     } catch (error) {
