@@ -1,4 +1,5 @@
 const HttpError = require('../../../classes/HttpError')
+const dayjs = require('dayjs')
 
 module.exports = class GetPurchase {
     constructor() {
@@ -54,12 +55,57 @@ module.exports = class GetPurchase {
                 .select({
                     _id: 1,
                     name: 1,
-                    balance: 1
+                    balance: 1,
+                    retefuente: 1,
                 })
                 .lean()
 
 
             return providers
+        } catch (error) {
+            throw error
+        }
+    }
+
+    async providerDayReteFuenteSummary({ company_id, provider_id, billing_date }) {
+        try {
+            if (this.mongoose_types.ObjectId.isValid(company_id) === false) throw new HttpError('El identificador del negocio no es valido.', 400, 'INVALID_ID')
+            if (this.mongoose_types.ObjectId.isValid(provider_id) === false) throw new HttpError('El identificador del proveedor no es valido.', 400, 'INVALID_ID')
+            if (!billing_date) throw new HttpError('La fecha de facturación es requerida.', 400, 'INVALID_DATE')
+
+            const start = dayjs(billing_date).startOf('day').toDate()
+            const end = dayjs(billing_date).endOf('day').toDate()
+
+            const provider = await this.provider_model
+                .findOne({ _id: provider_id, company: company_id, isArchived: false })
+                .select({ retefuente: 1 })
+                .lean()
+
+            const summary = await this.purchase_model.aggregate([
+                {
+                    $match: {
+                        company: new this.mongoose_types.ObjectId(company_id),
+                        provider: new this.mongoose_types.ObjectId(provider_id),
+                        isArchived: false,
+                        billing_date: { $gte: start, $lte: end },
+                    }
+                },
+                {
+                    $group: {
+                        _id: null,
+                        day_base_total: { $sum: '$sub_total' },
+                        purchases_count: { $sum: 1 },
+                    }
+                }
+            ])
+
+            const payload = summary?.[0] || { day_base_total: 0, purchases_count: 0 }
+
+            return {
+                day_base_total: payload.day_base_total || 0,
+                purchases_count: payload.purchases_count || 0,
+                retefuente: provider?.retefuente || null,
+            }
         } catch (error) {
             throw error
         }

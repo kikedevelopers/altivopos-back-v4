@@ -2,12 +2,14 @@ const MongoSession = require("../../../classes/MongoSession");
 const ValidatePurchase = require("./ValidatePurchase");
 const HttpError = require("../../../classes/HttpError");
 const Consecutive = require("../../../classes/Consecutive");
+const dayjs = require('dayjs');
 
 
 module.exports = class SavePurchase extends MongoSession {
     #Consecutive = null
     #model_purchase = null
     #model_purchase_line = null
+    #model_provider = null
     #isValidObjectId = null
     #round = null
     #purchase_id = null
@@ -19,6 +21,7 @@ module.exports = class SavePurchase extends MongoSession {
         super(session)
         this.#model_purchase = require('../../../database/models/Purchases')
         this.#model_purchase_line = require('../../../database/models/PurchaseLine')
+        this.#model_provider = require('../../../database/models/Provider')
         this.product_model = require('../../../database/models/Product')
         this.packaging_model = require('../../../database/models/Packaging')
         this.#isValidObjectId = require('mongoose').isValidObjectId
@@ -31,6 +34,103 @@ module.exports = class SavePurchase extends MongoSession {
         this.#purchase_id = null
         this.#company_id = null
         this.#user = null
+    }
+
+    async #recalculateReteFuenteForProviderDay({ company_id, provider_id, billing_date }) {
+        if (!company_id || this.#isValidObjectId(company_id) === false) return
+        if (!provider_id || this.#isValidObjectId(provider_id) === false) return
+        if (!billing_date) return
+
+        const provider = await this.#model_provider
+            .findOne({ _id: provider_id, company: company_id, isArchived: false })
+            .select({ retefuente: 1 })
+            .lean()
+            .session(this.session)
+
+        const retefuenteCfg = provider?.retefuente || null
+        const baseMin = Number(retefuenteCfg?.base_minima_pesos || 0)
+        const rawTarifa = retefuenteCfg?.tarifa
+        const percentage = Number.isFinite(Number(rawTarifa)) ? Number(rawTarifa) : null
+
+        const start = dayjs(billing_date).startOf('day').toDate()
+        const end = dayjs(billing_date).endOf('day').toDate()
+
+        const purchases = await this.#model_purchase
+            .find({
+                company: company_id,
+                provider: provider_id,
+                isArchived: false,
+                billing_date: { $gte: start, $lte: end },
+            })
+            .select({
+                _id: 1,
+                sub_total: 1,
+                total: 1,
+                item_totals: 1,
+                tax_information: 1,
+            })
+            .sort({ createdAt: 1 })
+            .lean()
+            .session(this.session)
+
+        if (!purchases || purchases.length === 0) return
+
+        const bases = purchases.map((p) => {
+            const base = Number.isFinite(Number(p?.sub_total))
+                ? Number(p.sub_total)
+                : (Number.isFinite(Number(p?.item_totals?.subtotal)) ? Number(p.item_totals.subtotal) : 0)
+            return base > 0 ? base : 0
+        })
+
+        const dayBaseTotal = this.#round(bases.reduce((acc, n) => acc + (Number.isFinite(n) ? n : 0), 0), 2)
+
+        const applies = (percentage !== null) && (percentage > 0) && ((baseMin <= 0) || (dayBaseTotal >= baseMin))
+        const retentionTotal = applies ? this.#round((dayBaseTotal * percentage) / 100, 2) : 0
+
+        const allocations = bases.map((base, idx) => {
+            if (!applies || dayBaseTotal <= 0 || base <= 0) return 0
+            if (idx === bases.length - 1) {
+                const allocatedSoFar = bases.slice(0, -1).reduce((sum, b, j) => {
+                    const a = this.#round((retentionTotal * b) / dayBaseTotal, 2)
+                    return sum + a
+                }, 0)
+                const last = this.#round(retentionTotal - allocatedSoFar, 2)
+                return last > 0 ? last : 0
+            }
+            return this.#round((retentionTotal * base) / dayBaseTotal, 2)
+        })
+
+        const bulkOps = purchases.map((p, idx) => {
+            const prevAmount = Number(p?.tax_information?.rete_fuente?.amount || 0) || 0
+            const grossTotal = this.#round((Number(p?.total || 0) || 0) + prevAmount, 2)
+            const newAmount = allocations[idx] || 0
+            const newTotal = this.#round(grossTotal - newAmount, 2)
+
+            const reteFuentePayload = {
+                concepto: retefuenteCfg?.concepto || null,
+                base_minima_pesos: Number.isFinite(baseMin) ? baseMin : 0,
+                percentage: applies ? percentage : 0,
+                base_amount: bases[idx] || 0,
+                amount: newAmount,
+            }
+
+            return {
+                updateOne: {
+                    filter: { _id: p._id, company: company_id },
+                    update: {
+                        $set: {
+                            'tax_information.rete_fuente': reteFuentePayload,
+                            total: newTotal,
+                            'item_totals.total': newTotal,
+                        }
+                    },
+                }
+            }
+        })
+
+        if (bulkOps.length > 0) {
+            await this.#model_purchase.bulkWrite(bulkOps, { session: this.session, ordered: true })
+        }
     }
 
 
@@ -60,6 +160,13 @@ module.exports = class SavePurchase extends MongoSession {
                 await this.#updateProductStock(purchase_lines, { freight_total, provider_id }) // Actualizar inventario de productos
             }
 
+            // Recalcular retefuente del día y redistribuir entre compras del mismo día/proveedor
+            await this.#recalculateReteFuenteForProviderDay({
+                company_id: payload.company_id,
+                provider_id: new_purchase?.provider,
+                billing_date: new_purchase?.billing_date,
+            })
+
             // Procesar pagos si existen en el payload
             if (new_purchase && payments && payments.length > 0) {
                 await this.#processPayments({
@@ -70,20 +177,25 @@ module.exports = class SavePurchase extends MongoSession {
                 })
             }
 
+            const purchase_fresh = await this.#model_purchase
+                .findOne({ _id: new_purchase._id, company: payload.company_id, isArchived: false })
+                .lean()
+                .session(this.session)
+
             await this.commitTransaction()
 
             return {
-                company: new_purchase.company,
-                provider: new_purchase.provider,
-                method_payment: new_purchase.method_payment,
-                billing_date: new_purchase.billing_date,
-                invoice_number: new_purchase.invoice_number,
-                date_received: new_purchase.date_received,
-                credit_information: new_purchase.credit_information,
-                who_receives: new_purchase.who_receives || null,
-                sub_total: new_purchase.sub_total,
-                total: new_purchase.total,
-                tax_information: new_purchase.tax_information,
+                company: purchase_fresh?.company ?? new_purchase.company,
+                provider: purchase_fresh?.provider ?? new_purchase.provider,
+                method_payment: purchase_fresh?.method_payment ?? new_purchase.method_payment,
+                billing_date: purchase_fresh?.billing_date ?? new_purchase.billing_date,
+                invoice_number: purchase_fresh?.invoice_number ?? new_purchase.invoice_number,
+                date_received: purchase_fresh?.date_received ?? new_purchase.date_received,
+                credit_information: purchase_fresh?.credit_information ?? new_purchase.credit_information,
+                who_receives: (purchase_fresh?.who_receives ?? new_purchase.who_receives) || null,
+                sub_total: purchase_fresh?.sub_total ?? new_purchase.sub_total,
+                total: purchase_fresh?.total ?? new_purchase.total,
+                tax_information: purchase_fresh?.tax_information ?? new_purchase.tax_information,
                 purchase_lines: purchase_lines.map(line => ({
                     ...line,
                     subtotal: line.subtotal || (line.item_totals ? line.item_totals.subtotal / line.invoiced_quantity : 0),
@@ -94,12 +206,12 @@ module.exports = class SavePurchase extends MongoSession {
                     },
                     total: line.total || (line.item_totals ? line.item_totals.total / line.invoiced_quantity : 0)
                 })),
-                purchase_payment: new_purchase.purchase_payment,
-                created_by: new_purchase.created_by,
-                consecutive: new_purchase.consecutive,
-                _id: new_purchase._id,
-                isArchived: new_purchase.isArchived,
-                createdAt: new_purchase.createdAt,
+                purchase_payment: purchase_fresh?.purchase_payment ?? new_purchase.purchase_payment,
+                created_by: purchase_fresh?.created_by ?? new_purchase.created_by,
+                consecutive: purchase_fresh?.consecutive ?? new_purchase.consecutive,
+                _id: purchase_fresh?._id ?? new_purchase._id,
+                isArchived: purchase_fresh?.isArchived ?? new_purchase.isArchived,
+                createdAt: purchase_fresh?.createdAt ?? new_purchase.createdAt,
             }
         } catch (error) {
             await this.abortTransaction()

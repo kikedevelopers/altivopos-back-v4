@@ -70,7 +70,11 @@ module.exports = class SaveProvider {
                 .trim()
                 .optional(),
             retefuente: z
-                .boolean()
+                .object({
+                    concepto: z.string().trim().optional(),
+                    base_minima_pesos: z.number().min(0).optional(),
+                    tarifa: z.union([z.number(), z.string()]).optional(),
+                })
                 .optional(),
             created_by: z
                 .object({

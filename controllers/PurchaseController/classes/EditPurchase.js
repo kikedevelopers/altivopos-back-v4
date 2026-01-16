@@ -6,6 +6,7 @@ const dayjs = require('dayjs');
 module.exports = class EditPurchase extends MongoSession {
     #model_purchase = null
     #model_purchase_line = null
+    #model_provider = null
     #isValidObjectId = null
     #round = null
     #purchase_id = null
@@ -16,6 +17,7 @@ module.exports = class EditPurchase extends MongoSession {
         super(session)
         this.#model_purchase = require('../../../database/models/Purchases')
         this.#model_purchase_line = require('../../../database/models/PurchaseLine')
+        this.#model_provider = require('../../../database/models/Provider')
         this.product_model = require('../../../database/models/Product')
         this.packaging_model = require('../../../database/models/Packaging')
         this.#isValidObjectId = require('mongoose').isValidObjectId
@@ -69,34 +71,159 @@ module.exports = class EditPurchase extends MongoSession {
                 await this.#updatePurchaseLines(purchase_id, purchase_lines, existingPurchase.purchase_lines, { freight_total, provider_id })
             }
 
+            // Recalcular retefuente del día y redistribuir entre compras del mismo día/proveedor
+            const oldProviderId = existingPurchase?.provider
+            const oldBillingDate = existingPurchase?.billing_date
+            const newProviderId = updatedPurchase?.provider
+            const newBillingDate = updatedPurchase?.billing_date
+
+            const needsOldRecalc = (String(oldProviderId || '') !== String(newProviderId || '')) ||
+                (oldBillingDate && newBillingDate && !dayjs(oldBillingDate).isSame(dayjs(newBillingDate), 'day'))
+
+            if (needsOldRecalc) {
+                await this.#recalculateReteFuenteForProviderDay({
+                    company_id: payload.company_id,
+                    provider_id: oldProviderId,
+                    billing_date: oldBillingDate,
+                })
+            }
+
+            await this.#recalculateReteFuenteForProviderDay({
+                company_id: payload.company_id,
+                provider_id: newProviderId,
+                billing_date: newBillingDate,
+            })
+
+            const purchase_fresh = await this.#model_purchase
+                .findOne({ _id: purchase_id, company: payload.company_id, isArchived: false })
+                .lean()
+                .session(this.session)
+
             await this.commitTransaction()
 
             return {
-                company: updatedPurchase.company,
-                provider: updatedPurchase.provider,
-                method_payment: updatedPurchase.method_payment,
-                billing_date: updatedPurchase.billing_date,
-                invoice_number: updatedPurchase.invoice_number,
-                date_received: updatedPurchase.date_received,
-                credit_information: updatedPurchase.credit_information,
-                who_receives: updatedPurchase.who_receives || null,
-                sub_total: updatedPurchase.sub_total,
-                total: updatedPurchase.total,
-                tax_information: updatedPurchase.tax_information,
+                company: purchase_fresh?.company ?? updatedPurchase.company,
+                provider: purchase_fresh?.provider ?? updatedPurchase.provider,
+                method_payment: purchase_fresh?.method_payment ?? updatedPurchase.method_payment,
+                billing_date: purchase_fresh?.billing_date ?? updatedPurchase.billing_date,
+                invoice_number: purchase_fresh?.invoice_number ?? updatedPurchase.invoice_number,
+                date_received: purchase_fresh?.date_received ?? updatedPurchase.date_received,
+                credit_information: purchase_fresh?.credit_information ?? updatedPurchase.credit_information,
+                who_receives: (purchase_fresh?.who_receives ?? updatedPurchase.who_receives) || null,
+                sub_total: purchase_fresh?.sub_total ?? updatedPurchase.sub_total,
+                total: purchase_fresh?.total ?? updatedPurchase.total,
+                tax_information: purchase_fresh?.tax_information ?? updatedPurchase.tax_information,
                 purchase_lines: purchase_lines,
-                purchase_payment: updatedPurchase.purchase_payment,
-                created_by: updatedPurchase.created_by,
-                consecutive: updatedPurchase.consecutive,
-                _id: updatedPurchase._id,
-                isArchived: updatedPurchase.isArchived,
-                createdAt: updatedPurchase.createdAt,
-                updatedAt: updatedPurchase.updatedAt
+                purchase_payment: purchase_fresh?.purchase_payment ?? updatedPurchase.purchase_payment,
+                created_by: purchase_fresh?.created_by ?? updatedPurchase.created_by,
+                consecutive: purchase_fresh?.consecutive ?? updatedPurchase.consecutive,
+                _id: purchase_fresh?._id ?? updatedPurchase._id,
+                isArchived: purchase_fresh?.isArchived ?? updatedPurchase.isArchived,
+                createdAt: purchase_fresh?.createdAt ?? updatedPurchase.createdAt,
+                updatedAt: purchase_fresh?.updatedAt ?? updatedPurchase.updatedAt
             }
         } catch (error) {
             await this.abortTransaction()
             throw error
         } finally {
             await this.endSession()
+        }
+    }
+
+    async #recalculateReteFuenteForProviderDay({ company_id, provider_id, billing_date }) {
+        if (!company_id || this.#isValidObjectId(company_id) === false) return
+        if (!provider_id || this.#isValidObjectId(provider_id) === false) return
+        if (!billing_date) return
+
+        const provider = await this.#model_provider
+            .findOne({ _id: provider_id, company: company_id, isArchived: false })
+            .select({ retefuente: 1 })
+            .lean()
+            .session(this.session)
+
+        const retefuenteCfg = provider?.retefuente || null
+        const baseMin = Number(retefuenteCfg?.base_minima_pesos || 0)
+        const rawTarifa = retefuenteCfg?.tarifa
+        const percentage = Number.isFinite(Number(rawTarifa)) ? Number(rawTarifa) : null
+
+        const start = dayjs(billing_date).startOf('day').toDate()
+        const end = dayjs(billing_date).endOf('day').toDate()
+
+        const purchases = await this.#model_purchase
+            .find({
+                company: company_id,
+                provider: provider_id,
+                isArchived: false,
+                billing_date: { $gte: start, $lte: end },
+            })
+            .select({
+                _id: 1,
+                sub_total: 1,
+                total: 1,
+                item_totals: 1,
+                tax_information: 1,
+            })
+            .sort({ createdAt: 1 })
+            .lean()
+            .session(this.session)
+
+        if (!purchases || purchases.length === 0) return
+
+        const bases = purchases.map((p) => {
+            const base = Number.isFinite(Number(p?.sub_total))
+                ? Number(p.sub_total)
+                : (Number.isFinite(Number(p?.item_totals?.subtotal)) ? Number(p.item_totals.subtotal) : 0)
+            return base > 0 ? base : 0
+        })
+
+        const dayBaseTotal = this.#round(bases.reduce((acc, n) => acc + (Number.isFinite(n) ? n : 0), 0), 2)
+
+        const applies = (percentage !== null) && (percentage > 0) && ((baseMin <= 0) || (dayBaseTotal >= baseMin))
+        const retentionTotal = applies ? this.#round((dayBaseTotal * percentage) / 100, 2) : 0
+
+        const allocations = bases.map((base, idx) => {
+            if (!applies || dayBaseTotal <= 0 || base <= 0) return 0
+            if (idx === bases.length - 1) {
+                const allocatedSoFar = bases.slice(0, -1).reduce((sum, b) => {
+                    const a = this.#round((retentionTotal * b) / dayBaseTotal, 2)
+                    return sum + a
+                }, 0)
+                const last = this.#round(retentionTotal - allocatedSoFar, 2)
+                return last > 0 ? last : 0
+            }
+            return this.#round((retentionTotal * base) / dayBaseTotal, 2)
+        })
+
+        const bulkOps = purchases.map((p, idx) => {
+            const prevAmount = Number(p?.tax_information?.rete_fuente?.amount || 0) || 0
+            const grossTotal = this.#round((Number(p?.total || 0) || 0) + prevAmount, 2)
+            const newAmount = allocations[idx] || 0
+            const newTotal = this.#round(grossTotal - newAmount, 2)
+
+            const reteFuentePayload = {
+                concepto: retefuenteCfg?.concepto || null,
+                base_minima_pesos: Number.isFinite(baseMin) ? baseMin : 0,
+                percentage: applies ? percentage : 0,
+                base_amount: bases[idx] || 0,
+                amount: newAmount,
+            }
+
+            return {
+                updateOne: {
+                    filter: { _id: p._id, company: company_id },
+                    update: {
+                        $set: {
+                            'tax_information.rete_fuente': reteFuentePayload,
+                            total: newTotal,
+                            'item_totals.total': newTotal,
+                        }
+                    },
+                }
+            }
+        })
+
+        if (bulkOps.length > 0) {
+            await this.#model_purchase.bulkWrite(bulkOps, { session: this.session, ordered: true })
         }
     }
 

@@ -53,6 +53,8 @@ const schema = new mongoose.Schema({
     },
     tax_information: {
         rete_fuente: {
+            concepto: { type: String, trim: true },
+            base_minima_pesos: { type: Number, min: 0 },
             percentage: { type: Number },
             base_amount: { type: Number },
             amount: { type: Number },
