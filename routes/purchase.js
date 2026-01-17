@@ -100,6 +100,20 @@ router.get('/GetProvidersByPurchase', requirePermissions(['view_purchases'], { m
     }
 })
 
+router.get('/GetProviderDayReteFuenteSummary', requirePermissions(['view_purchases'], { mode: 'any' }), async (req, res) => {
+    try {
+        const queries = req.query
+        const { company_id } = routeLocals(req)
+        const resp = await PurchaseController.GetProviderDayReteFuenteSummary({ company_id, ...queries })
+        res.status(200).json(SuccessResponse({
+            message: 'Resumen de retefuente del proveedor obtenido exitosamente',
+            payload: resp
+        }))
+    } catch (error) {
+        throw error
+    }
+})
+
 router.get('/GetProductsByPurchase', requirePermissions(['view_purchases'], { mode: 'any' }), async (req, res) => {
     try {
         const queries = req.query

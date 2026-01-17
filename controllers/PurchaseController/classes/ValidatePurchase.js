@@ -38,6 +38,8 @@ module.exports = class ValidatePurchase {
                 sub_total: z.number({ message: "El subtotal es requerido." }).min(0, { message: "El subtotal debe ser mayor o igual a 0." }).default(0),
                 tax_information: z.object({
                     rete_fuente: z.object({
+                        concepto: z.string({ message: "El concepto de retención en la fuente no tiene un formato valido." }).trim().optional().nullable(),
+                        base_minima_pesos: z.number({ message: "La base mínima no tiene un formato valido." }).min(0).optional().nullable(),
                         percentage: z.number({ message: "El porcentaje de retención en la fuente es requerido." }).optional().nullable(),
                         base_amount: z.number({ message: "El monto base de retención en la fuente es requerido." }).optional().nullable(),
                         amount: z.number({ message: "El monto de retención en la fuente es requerido." }).optional().nullable()

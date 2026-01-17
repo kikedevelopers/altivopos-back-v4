@@ -61,6 +61,19 @@ const schema = new mongoose.Schema({
         type: String,
         trim: true,
     },
+    retefuente: {
+        concepto: {
+            type: String,
+            trim: true,
+        },
+        base_minima_pesos: {
+            type: Number,
+            min: 0,
+        },
+        tarifa: {
+            type: mongoose.Schema.Types.Mixed,
+        },
+    },
     payment_information: {
         bank: { 
             type: String,

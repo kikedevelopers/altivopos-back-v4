@@ -2,7 +2,7 @@ const MongoSession = require("../../../../../classes/MongoSession");
 
 
 module.exports = class SaveOrder extends MongoSession {
-    constructor({ session }){
+    constructor({ session }) {
         super(session)
     }
 
@@ -19,7 +19,7 @@ module.exports = class SaveOrder extends MongoSession {
     #order_id = null
     #company_id = null
 
-    async exec(payload){
+    async exec(payload) {
         await this.startTransaction()
         try {
             const isUpdate = Boolean(payload?.order_id)
@@ -76,8 +76,8 @@ module.exports = class SaveOrder extends MongoSession {
                 .populate('invoice_lines')
                 .session(this.session)
 
-             // Registrar acción
-             await this.#registerUserAction({
+            // Registrar acción
+            await this.#registerUserAction({
                 company_id: (invoice_data.company_id || this.#company_id),
                 user_id: invoice_data.created_by._id,
                 action_type: isUpdate ? 'update_order_retail' : 'create_order_retail',
@@ -92,15 +92,15 @@ module.exports = class SaveOrder extends MongoSession {
         } catch (error) {
             await this.abortTransaction()
             throw error
-        }finally{
+        } finally {
             await this.endSession()
         }
     }
 
-    async #saveInvoiceData(invoice_data){
+    async #saveInvoiceData(invoice_data) {
         let order = await this.#model_invoice.create([invoice_data], { session: this.session })
         order = order[0]
-        if( this.#isValidObjectId((order?._id)) === false){
+        if (this.#isValidObjectId((order?._id)) === false) {
             throw new this.#HttpError("El pedido no pudo ser creado.", 400, 'VALIDATION_ERROR')
         }
         this.#order_id = order._id
@@ -108,9 +108,9 @@ module.exports = class SaveOrder extends MongoSession {
         return order
     }
 
-    async #saveInvoiceLines(invoice_lines){
-        if( this.#isValidObjectId(this.#company_id) === false ) throw new this.#HttpError("El identificador del negocio es requerido.", 400, 'VALIDATION_ERROR')
-        if( this.#isValidObjectId(this.#order_id) === false ) throw new this.#HttpError("El identificador del pedido es requerido.", 400, 'VALIDATION_ERROR')
+    async #saveInvoiceLines(invoice_lines) {
+        if (this.#isValidObjectId(this.#company_id) === false) throw new this.#HttpError("El identificador del negocio es requerido.", 400, 'VALIDATION_ERROR')
+        if (this.#isValidObjectId(this.#order_id) === false) throw new this.#HttpError("El identificador del pedido es requerido.", 400, 'VALIDATION_ERROR')
 
         invoice_lines = invoice_lines.map((line) => ({
             ...line,
@@ -120,7 +120,7 @@ module.exports = class SaveOrder extends MongoSession {
 
         const lines = await this.#model_invoice_lines.create(invoice_lines, { session: this.session, ordered: true })
 
-        if( lines.length !== invoice_lines.length ){
+        if (lines.length !== invoice_lines.length) {
             throw new this.#HttpError("El pedido no pudo ser creado.", 400, 'VALIDATION_ERROR')
         }
 

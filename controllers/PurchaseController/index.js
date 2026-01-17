@@ -66,6 +66,14 @@ module.exports = {
             throw error
         }
     },
+    GetProviderDayReteFuenteSummary: async (payload) => {
+        try {
+            const getPurchase = new GetPurchase()
+            return await getPurchase.providerDayReteFuenteSummary(payload)
+        } catch (error) {
+            throw error
+        }
+    },
     GetProductsByPurchase: async (payload) => { // Obtener un listado de productos
         try {
             const getPurchase = new GetPurchase()
