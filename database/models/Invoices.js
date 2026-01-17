@@ -156,7 +156,15 @@ const schema = new mongoose.Schema({
 }, { timestamps: true, collection: "invoices", versionKey: false });
 
 schema.index({ company: 1, invoice_type: 1, isArchived: 1, createdAt: -1 });
-schema.index({ company: 1, order_number: 1 }, { unique: true, sparse: true });
+schema.index(
+    { company: 1, order_number: 1 },
+    {
+        unique: true,
+        partialFilterExpression: {
+            order_number: { $type: "number" }
+        }
+    }
+);
 schema.index({ company: 1, sale_context: 1, isArchived: 1, createdAt: -1 });
 
 schema.index(

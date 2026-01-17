@@ -1,5 +1,5 @@
 module.exports = class FindOrders {
-    constructor({ company_id, order_id }){
+    constructor({ company_id, order_id }) {
         this.company_id = company_id
         this.order_id = order_id
     }
@@ -9,7 +9,8 @@ module.exports = class FindOrders {
     #HttpError = require('../../../../../classes/HttpError')
     #dayjs = require('dayjs')
 
-    async one({ company_id, order_id }){
+
+    async one({ company_id, order_id }) {
         try {
             const company_oid = this.#company_oid(company_id)
             const order_oid = this.#order_oid(order_id)
@@ -36,7 +37,7 @@ module.exports = class FindOrders {
         }
     }
 
-    async getRestaurantOrders({ company_id }){
+    async getRestaurantOrders({ company_id }) {
         try {
             const company_oid = this.#company_oid(company_id)
 
@@ -52,9 +53,9 @@ module.exports = class FindOrders {
                     $lt: end_date,
                 }
             })
-            .select({ invoice_type: 1, order_number: 1, subtotal: 1, discount: 1, total: 1, created_by: 1, createdAt: 1 })
-            .sort({ createdAt: -1 })
-            .lean()
+                .select({ invoice_type: 1, order_number: 1, subtotal: 1, discount: 1, total: 1, created_by: 1, createdAt: 1 })
+                .sort({ createdAt: -1 })
+                .lean()
 
             return orders
         } catch (error) {
@@ -62,17 +63,17 @@ module.exports = class FindOrders {
         }
     }
 
-    #company_oid(company_id){
+    #company_oid(company_id) {
         const company_oid = company_id || this.company_id
-        if( (this.#isValidObjectId(company_oid) === false) ){
+        if ((this.#isValidObjectId(company_oid) === false)) {
             throw new this.#HttpError("El identificador del negocio es requerido.", 400, 'VALIDATION_ERROR')
         }
         return company_oid
     }
 
-    #order_oid(order_id){
+    #order_oid(order_id) {
         const order_oid = order_id || this.order_id
-        if( (this.#isValidObjectId(order_oid) === false) ){
+        if ((this.#isValidObjectId(order_oid) === false)) {
             throw new this.#HttpError("El identificador del pedido es requerido.", 400, 'VALIDATION_ERROR')
         }
         return order_oid
