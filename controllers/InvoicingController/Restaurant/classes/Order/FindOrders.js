@@ -5,6 +5,7 @@ module.exports = class FindOrders {
     }
 
     #invoice_models = require('../../../../../database/models/Invoices')
+    #shipping_model = require('../../../../../database/models/DeliveryShipping')
     #isValidObjectId = require('mongoose').isValidObjectId
     #HttpError = require('../../../../../classes/HttpError')
     #dayjs = require('dayjs')
@@ -117,7 +118,24 @@ module.exports = class FindOrders {
                 })
                 .lean()
 
-            return orders
+            const invoiceIds = (orders || []).map((o) => o?._id).filter(Boolean)
+            if (invoiceIds.length === 0) return orders
+
+            const shippings = await this.#shipping_model
+                .find({ company: company_oid, invoice: { $in: invoiceIds }, isArchived: false })
+                .select({ invoice: 1, delivery: 1, payer_mode: 1, amount: 1, balance: 1 })
+                .populate([{ path: 'delivery', select: { name: 1 } }])
+                .lean()
+
+            const shippingByInvoiceId = (shippings || []).reduce((acc, row) => {
+                acc[String(row.invoice)] = row
+                return acc
+            }, {})
+
+            return (orders || []).map((o) => ({
+                ...o,
+                delivery_shipping: shippingByInvoiceId[String(o?._id)] || null,
+            }))
         } catch (error) {
             throw error
         }
