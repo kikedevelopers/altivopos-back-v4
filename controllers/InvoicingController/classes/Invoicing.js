@@ -670,6 +670,7 @@ module.exports = class Invoicing {
 
     static async salesReport(payload) {
         const InvoiceModel = require('../../../database/models/Invoices')
+        const DeliveryShippingModel = require('../../../database/models/DeliveryShipping')
         const Validation = require('../../../classes/Validation')
         const HttpError = require('../../../classes/HttpError')
         const dayjs = require('dayjs')
@@ -721,6 +722,23 @@ module.exports = class Invoicing {
                 .sort({ updatedAt: -1 })
                 .lean()
 
+            let shippingByInvoiceId = {}
+            if (group_by !== 'date') {
+                const invoiceIds = (invoices || []).map((i) => i?._id).filter(Boolean)
+                if (invoiceIds.length > 0) {
+                    const shippings = await DeliveryShippingModel
+                        .find({ company: company_id, invoice: { $in: invoiceIds }, isArchived: false })
+                        .select({ invoice: 1, delivery: 1, payer_mode: 1, amount: 1, balance: 1 })
+                        .populate([{ path: 'delivery', select: { name: 1 } }])
+                        .lean()
+
+                    shippingByInvoiceId = (shippings || []).reduce((acc, row) => {
+                        acc[String(row.invoice)] = row
+                        return acc
+                    }, {})
+                }
+            }
+
             if ((group_by === "date")) {
                 invoices = _.groupBy(invoices, (invoice) => {
                     return dayjs(invoice.updatedAt).format("MM-DD-YYYY")
@@ -742,6 +760,8 @@ module.exports = class Invoicing {
                     item.margin = round(((item.profit / item.total) * 100), 2)
 
                     item.customer = Boolean((item?.customer?._id)) ? item.customer : { name: "CONSUMIDOR FINAL" }
+
+                    item.delivery_shipping = shippingByInvoiceId[String(item?._id)] || null
 
                     return item
                 })
