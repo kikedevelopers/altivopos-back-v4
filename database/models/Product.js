@@ -93,6 +93,11 @@ const schema = new mongoose.Schema({
         type: mongoose.Schema.Types.ObjectId,
         ref: 'Packaging',
     },
+    show_in_pos: {
+        type: Boolean,
+        required: true,
+        default: true
+    },
 }, { timestamps: true, collection: "products", versionKey: false, autoIndex: true });
 
 schema.index({ company: 1, createdAt: -1 });

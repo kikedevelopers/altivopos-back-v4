@@ -138,12 +138,14 @@ module.exports = class FindProducts {
         
         const filter_by_category = (this.isValidObjectId(category_id) === true) ? { category: category_id } : {}
         const filter_by_name = (name) ? { name: { $regex: name, $options: 'i' } } : {}
+        const filter_by_show_in_pos = { $or: [{ show_in_pos: { $exists: false } }, { show_in_pos: true }] }
 
         const products = await this.model_product.find({
                 company: company_id,
                 ...filter_by_name,
                 ...filter_by_category,
                 isArchived: false,
+                ...filter_by_show_in_pos,
 
             })
             .sort({ createdAt: -1 })

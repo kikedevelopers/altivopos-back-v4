@@ -83,6 +83,25 @@ router.get('/GetProducts', requirePermissions('view_products', { mode: 'any' }),
     }
 })
 
+router.post('/ToggleProductPosVisibility/:product_id', requirePermissions(['edit_products'], { mode: 'any' }), async (req, res) => {
+    try {
+        const { product_id } = req.params
+        const { company_id } = routeLocals(req)
+
+        const resp = await ProductController.ToggleProductPosVisibility({
+            company_id,
+            product_id,
+        })
+
+        res.status(201).json(SuccessResponse({
+            message: (resp?.show_in_pos === false) ? 'Producto oculto en POS.' : 'Producto visible en POS.',
+            payload: resp
+        }))
+    } catch (error) {
+        throw error
+    }
+})
+
 router.post('/ArchiveProduct{/:product_id}', requirePermissions('edit_products', {mode: 'any'}), async (req, res) => {
     try {
         const { product_id } = req.params

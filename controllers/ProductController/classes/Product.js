@@ -118,4 +118,34 @@ module.exports = class Product {
         }
     }
 
+    async togglePosVisibility({ company_id, product_id }){
+        try {
+            if( this.isValidObjectId(company_id) === false ) throw new this.HttpError('El identificador del negocio no es valido.', 400, 'INVALID_ID')
+            if( this.isValidObjectId(product_id) === false ) throw new this.HttpError('El identificador del producto no es valido.', 400, 'INVALID_ID')
+
+            const model_product = require('../../../database/models/Product')
+            const Redis = require('../../../classes/Redis')
+
+            const current = await model_product.findOne({ _id: product_id, company: company_id }).select({ show_in_pos: 1 }).lean()
+            if( !current ) throw new this.HttpError('El producto no existe.', 404, 'NOT_FOUND')
+
+            const nextValue = (current?.show_in_pos === false) ? true : false
+
+            const updated = await model_product.findOneAndUpdate(
+                { _id: product_id, company: company_id },
+                { $set: { show_in_pos: nextValue } },
+                { new: true }
+            ).select({ _id: 1, show_in_pos: 1 }).lean()
+
+            try {
+                const cacheKey = `${company_id}:pos_products`
+                await Redis.delete(cacheKey)
+            } catch (_) {}
+
+            return updated
+        } catch (error) {
+            throw error
+        }
+    }
+
 }
