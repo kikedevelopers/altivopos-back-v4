@@ -38,6 +38,14 @@ module.exports = {
             throw error
         }
     },
+    ToggleProductPosVisibility: async (payload) => {
+        try {
+            const product = new Product()
+            return await product.togglePosVisibility(payload)
+        } catch (error) {
+            throw error
+        }
+    },
     ArchiveProduct: async (payload) => { // Borrar un producto
         try {
             const product = new ArchiveProduct()
