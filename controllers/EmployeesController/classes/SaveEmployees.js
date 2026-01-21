@@ -23,7 +23,10 @@ module.exports = class SaveEmployees {
             })
             if (!metadataIsValid) throw new HttpError('Los datos de la metadata no son validos.', 400, 'METADATA_VALIDATION_ERROR')
 
-            const validationResult = this.validation.validateSchema(employee_data)
+            const validationResult = this.validation.validateSchema({
+                ...employee_data,
+                employee_id: employee_id?.toString(),
+            })
             if (!validationResult.success) throw new HttpError('Error de validación', 400, 'VALIDATION_ERROR')
             
             const data = validationResult.data
@@ -39,6 +42,9 @@ module.exports = class SaveEmployees {
                 ...data,
                 company: company_id,
             };
+
+            // employee_id no es un campo persistente del documento
+            delete employeeData.employee_id
             
             // Si allow_login es true y hay contraseña, hash la contraseña
             if (employeeData.allow_login && employeeData.password) {

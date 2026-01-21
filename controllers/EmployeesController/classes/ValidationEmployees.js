@@ -53,6 +53,12 @@ module.exports = class ValidationEmployees {
 
     schema() {
         return z.object({
+            employee_id: z.string()
+                .trim()
+                .refine(value => !value || this.mongoose.Types.ObjectId.isValid(value), {
+                    message: "El identificador del empleado no es válido."
+                })
+                .optional(),
             name: z.string({ 
                     required_error: "El nombre es requerido.",
                     invalid_type_error: "El nombre debe ser un texto."
@@ -98,6 +104,7 @@ module.exports = class ValidationEmployees {
                 z.string().length(0),
                 z.null()
             ])
+            .optional()
             .superRefine((val, ctx) => {
                 // Obtenemos el valor de allow_login directamente del objeto que se está validando
                 const data = ctx.parent;
@@ -105,8 +112,10 @@ module.exports = class ValidationEmployees {
                 // Si data no existe o no tiene la propiedad allow_login, no validamos
                 if (!data) return true;
                 
-                // Si allow_login es true, la contraseña es requerida
-                if (data.allow_login === true && (!val || val === "" || val === null)) {
+                // Si allow_login es true, la contraseña es requerida SOLO al crear.
+                // En edición, permitir contraseña vacía (no cambiarla).
+                const isEditing = Boolean(data.employee_id)
+                if (data.allow_login === true && isEditing === false && (!val || val === "" || val === null)) {
                     ctx.addIssue({
                         code: z.ZodIssueCode.custom,
                         message: "La contraseña es requerida cuando se permite el inicio de sesión.",
