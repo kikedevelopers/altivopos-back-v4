@@ -28,6 +28,7 @@ module.exports = class Restaurant {
             order_id,
             company_id,
             amount = 0,
+            tip = 0,
             is_credit = false,
             expiration_date,
             returned = 0,
@@ -46,6 +47,11 @@ module.exports = class Restaurant {
                 if (!orderData?.customer) {
                     throw new HttpError('No se puede realizar una venta a crédito sin un cliente asociado', 400, 'MISSING_CUSTOMER_FOR_CREDIT')
                 }
+            }
+
+            // Guardar propina si existe
+            if (tip > 0) {
+                await Order.updateTip({ order_id, company_id, tip })
             }
 
             await order.closeOrder({ order_id, company_id, observations }, { REDIS_KEY_ORDER_DATA })

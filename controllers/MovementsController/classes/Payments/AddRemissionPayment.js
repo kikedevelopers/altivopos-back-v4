@@ -28,7 +28,7 @@ module.exports = class AddRemissionPayment {
 
             if ((remission === null)) throw new Error("Remission not found")
 
-            const { total, balance, invoice_payments, returned: previous_returned = 0 } = (remission || {})
+            const { total, tip = 0, balance, invoice_payments, returned: previous_returned = 0 } = (remission || {})
 
             //if ((balance <= 0)) throw new Error("La remisión ya está pagada")
 
@@ -40,18 +40,20 @@ module.exports = class AddRemissionPayment {
 
             const safe_amount = Number(amount)
             const safe_total = Number(total)
+            const safe_tip = Number(tip)
+            const total_with_tip = safe_total + safe_tip
 
             const total_payments = (current_payments + safe_amount)
             if (mean_of_payment === null) throw new Error("Medio de pago no encontrado")
 
             if (mean_of_payment.value !== "cash") {
-                if ((total_payments > safe_total)) throw new Error("El monto total de los pagos no puede superar el total de la remisión")
+                if ((total_payments > total_with_tip)) throw new Error("El monto total de los pagos no puede superar el total de la remisión")
             }
 
             // Calcular saldos con base en pagos actuales para evitar inconsistencias por snapshots
-            const remaining_before = Math.max(0, safe_total - current_payments)
+            const remaining_before = Math.max(0, total_with_tip - current_payments)
             // Calcular el nuevo balance primero
-            let new_balance = Math.max(0, safe_total - total_payments)
+            let new_balance = Math.max(0, total_with_tip - total_payments)
             console.log("🚀 ~ file: AddRemissionPayment.js:52 ~ new_balance:", new_balance)
 
             // Inicializar el vuelto como 0 por defecto
@@ -226,7 +228,7 @@ module.exports = class AddRemissionPayment {
             invoice_type: "remission",
             isArchived: false
         })
-            .select("customer invoice_type total balance invoice_payments credit_info isArchived createdAt remission_number")
+            .select("customer invoice_type total tip balance invoice_payments credit_info isArchived createdAt remission_number")
             .populate({
                 path: 'invoice_payments',
                 match: { isArchived: false },
