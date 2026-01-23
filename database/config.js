@@ -14,32 +14,6 @@ mongoose.connect(URL_DB)
     .then(async () => {
         console.log('Conexión con MongoDB establecida con éxito')
 
-        // Migración: corregir índice order_number para soportar quotes con null
-        try {
-            const db = mongoose.connection.db;
-            const invoicesCollection = db.collection('invoices');
-            const indexes = await invoicesCollection.indexes();
-            const orderNumberIndex = indexes.find(idx => idx.name === 'company_1_order_number_1');
-
-            console.log('Verificando índice order_number...');
-
-            if (orderNumberIndex) {
-                const hasCorrectFilter = orderNumberIndex.partialFilterExpression?.order_number?.$type === 'number';
-                console.log('Índice encontrado:', JSON.stringify(orderNumberIndex.partialFilterExpression));
-                console.log('¿Tiene filtro correcto ($type: number)?:', hasCorrectFilter);
-
-                if (!hasCorrectFilter) {
-                    console.log('⚠️ Eliminando índice incorrecto...');
-                    await invoicesCollection.dropIndex('company_1_order_number_1');
-                    console.log('✅ Índice eliminado, se recreará con $type: number');
-                }
-            } else {
-                console.log('Índice no existe, se creará automáticamente');
-            }
-        } catch (migrationError) {
-            console.log('Error en migración:', migrationError.message);
-        }
-
         const models_path = path.join(__dirname, './models');
         fs.readdirSync(models_path).forEach(file => {
             if (file.endsWith('.js')) {
