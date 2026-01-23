@@ -45,4 +45,18 @@ module.exports = class Order {
         const findOrder = new FindOrders(payload)
         return await findOrder.getRestaurantOrders(payload)
     }
+
+    static async updateTip({ order_id, company_id, tip }) {
+        const Validation = require('../../../../../classes/Validation')
+        const model_invoice = require('../../../../../database/models/Invoices')
+        
+        const order_oid = Validation.oid(order_id, "El identificador del pedido es requerido.")
+        const company_oid = Validation.oid(company_id, "El identificador del negocio es requerido.")
+        
+        return await model_invoice.findOneAndUpdate(
+            { _id: order_oid, company: company_oid },
+            { $set: { tip: tip || 0 } },
+            { new: true }
+        )
+    }
 }

@@ -54,6 +54,11 @@ const schema = new mongoose.Schema({
         min: 0,
         required: true,
     },
+    tip: {
+        type: Number,
+        min: 0,
+        default: 0,
+    },
     balance: {
         type: Number,
         min: 0,

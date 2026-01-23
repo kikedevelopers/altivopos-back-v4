@@ -115,10 +115,15 @@ module.exports = class CloseOrder {
             const consecutive = await this.#assignConsecutive(company_oid)
             console.timeEnd("Assign consecutive")
 
+            // Recalcular balance incluyendo propina
+            const tip = order.tip || 0
+            const newBalance = order.total + tip
+
             const set_operation = {
                 invoice_type: "remission",
                 remission_number: consecutive,
-                observations: observations || ""
+                observations: observations || "",
+                balance: newBalance
             }
             const order_updated = await this.#model_invoice.updateOne({
                 _id: order_oid,
