@@ -54,7 +54,19 @@ module.exports = class ValidateInvoice {
                     price_mode: z.enum(["list", "custom"], { message: "El modo de precio seleccionado sobre el item es requerido." }),
                     price_position: z.number({ message: "La posición de la lista sobre la que se selecciona un precio es requerida." }).refine((value) => (value >= 0 && value <= 2), { message: "La posición del precio no puede ser menor que 0 y mayor que 2" })
                 }, { message: "Los metadatos de configuración del item no tienen un formato valido." })
-            }), { message: "El campo lineas de factura no cuenta con el formato requerido." }).min(1, { message: "Debe añadir al menos un item a la factura." }),
+            }).refine((line) => {
+                // Validar que el total no sea menor al costo
+                const cost = Number(line.cost || 0)
+                const quantity = Number(line.invoiced_quantity || 0)
+                const total = Number(line.item_totals?.total || 0)
+                const minimum_total = cost * quantity
+                
+                // Si hay costo definido, validar que el total no sea menor
+                if (cost > 0 && total < minimum_total) {
+                    return false
+                }
+                return true
+            }, { message: "El precio total de un producto no puede ser inferior a su costo." }), { message: "El campo lineas de factura no cuenta con el formato requerido." }).min(1, { message: "Debe añadir al menos un item a la factura." }),
 
             subtotal: z.number({ message: "El subtotal de la venta no tiene un formato valido." }).min(0, { message: "El subtotal de la venta no puede ser negativo." }),
             discount: z.number({ message: "El descuento de la venta no tiene un formato valido." }).optional().default(0),

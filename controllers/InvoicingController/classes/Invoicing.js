@@ -690,11 +690,33 @@ module.exports = class Invoicing {
                 :
                 { invoice_type: { $in: ["order", "remission"] } } // Excluir credit_note
 
+            // Buscar facturas que cumplan con el rango de fechas en createdAt O updatedAt
+            // Esto permite capturar tanto créditos (por createdAt) como efectivo (por updatedAt)
+            const dateRangeStart = dayjs(min_date, "DD-MM-YYYY").startOf("day").toDate()
+            const dateRangeEnd = dayjs(max_date, "DD-MM-YYYY").endOf("day").toDate()
+            
             const query_date_range = {
-                updatedAt: {
-                    $gte: dayjs(min_date, "DD-MM-YYYY").startOf("day").toDate(),
-                    $lte: dayjs(max_date, "DD-MM-YYYY").endOf("day").toDate(),
-                }
+                $or: [
+                    {
+                        // Ventas a crédito: usar createdAt
+                        'credit_info.is_credit': true,
+                        createdAt: {
+                            $gte: dateRangeStart,
+                            $lte: dateRangeEnd,
+                        }
+                    },
+                    {
+                        // Ventas en efectivo: usar updatedAt
+                        $or: [
+                            { 'credit_info.is_credit': false },
+                            { 'credit_info.is_credit': { $exists: false } }
+                        ],
+                        updatedAt: {
+                            $gte: dateRangeStart,
+                            $lte: dateRangeEnd,
+                        }
+                    }
+                ]
             }
 
             const query = {
@@ -719,8 +741,14 @@ module.exports = class Invoicing {
                     path: "invoice_payments",
                     select: { _id: 1, means_of_payment: 1 }
                 })
-                .sort({ updatedAt: -1 })
                 .lean()
+            
+            // Ordenar por la fecha correspondiente según el tipo de venta
+            invoices = invoices.sort((a, b) => {
+                const dateA = a?.credit_info?.is_credit ? new Date(a.createdAt) : new Date(a.updatedAt)
+                const dateB = b?.credit_info?.is_credit ? new Date(b.createdAt) : new Date(b.updatedAt)
+                return dateB - dateA // Orden descendente (más reciente primero)
+            })
 
             let shippingByInvoiceId = {}
             if (group_by !== 'date') {
@@ -741,7 +769,9 @@ module.exports = class Invoicing {
 
             if ((group_by === "date")) {
                 invoices = _.groupBy(invoices, (invoice) => {
-                    return dayjs(invoice.updatedAt).format("MM-DD-YYYY")
+                    // Usar createdAt para créditos, updatedAt para efectivo
+                    const dateToUse = invoice?.credit_info?.is_credit ? invoice.createdAt : invoice.updatedAt
+                    return dayjs(dateToUse).format("MM-DD-YYYY")
                 })
                 let new_array = []
                 Object.keys(invoices).forEach((key, index) => {
