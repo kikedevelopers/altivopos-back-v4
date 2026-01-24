@@ -87,6 +87,7 @@ const PERMISSIONS = [
   'see_all_order_list',
   'see_sales_list',
   'see_all_remission_list',
+  'see_all_quote_list',
   'add_customer_to_invoice',
   'add_custom_price_to_item',
   'add_observation_to_item',
@@ -98,6 +99,8 @@ const PERMISSIONS = [
   'go_to_order_reports',
   'go_to_sale_reports',
   'go_to_purchase_reports',
+  'edit_remissions',
+  'void_remissions',
 
   // Cajas de Empleados
   'view_employee_box',
