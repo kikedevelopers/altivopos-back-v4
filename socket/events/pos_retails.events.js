@@ -75,20 +75,38 @@ module.exports = ({ socket, io, user_type }) => {
         const init_date = dayjs().startOf("day").toDate()
         const end_date = dayjs().endOf("day").toDate()
 
+        // Usar updatedAt para ventas en efectivo y createdAt para ventas a crédito
         const query = {
             company: companyId,
             invoice_type: "remission",
-            createdAt: {
-                $gte: init_date,
-                $lte: end_date,
-            }
+            $or: [
+                {
+                    // Ventas a crédito: usar createdAt
+                    'credit_info.is_credit': true,
+                    createdAt: {
+                        $gte: init_date,
+                        $lte: end_date,
+                    }
+                },
+                {
+                    // Ventas en efectivo: usar updatedAt
+                    $or: [
+                        { 'credit_info.is_credit': false },
+                        { 'credit_info.is_credit': { $exists: false } }
+                    ],
+                    updatedAt: {
+                        $gte: init_date,
+                        $lte: end_date,
+                    }
+                }
+            ]
         }
 
         if (!includeAll && userId) {
             query['created_by._id'] = userId
         }
 
-        return await InvoiceModel.find({
+        let remissions = await InvoiceModel.find({
             ...query
         })
         .populate({
@@ -99,9 +117,17 @@ module.exports = ({ socket, io, user_type }) => {
             path: "table",
             select: { name: 1, _id: 1 }
         })
-        .sort({ remission_number: -1 })
-        .select({ invoice_type: 1, electronic_document: 1, remission_number: 1, total: 1, balance: 1, created_by: 1, createdAt: 1, isArchived: 1 })
+        .select({ invoice_type: 1, electronic_document: 1, remission_number: 1, total: 1, balance: 1, created_by: 1, createdAt: 1, updatedAt: 1, credit_info: 1, isArchived: 1 })
         .lean()
+
+        // Ordenar por la fecha correspondiente según el tipo de venta
+        remissions = remissions.sort((a, b) => {
+            const dateA = a?.credit_info?.is_credit ? new Date(a.createdAt) : new Date(a.updatedAt)
+            const dateB = b?.credit_info?.is_credit ? new Date(b.createdAt) : new Date(b.updatedAt)
+            return dateB - dateA // Orden descendente (más reciente primero)
+        })
+
+        return remissions
     };
 
     // Función para obtener cotizaciones de retail
