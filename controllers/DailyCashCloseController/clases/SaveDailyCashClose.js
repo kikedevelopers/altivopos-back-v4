@@ -78,8 +78,11 @@ module.exports = class SaveDailyCashClose {
             const isCurrentDayClose = (this.today && (this.today.toISOString().split('T')[0] === new Date().toISOString().split('T')[0]))
             if (isCurrentDayClose && !daily_cash_close_id) {
                 const currentBalance = await this.getUserOrEmployeeBalance(user._id)
-                if (Number(currentBalance || 0) !== 0) {
-                    throw new HttpError('No se puede generar el cierre: el saldo del usuario debe ser 0. Realiza los traslados necesarios.', 400)
+                const balanceAmount = Math.abs(Number(currentBalance || 0))
+                
+                // Tolerancia de 1 centavo para manejar errores de precisión de punto flotante
+                if (balanceAmount > 0.01) {
+                    throw new HttpError(`No se puede generar el cierre: el saldo del usuario debe ser 0. Saldo actual: $${balanceAmount.toFixed(2)}. Realiza los traslados necesarios.`, 400)
                 }
             }
 
