@@ -696,6 +696,9 @@ module.exports = class Invoicing {
             const dateRangeStart = dayjs(min_date, "DD-MM-YYYY").startOf("day").toDate()
             const dateRangeEnd = dayjs(max_date, "DD-MM-YYYY").endOf("day").toDate()
             
+            console.log('🔍 [salesReport] Parámetros recibidos:', { min_date, max_date, group_by, invoice_type })
+            console.log('📅 [salesReport] Rango de fechas:', { dateRangeStart, dateRangeEnd })
+            
             // Obtener IDs de facturas con pagos en el rango de fechas (para ventas en efectivo)
             const InvoicePaymentModel = require('../../../database/models/InvoicePayments')
             const paymentsInRange = await InvoicePaymentModel.find({
@@ -709,6 +712,9 @@ module.exports = class Invoicing {
 
             const paidInvoiceIds = paymentsInRange.map(p => p.invoice_id)
             
+            console.log('💰 [salesReport] Pagos encontrados en rango:', paymentsInRange.length)
+            console.log('📋 [salesReport] IDs de facturas con pagos:', paidInvoiceIds.length)
+            
             // Crear mapa de invoice_id -> fecha de primer pago en el rango
             const paymentDateMap = {}
             paymentsInRange.forEach(payment => {
@@ -718,6 +724,9 @@ module.exports = class Invoicing {
                 }
             })
             
+            // Construir query de rango de fechas
+            // IMPORTANTE: Solo incluir condición de ventas en efectivo si hay pagos en el rango
+            // Si paidInvoiceIds está vacío, $in:[] en MongoDB NO filtra y retorna todo
             const query_date_range = {
                 $or: [
                     {
@@ -728,16 +737,19 @@ module.exports = class Invoicing {
                             $lte: dateRangeEnd,
                         }
                     },
-                    {
+                    // Solo agregar condición de efectivo si hay pagos en el rango
+                    ...(paidInvoiceIds.length > 0 ? [{
                         // Ventas en efectivo: usar IDs de facturas con pagos en el rango
                         $or: [
                             { 'credit_info.is_credit': false },
                             { 'credit_info.is_credit': { $exists: false } }
                         ],
                         _id: { $in: paidInvoiceIds }
-                    }
+                    }] : [])
                 ]
             }
+            
+            console.log('🔎 [salesReport] Query date range construido:', JSON.stringify(query_date_range, null, 2))
 
             const query = {
                 company: company_id,
@@ -747,6 +759,8 @@ module.exports = class Invoicing {
                 ...(filter_user_id ? { $or: [{ created_by: filter_user_id }, { 'created_by._id': filter_user_id }] } : {}),
             }
 
+            console.log('🔍 [salesReport] Query completo:', JSON.stringify(query, null, 2))
+            
             let invoices = await InvoiceModel.find(query)
                 .select({ created_by: 1, customer: 1, order_number: 1, remission_number: 1, invoice_lines: 1, balance: 1, electronic_document: 1, createdAt: 1, updatedAt: 1, credit_info: 1 })
                 .populate({
@@ -763,6 +777,8 @@ module.exports = class Invoicing {
                 })
                 .lean()
             
+            console.log('📊 [salesReport] Facturas encontradas:', invoices.length)
+            
             // Agregar fecha de pago a cada factura
             invoices = invoices.map(invoice => {
                 const invoiceId = String(invoice._id)
@@ -772,6 +788,16 @@ module.exports = class Invoicing {
                     payment_date: paymentDate || null
                 }
             })
+            
+            console.log('📅 [salesReport] Facturas con payment_date agregado:', invoices.length)
+            if (invoices.length > 0) {
+                console.log('📝 [salesReport] Muestra de primera factura:', {
+                    _id: invoices[0]._id,
+                    createdAt: invoices[0].createdAt,
+                    payment_date: invoices[0].payment_date,
+                    is_credit: invoices[0].credit_info?.is_credit
+                })
+            }
             
             // Ordenar por la fecha correspondiente según el tipo de venta
             invoices = invoices.sort((a, b) => {
@@ -798,18 +824,24 @@ module.exports = class Invoicing {
             }
 
             if ((group_by === "date")) {
+                console.log('📊 [salesReport] Agrupando por fecha...')
                 invoices = _.groupBy(invoices, (invoice) => {
                     // Usar createdAt para créditos, payment_date para efectivo
                     const dateToUse = invoice?.credit_info?.is_credit ? invoice.createdAt : (invoice.payment_date || invoice.updatedAt)
-                    return dayjs(dateToUse).format("MM-DD-YYYY")
+                    const formattedDate = dayjs(dateToUse).format("MM-DD-YYYY")
+                    return formattedDate
                 })
+                console.log('📅 [salesReport] Grupos de fechas creados:', Object.keys(invoices))
                 let new_array = []
                 Object.keys(invoices).forEach((key, index) => {
+                    const groupCount = invoices[key].length
+                    console.log(`📆 [salesReport] Fecha ${key}: ${groupCount} facturas`)
                     invoices[key] = Invoicing.detailReport(invoices[key])
                     delete invoices[key].results
                     new_array.push({ ...invoices[key], date: key, _id: (index + 1) })
                 })
                 invoices = new_array
+                console.log('✅ [salesReport] Grupos finales:', invoices.length)
             } else {
                 invoices = invoices.map((item) => {
                     const invoice_lines = (item?.invoice_lines || [])
@@ -827,6 +859,7 @@ module.exports = class Invoicing {
                 })
             }
 
+            console.log('🎯 [salesReport] Retornando:', invoices.length, 'registros')
             return invoices
         } catch (error) {
             throw error
