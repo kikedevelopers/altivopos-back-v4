@@ -72,16 +72,38 @@ module.exports = ({ socket, io, user_type }) => {
     const getRetailRemissions = async (companyId, options = {}) => {
         const { userId, includeAll = false } = (options || {})
         const dayjs = require("dayjs");
+        const InvoicePaymentModel = require('../../database/models/InvoicePayments');
         const init_date = dayjs().startOf("day").toDate()
         const end_date = dayjs().endOf("day").toDate()
 
-        // Usar updatedAt para ventas en efectivo y createdAt para ventas a crédito
+        // Primero obtener IDs de facturas pagadas hoy (para ventas en efectivo)
+        const paymentsToday = await InvoicePaymentModel.find({
+            company: companyId,
+            isArchived: false,
+            createdAt: {
+                $gte: init_date,
+                $lte: end_date,
+            }
+        }).select({ invoice_id: 1, createdAt: 1 }).lean()
+
+        const paidInvoiceIds = paymentsToday.map(p => p.invoice_id)
+        
+        // Crear mapa de invoice_id -> fecha de primer pago
+        const paymentDateMap = {}
+        paymentsToday.forEach(payment => {
+            const invoiceId = String(payment.invoice_id)
+            if (!paymentDateMap[invoiceId] || new Date(payment.createdAt) < new Date(paymentDateMap[invoiceId])) {
+                paymentDateMap[invoiceId] = payment.createdAt
+            }
+        })
+
+        // Query para ventas a crédito creadas hoy O ventas en efectivo pagadas hoy
         const query = {
             company: companyId,
             invoice_type: "remission",
             $or: [
                 {
-                    // Ventas a crédito: usar createdAt
+                    // Ventas a crédito: usar createdAt de la factura
                     'credit_info.is_credit': true,
                     createdAt: {
                         $gte: init_date,
@@ -89,15 +111,12 @@ module.exports = ({ socket, io, user_type }) => {
                     }
                 },
                 {
-                    // Ventas en efectivo: usar updatedAt
+                    // Ventas en efectivo: usar IDs de facturas con pagos hoy
                     $or: [
                         { 'credit_info.is_credit': false },
                         { 'credit_info.is_credit': { $exists: false } }
                     ],
-                    updatedAt: {
-                        $gte: init_date,
-                        $lte: end_date,
-                    }
+                    _id: { $in: paidInvoiceIds }
                 }
             ]
         }
@@ -120,10 +139,20 @@ module.exports = ({ socket, io, user_type }) => {
         .select({ invoice_type: 1, electronic_document: 1, remission_number: 1, total: 1, balance: 1, created_by: 1, createdAt: 1, updatedAt: 1, credit_info: 1, isArchived: 1 })
         .lean()
 
+        // Agregar fecha de pago a cada remisión
+        remissions = remissions.map(remission => {
+            const invoiceId = String(remission._id)
+            const paymentDate = paymentDateMap[invoiceId]
+            return {
+                ...remission,
+                payment_date: paymentDate || null
+            }
+        })
+
         // Ordenar por la fecha correspondiente según el tipo de venta
         remissions = remissions.sort((a, b) => {
-            const dateA = a?.credit_info?.is_credit ? new Date(a.createdAt) : new Date(a.updatedAt)
-            const dateB = b?.credit_info?.is_credit ? new Date(b.createdAt) : new Date(b.updatedAt)
+            const dateA = a?.credit_info?.is_credit ? new Date(a.createdAt) : new Date(a.payment_date || a.updatedAt)
+            const dateB = b?.credit_info?.is_credit ? new Date(b.createdAt) : new Date(b.payment_date || b.updatedAt)
             return dateB - dateA // Orden descendente (más reciente primero)
         })
 
