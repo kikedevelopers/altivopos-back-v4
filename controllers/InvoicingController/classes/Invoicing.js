@@ -776,7 +776,7 @@ module.exports = class Invoicing {
                 })
                 .populate({
                     path: "invoice_payments",
-                    select: { _id: 1, means_of_payment: 1 }
+                    select: { _id: 1, means_of_payment: 1, registered_by: 1 }
                 })
                 .lean()
             
@@ -814,7 +814,8 @@ module.exports = class Invoicing {
                 }
             }
 
-            if ((group_by === "date")) {
+            if (group_by === "date") {
+                // Solo agrupar por fecha en el backend
                 invoices = _.groupBy(invoices, (invoice) => {
                     // Usar createdAt para créditos, payment_date para efectivo
                     const dateToUse = invoice?.credit_info?.is_credit ? invoice.createdAt : (invoice.payment_date || invoice.updatedAt)
@@ -828,6 +829,8 @@ module.exports = class Invoicing {
                 })
                 invoices = new_array
             } else {
+                // Para seller, cashier, customer, payment_method, o none: devolver datos sin agrupar
+                // El frontend manejará la agrupación con UI colapsable
                 invoices = invoices.map((item) => {
                     const invoice_lines = (item?.invoice_lines || [])
                     delete item.invoice_lines
