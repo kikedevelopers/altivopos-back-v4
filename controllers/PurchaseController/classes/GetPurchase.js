@@ -241,14 +241,17 @@ module.exports = class GetPurchase {
                 // Eliminamos cualquier filtro de fecha que pudiera haberse aplicado anteriormente
                 if (filter.createdAt) delete filter.createdAt;
                 if (filter.billing_date) delete filter.billing_date;
+                if (filter['credit_information.expiration_date']) delete filter['credit_information.expiration_date'];
             }
-            // Caso de uso adicional: Filtrar por fecha de creación o fecha de facturación
+            // Caso de uso adicional: Filtrar por fecha de creación, facturación o vencimiento
             else {
                 // Seleccionar el campo de fecha apropiado según date_range
                 if (date_range === 'billing_date') {
                     dateField = 'billing_date';
                 } else if (date_range === 'created_at') {
                     dateField = 'createdAt'; // Usar el campo createdAt para fecha de creación
+                } else if (date_range === 'expiration_date') {
+                    dateField = 'credit_information.expiration_date'; // Fecha de vencimiento para créditos
                 }
 
                 // Aplicar filtros de fecha solo si date_range no es 'not_range'
