@@ -31,7 +31,6 @@ module.exports = class Invoicing {
                 company: company_id,
                 ...extend_filters
             })
-                .select({ updatedAt: 0 })
                 .populate({
                     path: "company",
                     select: { name: 1 }
@@ -51,7 +50,7 @@ module.exports = class Invoicing {
                     path: "table",
                     select: { name: 1 }
                 })
-                .select(projection)
+                .select(projection || { updatedAt: 0 })
                 .session(session)
                 .lean()
 

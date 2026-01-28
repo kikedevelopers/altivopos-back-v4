@@ -34,24 +34,41 @@ class EditRemission {
             throw new HttpError('ID de empresa inválido', 400, 'INVALID_COMPANY_ID');
         }
 
-        // Buscar la factura
+        // Buscar la factura con información de crédito y pagos
         const invoice = await Invoice.findOne({
             _id: invoiceId,
             company: companyId,
             invoice_type: 'remission',
             isArchived: false
-        });
+        }).populate('invoice_payments');
 
         if (!invoice) {
             throw new HttpError('Factura no encontrada o no es de tipo remisión', 404, 'INVOICE_NOT_FOUND');
         }
 
-        // Validar que la factura sea del día actual (regla de negocio)
         const today = dayjs().startOf('day');
-        const invoiceDate = dayjs(invoice.createdAt).startOf('day');
         
-        if (!invoiceDate.isSame(today)) {
-            throw new HttpError('Solo se pueden editar facturas creadas el día de hoy', 400, 'INVALID_DATE');
+        // Determinar qué fecha validar según el tipo de venta
+        const isCredit = invoice.credit_info?.is_credit === true;
+        
+        if (isCredit) {
+            // Para ventas a crédito: validar por fecha de creación de la factura
+            const invoiceDate = dayjs(invoice.createdAt).startOf('day');
+            if (!invoiceDate.isSame(today)) {
+                throw new HttpError('Solo se pueden editar facturas creadas el día de hoy', 400, 'INVALID_DATE');
+            }
+        } else {
+            // Para ventas en efectivo/consignación: validar por fecha del pago
+            if (!invoice.invoice_payments || invoice.invoice_payments.length === 0) {
+                throw new HttpError('No se encontraron pagos para esta factura', 400, 'NO_PAYMENTS');
+            }
+            
+            // Obtener la fecha del primer pago (o el más reciente)
+            const paymentDate = dayjs(invoice.invoice_payments[0].createdAt).startOf('day');
+            
+            if (!paymentDate.isSame(today)) {
+                throw new HttpError('Solo se pueden editar facturas con pagos registrados el día de hoy', 400, 'INVALID_PAYMENT_DATE');
+            }
         }
 
         return invoice;
