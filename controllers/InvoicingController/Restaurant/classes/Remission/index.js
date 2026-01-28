@@ -165,6 +165,10 @@ module.exports = class Remission {
                 .session(session)
                 .lean();
 
+            // Invalidar caché de Redis para esta factura
+            const Redis = require('../../../../../classes/Redis');
+            await Redis.delete(`invoice_data_${company_id}:${invoice_id}`);
+
             return ((update_result?.modifiedCount === 1) && (update_result?.matchedCount === 1));
         } catch (error) {
             throw error;
