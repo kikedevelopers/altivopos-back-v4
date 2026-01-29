@@ -98,6 +98,25 @@ module.exports = class AddRemissionPayment {
 
             if ((invoice_update.modifiedCount === 0)) throw new Error("Error al actualizar la remisión")
 
+            // Actualizar el balance del cliente si la remisión es a crédito y tiene cliente
+            if (remission.credit_info?.is_credit === true && remission.customer) {
+                const CustomerModel = require('../../../../database/models/Customer')
+                // El monto efectivo del pago (sin contar el vuelto)
+                const effective_payment = (mean_of_payment.value === "cash" && amount > remaining_before) 
+                    ? remaining_before 
+                    : amount
+                
+                // Reducir el balance del cliente por el monto del pago
+                await CustomerModel.updateOne(
+                    { _id: remission.customer },
+                    { $inc: { balance: -effective_payment } }
+                )
+                console.log(`Balance del cliente ${remission.customer} reducido en ${effective_payment}`)
+                
+                // Invalidar caché de clientes para que el frontend obtenga datos actualizados
+                await this.#redis.delete(`${company_oid}:pos_customers`)
+            }
+
             remission.invoice_payments.push(payment)
             remission.balance = new_balance
 

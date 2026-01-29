@@ -41,11 +41,71 @@ module.exports = class Restaurant {
             const Order = require('./Order')
             const order = new Order()
 
+            // VALIDAR LÍMITE DE CRÉDITO ANTES DE CONVERTIR A REMISIÓN
             if (is_credit === true) {
+                if (!expiration_date) {
+                    throw new HttpError('La fecha de vencimiento es requerida para ventas a crédito', 400, 'MISSING_EXPIRATION_DATE');
+                }
+
                 // Obtener la información de la orden para verificar si tiene cliente
                 const orderData = await Order.getOne({ order_id, company_id })
                 if (!orderData?.customer) {
                     throw new HttpError('No se puede realizar una venta a crédito sin un cliente asociado', 400, 'MISSING_CUSTOMER_FOR_CREDIT')
+                }
+
+                const customer = orderData.customer;
+                const orderBalance = orderData.total || orderData.subtotal || 0;
+
+                // Obtener configuración de la empresa para validación de crédito
+                const CompanyConfig = require('../../../../database/models/CompanyConfig');
+                const companyConfig = await CompanyConfig.findOne({ company: company_id })
+                    .select({ enforce_customer_credit: 1 })
+                    .lean();
+                const enforceCustomerCredit = companyConfig?.enforce_customer_credit !== false;
+
+                // Validaciones de crédito por cliente
+                if (enforceCustomerCredit && customer?._id) {
+                    if (!customer.has_credit_enabled) {
+                        throw new HttpError(
+                            'El cliente seleccionado no tiene crédito habilitado.',
+                            400,
+                            'CUSTOMER_CREDIT_DISABLED'
+                        );
+                    }
+
+                    // Calcular la deuda real del cliente desde las facturas a crédito pendientes
+                    const Invoices = require('../../../../database/models/Invoices');
+                    const Validation = require('../../../../classes/Validation');
+                    const creditInvoices = await Invoices.aggregate([
+                        {
+                            $match: {
+                                customer: customer._id,
+                                company: Validation.oid(company_id),
+                                invoice_type: 'remission',
+                                'credit_info.is_credit': true,
+                                isArchived: false,
+                                balance: { $gt: 0 }
+                            }
+                        },
+                        {
+                            $group: {
+                                _id: null,
+                                total_pending: { $sum: '$balance' }
+                            }
+                        }
+                    ]);
+
+                    const currentDebt = creditInvoices[0]?.total_pending || 0;
+                    const newDebt = currentDebt + orderBalance;
+                    const creditLimit = customer.credit_limit || 0;
+
+                    if (newDebt > creditLimit) {
+                        throw new HttpError(
+                            `El cliente excedería su límite de crédito. Límite: $${creditLimit.toLocaleString()}, Deuda actual: $${currentDebt.toLocaleString()}, Nueva deuda: $${newDebt.toLocaleString()}`,
+                            400,
+                            'CREDIT_LIMIT_EXCEEDED'
+                        );
+                    }
                 }
             }
 
@@ -54,6 +114,7 @@ module.exports = class Restaurant {
                 await Order.updateTip({ order_id, company_id, tip })
             }
 
+            // Cerrar la orden (solo si las validaciones pasaron)
             await order.closeOrder({ order_id, company_id, observations }, { REDIS_KEY_ORDER_DATA })
             // end close order
 
@@ -93,14 +154,8 @@ module.exports = class Restaurant {
             }
             // end register payment(s)
 
-            // Procesar crédito si se requiere
+            // Procesar crédito si se requiere (la validación de límite ya se hizo antes de convertir a remisión)
             if (is_credit === true) {
-
-                // Validar fecha de expiración
-                if (!expiration_date) {
-                    throw new HttpError('La fecha de vencimiento es requerida para ventas a crédito', 400, 'MISSING_EXPIRATION_DATE');
-                }
-
                 const Remission = require('./Remission')
                 await Remission.assignCreditDueDate({
                     invoice_id: order_id,

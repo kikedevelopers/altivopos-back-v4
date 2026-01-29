@@ -88,6 +88,13 @@ module.exports = class SaveOrder extends MongoSession {
             });
 
             await this.commitTransaction()
+            
+            // Invalidar caché de Redis para esta factura
+            if (isUpdate) {
+                const Redis = require('../../../../../classes/Redis')
+                await Redis.delete(`invoice_data_${this.#company_id}:${this.#order_id}`)
+            }
+            
             return populated_order
         } catch (error) {
             await this.abortTransaction()

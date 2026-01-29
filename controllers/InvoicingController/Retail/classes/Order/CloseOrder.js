@@ -170,6 +170,10 @@ module.exports = class CloseOrder extends MongoSession {
             // Guardar cambios en la base de datos
             await order.save({ session: this.session })
             await this.commitTransaction()
+            
+            // Invalidar caché de Redis para esta factura
+            const Redis = require('../../../../../classes/Redis')
+            await Redis.delete(`invoice_data_${company_oid}:${order_oid}`)
 
             return order
         } catch (error) {

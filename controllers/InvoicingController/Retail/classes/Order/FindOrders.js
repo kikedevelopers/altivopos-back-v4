@@ -15,7 +15,12 @@ module.exports = class FindOrders {
             const company_oid = this.#company_oid(company_id)
             const order_oid = this.#order_oid(order_id)
 
-            const order = await this.#invoice_models.findOne({ _id: order_oid, company: company_oid, invoice_type: "order" })
+            const order = await this.#invoice_models.findOne({ 
+                _id: order_oid, 
+                company: company_oid, 
+                invoice_type: "order",
+                isArchived: false
+            })
                 .populate({
                     path: 'customer',
                     select: { name: 1, email: 1, phone_number: 1, address: 1, business_name: 1, balance: 1, has_credit_enabled: 1, credit_limit: 1, document_number: 1 }
@@ -30,6 +35,23 @@ module.exports = class FindOrders {
                 })
                 .select({ updatedAt: 0, company: 0 })
                 .lean()
+
+            // Debug: si no se encuentra, verificar por qué
+            if (!order) {
+                const rawInvoice = await this.#invoice_models.findOne({ _id: order_oid })
+                    .select({ invoice_type: 1, isArchived: 1, company: 1 })
+                    .lean()
+                if (rawInvoice) {
+                    console.log(`[GetOrder] Pedido ${order_oid} encontrado pero no coincide filtros:`, {
+                        invoice_type: rawInvoice.invoice_type,
+                        isArchived: rawInvoice.isArchived,
+                        company: rawInvoice.company,
+                        expected_company: company_oid
+                    })
+                } else {
+                    console.log(`[GetOrder] Pedido ${order_oid} no existe en la base de datos`)
+                }
+            }
 
             return order
         } catch (error) {

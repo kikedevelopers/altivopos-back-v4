@@ -63,7 +63,103 @@ module.exports = class Retail {
                 throw new Retail.#HttpError('El monto debe ser un valor numérico', 400, 'INVALID_AMOUNT');
             }
 
-            // Cerrar la orden en una operación atómica
+            // VALIDAR LÍMITE DE CRÉDITO ANTES DE CONVERTIR A REMISIÓN
+            // Si es crédito, validar que el cliente no exceda su límite antes de hacer cualquier cambio
+            if (is_credit === true) {
+                if (!expiration_date) {
+                    throw new Retail.#HttpError('La fecha de vencimiento es requerida para Ventas a crédito', 400, 'MISSING_EXPIRATION_DATE');
+                }
+
+                // Obtener la orden para validar el crédito
+                const InvoiceModel = require('../../../../database/models/Invoices');
+                const order = await InvoiceModel.findOne({
+                    _id: Retail.#Validation.oid(order_id),
+                    company: Retail.#Validation.oid(company_id),
+                    invoice_type: "order",
+                    isArchived: false
+                })
+                    .populate({ path: 'customer' })
+                    .lean()
+                    .session(session);
+
+                if (!order) {
+                    throw new Retail.#HttpError('Pedido no encontrado.', 404, 'ORDER_NOT_FOUND');
+                }
+
+                // Calcular el balance con descuento aplicado
+                let orderBalance = order.total || order.subtotal || 0;
+                if (discount > 0) {
+                    if (discount_type === "percentage") {
+                        orderBalance = orderBalance - (orderBalance * (discount / 100));
+                    } else {
+                        orderBalance = orderBalance - discount;
+                    }
+                }
+
+                const customer = order.customer;
+                const branch = (data || {})?.branch;
+
+                // Obtener configuración de la empresa para validación de crédito
+                const CompanyConfig = require('../../../../database/models/CompanyConfig');
+                const companyConfig = await CompanyConfig.findOne({ company: company_id })
+                    .select({ enforce_customer_credit: 1 })
+                    .lean();
+                const enforceCustomerCredit = companyConfig?.enforce_customer_credit !== false;
+
+                // Validar crédito si no hay sucursal y se requiere cliente
+                if (!branch && !customer?._id) {
+                    throw new Retail.#HttpError(
+                        'La factura debe tener un cliente o una sucursal asignada para poder convertir a crédito.',
+                        400,
+                        'CUSTOMER_REQUIRED'
+                    );
+                }
+
+                // Validaciones de crédito por cliente
+                if (enforceCustomerCredit && customer?._id) {
+                    if (!customer.has_credit_enabled) {
+                        throw new Retail.#HttpError(
+                            'El cliente seleccionado no tiene crédito habilitado.',
+                            400,
+                            'CUSTOMER_CREDIT_DISABLED'
+                        );
+                    }
+
+                    // Calcular la deuda real del cliente desde las facturas a crédito pendientes
+                    const creditInvoices = await InvoiceModel.aggregate([
+                        {
+                            $match: {
+                                customer: customer._id,
+                                company: Retail.#Validation.oid(company_id),
+                                invoice_type: 'remission',
+                                'credit_info.is_credit': true,
+                                isArchived: false,
+                                balance: { $gt: 0 }
+                            }
+                        },
+                        {
+                            $group: {
+                                _id: null,
+                                total_pending: { $sum: '$balance' }
+                            }
+                        }
+                    ]).session(session);
+
+                    const currentDebt = creditInvoices[0]?.total_pending || 0;
+                    const newDebt = currentDebt + orderBalance;
+                    const creditLimit = customer.credit_limit || 0;
+
+                    if (newDebt > creditLimit) {
+                        throw new Retail.#HttpError(
+                            `El cliente excedería su límite de crédito. Límite: $${creditLimit.toLocaleString()}, Deuda actual: $${currentDebt.toLocaleString()}, Nueva deuda: $${newDebt.toLocaleString()}`,
+                            400,
+                            'CREDIT_LIMIT_EXCEEDED'
+                        );
+                    }
+                }
+            }
+
+            // Cerrar la orden en una operación atómica (solo si las validaciones pasaron)
             const CloseOrder = require('./Order/CloseOrder');
             const closeOrder = new CloseOrder({ session, enable_session_usage: false });
             const remission = await closeOrder.exec({ order_id, company_id, observations, discount, discount_type, branch: (data || {})?.branch });
@@ -134,13 +230,8 @@ module.exports = class Retail {
                 operations.electronic_invoice_generated = true;
             }
 
-            // Procesar crédito si se requiere
+            // Procesar crédito si se requiere (la validación de límite ya se hizo antes de convertir a remisión)
             if (invoice?._id && (is_credit === true)) {
-                // Validar fecha de expiración temprano
-                if (!expiration_date) {
-                    throw new Retail.#HttpError('La fecha de vencimiento es requerida para Ventas a crédito', 400, 'MISSING_EXPIRATION_DATE');
-                }
-
                 await Remission.assignCreditDueDate({
                     invoice_id: invoice._id,
                     company_id,
