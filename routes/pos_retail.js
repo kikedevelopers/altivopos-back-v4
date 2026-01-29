@@ -14,6 +14,14 @@ router.post('/Retail/SaveOrder{/:order_id}', requirePermissions(['register_order
         const { user, company_id } = routeLocals(req)
         const resp = await RetailController.saveOrder({ ...body, order_id, user, company_id })
 
+        // Notificar a otros clientes via socket para que actualicen sus listas
+        try {
+            if (req.io) {
+                req.io.to(`${company_id}`).emit('re_request_data', { code: 'UPDATE_ORDER_LIST' })
+                console.log(`[Socket] Emitido re_request_data UPDATE_ORDER_LIST a sala ${company_id}`)
+            }
+        } catch (err) { console.error('[Socket] Error al emitir:', err) }
+
         res.status(201).json(SuccessResponse({
             message: Boolean(order_id) ? `El pedido se actualizo exitosamente #P-${resp?.['order_number']}..` : `El pedido se registro exitosamente #P-${resp?.['order_number']}.`,
             payload: resp
@@ -29,6 +37,14 @@ router.post('/Retail/SaveQuote{/:quote_id}', requirePermissions(['register_order
         const { quote_id } = req.params
         const { user, company_id } = routeLocals(req)
         const resp = await RetailController.saveQuote({ ...body, quote_id, user, company_id })
+
+        // Notificar a otros clientes via socket para que actualicen sus listas
+        try {
+            if (req.io) {
+                req.io.to(`${company_id}`).emit('re_request_data', { code: 'UPDATE_QUOTE_LIST' })
+                console.log(`[Socket] Emitido re_request_data UPDATE_QUOTE_LIST a sala ${company_id}`)
+            }
+        } catch (err) { console.error('[Socket] Error al emitir:', err) }
 
         res.status(201).json(SuccessResponse({
             message: Boolean(quote_id) ? `La cotización se actualizo exitosamente #Q-${resp?.['quote_number']}..` : `La cotización se registro exitosamente #Q-${resp?.['quote_number']}.`,
@@ -52,6 +68,16 @@ router.post('/Retail/CloseOrder/:order_id', requirePermissions(['register_order_
             await Redis.delete(cacheKey)
         } catch (_) { /* noop */ }
 
+        // Notificar a otros clientes via socket para que actualicen sus listas
+        // Al cerrar una orden, se convierte en remisión, así que actualizamos ambas listas
+        try {
+            if (req.io) {
+                req.io.to(`${company_id}`).emit('re_request_data', { code: 'UPDATE_ORDER_LIST' })
+                req.io.to(`${company_id}`).emit('re_request_data', { code: 'UPDATE_REMISSION_LIST' })
+                console.log(`[Socket] Emitido re_request_data UPDATE_ORDER_LIST y UPDATE_REMISSION_LIST a sala ${company_id}`)
+            }
+        } catch (err) { console.error('[Socket] Error al emitir:', err) }
+
         res.status(201).json(SuccessResponse({
             message: "",
             payload: resp
@@ -67,6 +93,14 @@ router.post('/Retail/ArchiveOrder{/:order_id}', requirePermissions(['void_sales'
         const { order_id } = req.params
         const { user, company_id } = routeLocals(req)
         const resp = await RetailController.archiveOrder({ ...body, order_id, user, company_id })
+
+        // Notificar a otros clientes via socket para que actualicen sus listas
+        try {
+            if (req.io) {
+                req.io.to(`${company_id}`).emit('re_request_data', { code: 'UPDATE_ORDER_LIST' })
+                console.log(`[Socket] Emitido re_request_data UPDATE_ORDER_LIST a sala ${company_id}`)
+            }
+        } catch (err) { console.error('[Socket] Error al emitir:', err) }
 
         res.status(201).json(SuccessResponse({
             message: "Pedido archivado exitosamente.",
@@ -190,6 +224,14 @@ router.put('/Retail/EditRemission/:invoice_id', requirePermissions(['edit_remiss
             ...body
         })
 
+        // Notificar a otros clientes via socket para que actualicen sus listas
+        try {
+            if (req.io) {
+                req.io.to(`${company_id}`).emit('re_request_data', { code: 'UPDATE_REMISSION_LIST' })
+                console.log(`[Socket] Emitido re_request_data UPDATE_REMISSION_LIST a sala ${company_id}`)
+            }
+        } catch (err) { console.error('[Socket] Error al emitir:', err) }
+
         res.status(200).json(SuccessResponse({
             message: resp.message,
             payload: resp.data
@@ -213,6 +255,14 @@ router.put('/Retail/ArchiveRemission/:invoice_id', requirePermissions(['void_rem
             user_name: user.name,
             ...body
         })
+
+        // Notificar a otros clientes via socket para que actualicen sus listas
+        try {
+            if (req.io) {
+                req.io.to(`${company_id}`).emit('re_request_data', { code: 'UPDATE_REMISSION_LIST' })
+                console.log(`[Socket] Emitido re_request_data UPDATE_REMISSION_LIST a sala ${company_id}`)
+            }
+        } catch (err) { console.error('[Socket] Error al emitir:', err) }
 
         res.status(200).json(SuccessResponse({
             message: resp.message,
