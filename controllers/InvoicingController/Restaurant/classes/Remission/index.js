@@ -114,8 +114,28 @@ module.exports = class Remission {
                     );
                 }
 
-                // Validar límite de crédito del cliente
-                const currentDebt = customer.balance || 0;
+                // Calcular la deuda real del cliente desde las facturas a crédito pendientes
+                // Esto es más confiable que usar customer.balance que puede estar desincronizado
+                const creditInvoices = await Invoices.aggregate([
+                    {
+                        $match: {
+                            customer: customer._id,
+                            company: company_id,
+                            invoice_type: 'remission',
+                            'credit_info.is_credit': true,
+                            isArchived: false,
+                            balance: { $gt: 0 }
+                        }
+                    },
+                    {
+                        $group: {
+                            _id: null,
+                            total_pending: { $sum: '$balance' }
+                        }
+                    }
+                ]);
+                
+                const currentDebt = creditInvoices[0]?.total_pending || 0;
                 const newDebt = currentDebt + balance; // balance es el monto pendiente de la factura
                 const creditLimit = customer.credit_limit || 0;
 

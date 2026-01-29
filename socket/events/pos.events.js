@@ -288,8 +288,6 @@ module.exports = ({ socket, io, user_type }) => {
 
         const Order = require("../../controllers/InvoicingController/Restaurant/classes/Order");
         try {
-            const room_name = `${COMPANY_ID}`
-
             // Eliminar caché de órdenes para forzar una recarga fresca
             const cacheKey = `${COMPANY_ID}:pos_orders`
             await Redis.delete(cacheKey)
@@ -297,14 +295,9 @@ module.exports = ({ socket, io, user_type }) => {
 
             const orders = await Order.getRestaurantOrders({ company_id: COMPANY_ID })
 
-            emit({
-                io,
-                room_name,
-                user_type,
-                event_name: 'pos:send_orders',
-                payload: orders,
-            })
-            console.log(`Emitido evento pos:send_orders para compañía ${COMPANY_ID}`)
+            // Responder solo al socket solicitante para evitar loop infinito
+            socket.emit('pos:send_orders', orders)
+            console.log(`Enviadas ${orders.length} órdenes al socket ${socket.id}`)
         } catch (err) {
             console.error('Error en pos:get_orders:', err)
             throw err
@@ -317,7 +310,6 @@ module.exports = ({ socket, io, user_type }) => {
             const { user, company } = (socket?.locals || {})
             const COMPANY_ID = (company?._id || "")
             const user_id = (user?._id || "")
-            const room_name = `${COMPANY_ID}`
 
             // Eliminar caché de remisiones para forzar una recarga fresca
             const cacheKey = `${COMPANY_ID}:pos_remissions`
@@ -326,14 +318,9 @@ module.exports = ({ socket, io, user_type }) => {
 
             const remissions = await Remission.restaurantUserSales({ company_id: COMPANY_ID, user_id })
 
-            emit({
-                io,
-                room_name,
-                user_type,
-                event_name: 'pos:send_remissions',
-                payload: remissions,
-            })
-            console.log(`Emitido evento pos:send_remissions para compañía ${COMPANY_ID}`)
+            // Responder solo al socket solicitante para evitar loop infinito
+            socket.emit('pos:send_remissions', remissions)
+            console.log(`Enviadas ${remissions.length} remisiones al socket ${socket.id}`)
         } catch (err) {
             console.error('Error en pos:get_remissions:', err);
             throw err

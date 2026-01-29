@@ -983,8 +983,12 @@ module.exports = class Invoicing {
                 ...(filter_user_id ? { $or: [{ created_by: filter_user_id }, { 'created_by._id': filter_user_id }] } : {}),
                 ...(customer_id ? { customer: customer_id } : {}),
                 ...(Number.isFinite(parsedInvoiceNumber) ? { $or: [{ order_number: parsedInvoiceNumber }, { remission_number: parsedInvoiceNumber }] } : {}),
-                ...(status === 'overdue' ? { 'credit_info.expiration_date': { $lt: todayStart } } : {}),
+                // Filtro por estado de pago
+                ...(status === 'pending' ? { balance: { $gt: 0 } } : {}), // Créditos pendientes (con saldo > 0)
+                ...(status === 'paid' ? { balance: { $lte: 0 } } : {}), // Créditos pagados (saldo = 0)
+                ...(status === 'overdue' ? { 'credit_info.expiration_date': { $lt: todayStart }, balance: { $gt: 0 } } : {}),
                 ...(status === 'current' ? {
+                    balance: { $gt: 0 },
                     $or: [
                         { 'credit_info.expiration_date': { $gte: todayStart } },
                         { 'credit_info.expiration_date': { $exists: false } },
