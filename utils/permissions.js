@@ -20,6 +20,7 @@ const PERMISSIONS = [
   'create_products',
   'edit_products',
   'delete_products',
+  'edit_product_stock',
   'import_products',
   'view_costs_and_profits',
 
@@ -47,6 +48,7 @@ const PERMISSIONS = [
   'create_customers',
   'edit_customers',
   'delete_customers',
+  'configure_customer_credit',
 
   // Proveedores
   'view_suppliers',
