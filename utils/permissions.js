@@ -20,6 +20,7 @@ const PERMISSIONS = [
   'create_products',
   'edit_products',
   'delete_products',
+  'edit_product_stock',
   'import_products',
   'view_costs_and_profits',
 
