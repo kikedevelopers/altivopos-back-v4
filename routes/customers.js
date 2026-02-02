@@ -10,7 +10,21 @@ router.post('/SaveCustomer{/:customer_id}', requirePermissions(['create_customer
     try {
         const body = req.body
         const { customer_id } = req.params
-        const { user, company_id } = routeLocals(req)
+        const { user, company_id, permissions } = routeLocals(req)
+
+        // Validar permiso para configurar crédito si se está modificando has_credit_enabled o credit_limit
+        const isCreditConfigChanged = body.hasOwnProperty('has_credit_enabled') || body.hasOwnProperty('credit_limit')
+        if (isCreditConfigChanged) {
+            const hasPermission = permissions?.has('configure_customer_credit')
+            const userType = user?.user_type
+            const isEmployee = Boolean(user?.is_employee)
+            const canBypass = !isEmployee && ['super', 'admin', 'development'].includes(userType)
+            
+            if (!hasPermission && !canBypass) {
+                const HttpError = require('../classes/HttpError')
+                throw new HttpError('No tiene permisos para configurar crédito en clientes.', 403, 'FORBIDDEN')
+            }
+        }
 
         const resp = await CustomerController.SaveCustomer({
             ...body,

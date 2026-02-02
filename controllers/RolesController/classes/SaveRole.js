@@ -35,8 +35,14 @@ module.exports = class SaveRole {
 
             if (Boolean(role_id) === false) {
                 this.role = await this.role_model.create({ ...roleData })
+                // Invalidar caché al crear (por si acaso)
+                this.RoleCache.invalidateByCompany(company_id)
             } else {
-                this.role = await this.role_model.updateOne({ _id: role_id }, { $set: { ...roleData } })
+                this.role = await this.role_model.findOneAndUpdate(
+                    { _id: role_id }, 
+                    { $set: { ...roleData } },
+                    { new: true }
+                )
                 // Invalidar caché al actualizar
                 this.RoleCache.invalidate(role_id)
                 this.RoleCache.invalidateByCompany(company_id)

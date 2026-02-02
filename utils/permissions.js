@@ -47,6 +47,7 @@ const PERMISSIONS = [
   'create_customers',
   'edit_customers',
   'delete_customers',
+  'configure_customer_credit',
 
   // Proveedores
   'view_suppliers',

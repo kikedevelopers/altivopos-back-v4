@@ -1,6 +1,7 @@
 const routeLocals = require('../utils/RouteLocals')
 const { SuccessResponse } = require('../utils/AppResponse')
 const RoleController = require('../controllers/RolesController')
+const RoleCache = require('../utils/RoleCache')
 
 const router = require('express').Router()
 const { requirePermissions } = require('../middlewares/AccessControl')
@@ -17,6 +18,13 @@ router.post('/SaveRole{/:role_id}', requirePermissions('manage_roles'), async (r
             user,
             company_id
         })
+        
+        // Asegurar que el caché se invalida después de guardar
+        if (role_id) {
+            RoleCache.invalidate(role_id)
+        }
+        RoleCache.invalidateByCompany(company_id)
+        
         res.status(201).json(SuccessResponse({
             message: Boolean(role_id) ? 'Datos del rol actualizados exitosamente.' : 'Rol registrado exitosamente.',
             payload: resp
