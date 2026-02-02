@@ -936,12 +936,26 @@ module.exports = class Invoicing {
         const customParseFormat = require('dayjs/plugin/customParseFormat')
         dayjs.extend(customParseFormat)
         try {
-            let { company_id, min_date, max_date, filter_user_id, seller_id, customer_id, status, page = 1, limit = 50, invoice_number } = (payload || {})
+            let { company_id, min_date, max_date, filter_user_id, seller_id, customer_id, status, page = 1, limit = 50, invoice_number, search_term } = (payload || {})
 
             company_id = Validation.oid(company_id, "El identificador de la empresa es requerido.")
             // compatibilidad: frontend envía seller_id; backend histórico usa filter_user_id
             if (!filter_user_id && seller_id) filter_user_id = seller_id
-            if (filter_user_id) filter_user_id = Validation.oid(filter_user_id, "El identificador del usuario no es válido.")
+            
+            // Determinar si filter_user_id es un ObjectId o un nombre de vendedor
+            let sellerFilter = null
+            const mongoose = require('mongoose')
+            if (filter_user_id) {
+                const trimmedValue = String(filter_user_id).trim()
+                if (mongoose.Types.ObjectId.isValid(trimmedValue) && trimmedValue.length === 24) {
+                    // Es un ObjectId válido
+                    sellerFilter = { type: 'id', value: trimmedValue }
+                } else {
+                    // Es un nombre de vendedor
+                    sellerFilter = { type: 'name', value: trimmedValue }
+                }
+            }
+            
             if (customer_id) {
                 customer_id = Validation.oid(customer_id, "El identificador del cliente no es válido.")
             }
@@ -980,12 +994,13 @@ module.exports = class Invoicing {
                 isArchived: false,
                 branch: null,
                 ...(startDate && endDate ? { updatedAt: { $gte: startDate, $lte: endDate } } : {}),
-                ...(filter_user_id ? { $or: [{ created_by: filter_user_id }, { 'created_by._id': filter_user_id }] } : {}),
+                // Solo aplicar filtro de vendedor por ID si es un ObjectId válido
+                ...(sellerFilter?.type === 'id' ? { $or: [{ created_by: sellerFilter.value }, { 'created_by._id': sellerFilter.value }] } : {}),
                 ...(customer_id ? { customer: customer_id } : {}),
                 ...(Number.isFinite(parsedInvoiceNumber) ? { $or: [{ order_number: parsedInvoiceNumber }, { remission_number: parsedInvoiceNumber }] } : {}),
                 // Filtro por estado de pago
                 ...(status === 'pending' ? { balance: { $gt: 0 } } : {}), // Créditos pendientes (con saldo > 0)
-                ...(status === 'paid' ? { balance: { $lte: 0 } } : {}), // Créditos pagados (saldo = 0)
+                ...(status === 'paid' ? { balance: 0 } : {}), // Créditos pagados (saldo exactamente 0)
                 ...(status === 'overdue' ? { 'credit_info.expiration_date': { $lt: todayStart }, balance: { $gt: 0 } } : {}),
                 ...(status === 'current' ? {
                     balance: { $gt: 0 },
@@ -997,10 +1012,14 @@ module.exports = class Invoicing {
                 } : {}),
             }
 
-            const total_items = await InvoiceModel.countDocuments(query)
+            // Determinar si necesitamos cargar todos los registros para filtrar por búsqueda
+            const hasSearchTerm = search_term && String(search_term).trim() !== ''
+            const hasSellerNameFilter = sellerFilter?.type === 'name'
+            const needsPostProcessingFilter = hasSearchTerm || hasSellerNameFilter
 
-            // Find credit invoices within date range (paginated)
-            const creditInvoices = await InvoiceModel.find(query)
+            // Si hay filtros que requieren post-procesamiento, cargar todos los registros
+            // De lo contrario, aplicar paginación directamente
+            const queryBuilder = InvoiceModel.find(query)
                 .populate({
                     path: 'customer',
                     select: 'name identification_number'
@@ -1015,9 +1034,13 @@ module.exports = class Invoicing {
                     select: 'amount'
                 })
                 .sort({ updatedAt: -1 })
-                .skip((page - 1) * limit)
-                .limit(limit)
-                .lean()
+
+            // Solo aplicar paginación si NO hay filtros de post-procesamiento
+            if (!needsPostProcessingFilter) {
+                queryBuilder.skip((page - 1) * limit).limit(limit)
+            }
+
+            const creditInvoices = await queryBuilder.lean()
 
             // Process each invoice to calculate payments and status
             let processedInvoices = creditInvoices.map(invoice => {
@@ -1044,6 +1067,39 @@ module.exports = class Invoicing {
                     updatedAt: invoice.updatedAt,
                 }
             })
+
+            // Filtrar por nombre de vendedor si se especificó
+            if (hasSellerNameFilter) {
+                const searchName = sellerFilter.value.toLowerCase()
+                processedInvoices = processedInvoices.filter(invoice => {
+                    const sellerName = (invoice.seller || '').toLowerCase()
+                    return sellerName.includes(searchName)
+                })
+            }
+
+            // Filtrar por término de búsqueda general (cliente, factura, vendedor)
+            if (hasSearchTerm) {
+                const searchLower = String(search_term).trim().toLowerCase()
+                processedInvoices = processedInvoices.filter(invoice => {
+                    const customerName = (invoice.customer?.name || '').toLowerCase()
+                    const invoiceNumber = String(invoice.invoice_number || '').toLowerCase()
+                    const sellerName = (invoice.seller || '').toLowerCase()
+                    
+                    return customerName.includes(searchLower) || 
+                           invoiceNumber.includes(searchLower) || 
+                           sellerName.includes(searchLower)
+                })
+            }
+
+            // Calcular total_items después de filtrar
+            const total_items = processedInvoices.length
+
+            // Aplicar paginación si hubo filtros de post-procesamiento
+            if (needsPostProcessingFilter) {
+                const startIndex = (page - 1) * limit
+                const endIndex = startIndex + limit
+                processedInvoices = processedInvoices.slice(startIndex, endIndex)
+            }
 
             // Calculate summary statistics
             const totalCredit = processedInvoices.reduce((sum, inv) => sum + inv.total, 0)
