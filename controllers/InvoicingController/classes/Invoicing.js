@@ -1026,7 +1026,7 @@ module.exports = class Invoicing {
         const customParseFormat = require('dayjs/plugin/customParseFormat')
         dayjs.extend(customParseFormat)
         try {
-            let { company_id, min_date, max_date, filter_user_id, seller_id, customer_id, status, page = 1, limit = 50, invoice_number, search_term } = (payload || {})
+            let { company_id, min_date, max_date, filter_user_id, seller_id, customer_id, customer_ids, status, page = 1, limit = 50, invoice_number, search_term } = (payload || {})
 
             company_id = Validation.oid(company_id, "El identificador de la empresa es requerido.")
             // compatibilidad: frontend envía seller_id; backend histórico usa filter_user_id
@@ -1046,6 +1046,17 @@ module.exports = class Invoicing {
                 }
             }
             
+            // Procesar customer_ids (múltiples clientes)
+            let customerIdArray = []
+            if (customer_ids) {
+                const decodedCustomerIds = decodeURIComponent(customer_ids)
+                customerIdArray = decodedCustomerIds.split(',')
+                    .map(id => id.trim())
+                    .filter(id => id && mongoose.Types.ObjectId.isValid(id))
+                    .map(id => new mongoose.Types.ObjectId(id))
+            }
+            
+            // Compatibilidad con customer_id (un solo cliente)
             if (customer_id) {
                 customer_id = Validation.oid(customer_id, "El identificador del cliente no es válido.")
             }
@@ -1086,7 +1097,8 @@ module.exports = class Invoicing {
                 ...(startDate && endDate ? { updatedAt: { $gte: startDate, $lte: endDate } } : {}),
                 // Solo aplicar filtro de vendedor por ID si es un ObjectId válido
                 ...(sellerFilter?.type === 'id' ? { $or: [{ created_by: sellerFilter.value }, { 'created_by._id': sellerFilter.value }] } : {}),
-                ...(customer_id ? { customer: customer_id } : {}),
+                // Filtro de clientes: priorizar customer_ids (múltiples), luego customer_id (uno solo)
+                ...(customerIdArray.length > 0 ? { customer: { $in: customerIdArray } } : customer_id ? { customer: customer_id } : {}),
                 ...(Number.isFinite(parsedInvoiceNumber) ? { $or: [{ order_number: parsedInvoiceNumber }, { remission_number: parsedInvoiceNumber }] } : {}),
                 // Filtro por estado de pago
                 ...(status === 'pending' ? { balance: { $gt: 0 } } : {}), // Créditos pendientes (con saldo > 0)
