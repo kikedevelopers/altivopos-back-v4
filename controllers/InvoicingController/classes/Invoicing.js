@@ -676,7 +676,20 @@ module.exports = class Invoicing {
         const _ = require('lodash')
 
         try {
-            let { company_id, invoice_type, min_date, max_date, group_by, filter_user_id } = (payload || {})
+            let { 
+                company_id, 
+                invoice_type, 
+                min_date, 
+                max_date, 
+                group_by, 
+                filter_user_id,
+                customer_ids,
+                invoice_number,
+                business_type,
+                zone,
+                city,
+                neighborhood
+            } = (payload || {})
 
             company_id = Validation.oid(company_id, "El identificador de la empresa es requerido.")
             // Validar opcionalmente el vendedor/creador si se envía
@@ -685,9 +698,9 @@ module.exports = class Invoicing {
             }
 
             const query_invoice_type = (invoice_type !== undefined) ?
-                ["order", "remission"].some((type) => type === invoice_type) ? { invoice_type } : (() => { throw new HttpError(`invoice_type: ${invoice_type} no valido.`) })()
+                ["order", "remission", "quote"].some((type) => type === invoice_type) ? { invoice_type } : (() => { throw new HttpError(`invoice_type: ${invoice_type} no valido.`) })()
                 :
-                { invoice_type: { $in: ["order", "remission"] } } // Excluir credit_note
+                { invoice_type: { $in: ["order", "remission", "quote"] } }
 
             // Buscar facturas que cumplan con el rango de fechas
             // Créditos: por createdAt de factura
@@ -718,35 +731,61 @@ module.exports = class Invoicing {
             })
             
             // Construir query de rango de fechas
-            // IMPORTANTE: Solo incluir condición de ventas en efectivo si hay pagos en el rango
-            // Si paidInvoiceIds está vacío, $in:[] en MongoDB NO filtra y retorna todo
-            const query_date_range = {
-                $or: [
-                    {
-                        // Ventas a crédito: usar createdAt de la factura
-                        'credit_info.is_credit': true,
-                        createdAt: {
-                            $gte: dateRangeStart,
-                            $lte: dateRangeEnd,
-                        }
-                    },
-                    // Solo agregar condición de efectivo si hay pagos en el rango
-                    ...(paidInvoiceIds.length > 0 ? [{
-                        // Ventas en efectivo: usar IDs de facturas con pagos en el rango
-                        $or: [
-                            { 'credit_info.is_credit': false },
-                            { 'credit_info.is_credit': { $exists: false } }
-                        ],
-                        _id: { $in: paidInvoiceIds }
-                    }] : [])
-                ]
+            // Para pedidos y cotizaciones: usar createdAt simple
+            // Para remisiones: usar lógica compleja de crédito/efectivo
+            let query_date_range
+            
+            if (invoice_type === 'order' || invoice_type === 'quote') {
+                // Pedidos y cotizaciones: filtrar solo por createdAt
+                query_date_range = {
+                    createdAt: {
+                        $gte: dateRangeStart,
+                        $lte: dateRangeEnd,
+                    }
+                }
+            } else {
+                // Remisiones: lógica compleja de crédito/efectivo
+                query_date_range = {
+                    $or: [
+                        {
+                            // Ventas a crédito: usar createdAt de la factura
+                            'credit_info.is_credit': true,
+                            createdAt: {
+                                $gte: dateRangeStart,
+                                $lte: dateRangeEnd,
+                            }
+                        },
+                        // Solo agregar condición de efectivo si hay pagos en el rango
+                        ...(paidInvoiceIds.length > 0 ? [{
+                            // Ventas en efectivo: usar IDs de facturas con pagos en el rango
+                            $or: [
+                                { 'credit_info.is_credit': false },
+                                { 'credit_info.is_credit': { $exists: false } }
+                            ],
+                            _id: { $in: paidInvoiceIds }
+                        }] : [])
+                    ]
+                }
             }
             
+            // Filtro por número de factura
+            const invoiceNumberFilter = {}
+            if (invoice_number) {
+                const parsedNumber = parseInt(invoice_number, 10)
+                if (!isNaN(parsedNumber)) {
+                    invoiceNumberFilter.$or = [
+                        { order_number: parsedNumber },
+                        { remission_number: parsedNumber }
+                    ]
+                }
+            }
+
             // Construir query base
             const baseQuery = {
                 company: company_id,
                 ...query_invoice_type,
                 isArchived: false,
+                ...invoiceNumberFilter
             }
             
             // Usar $and para combinar múltiples condiciones $or sin que se sobrescriban
@@ -771,13 +810,64 @@ module.exports = class Invoicing {
                 })
                 .populate({
                     path: "customer",
-                    select: { name: 1, _id: 1 }
+                    select: { 
+                        name: 1, 
+                        _id: 1,
+                        business_type: 1,
+                        zone: 1,
+                        city: 1,
+                        municipality: 1
+                    },
+                    populate: [
+                        { path: 'business_type', select: 'name' },
+                        { path: 'zone', select: 'name' },
+                        { path: 'municipality', select: 'name' }
+                    ]
                 })
                 .populate({
                     path: "invoice_payments",
                     select: { _id: 1, means_of_payment: 1, registered_by: 1 }
                 })
                 .lean()
+
+            // Aplicar filtros post-query para campos de customer
+            if (customer_ids) {
+                const decodedCustomerIds = decodeURIComponent(customer_ids)
+                const customerIdArray = decodedCustomerIds.split(',').map(id => id.trim()).filter(id => id)
+                if (customerIdArray.length > 0) {
+                    invoices = invoices.filter(inv => 
+                        inv.customer && customerIdArray.includes(String(inv.customer._id))
+                    )
+                }
+            }
+
+            if (business_type) {
+                invoices = invoices.filter(inv => {
+                    const customerBusinessType = inv.customer?.business_type?.name || ''
+                    return customerBusinessType.toLowerCase().includes(business_type.toLowerCase())
+                })
+            }
+
+            if (zone) {
+                invoices = invoices.filter(inv => {
+                    const customerZone = inv.customer?.zone?.name || ''
+                    return customerZone.toLowerCase().includes(zone.toLowerCase())
+                })
+            }
+
+            if (city) {
+                invoices = invoices.filter(inv => {
+                    const customerCity = inv.customer?.city || ''
+                    return customerCity.toLowerCase().includes(city.toLowerCase())
+                })
+            }
+
+            if (neighborhood) {
+                invoices = invoices.filter(inv => {
+                    const customerNeighborhood = inv.customer?.municipality?.name || ''
+                    return customerNeighborhood.toLowerCase().includes(neighborhood.toLowerCase())
+                })
+            }
             
             // Agregar fecha de pago a cada factura
             invoices = invoices.map(invoice => {
@@ -936,7 +1026,7 @@ module.exports = class Invoicing {
         const customParseFormat = require('dayjs/plugin/customParseFormat')
         dayjs.extend(customParseFormat)
         try {
-            let { company_id, min_date, max_date, filter_user_id, seller_id, customer_id, status, page = 1, limit = 50, invoice_number, search_term } = (payload || {})
+            let { company_id, min_date, max_date, filter_user_id, seller_id, customer_id, customer_ids, status, page = 1, limit = 50, invoice_number, search_term } = (payload || {})
 
             company_id = Validation.oid(company_id, "El identificador de la empresa es requerido.")
             // compatibilidad: frontend envía seller_id; backend histórico usa filter_user_id
@@ -956,6 +1046,17 @@ module.exports = class Invoicing {
                 }
             }
             
+            // Procesar customer_ids (múltiples clientes)
+            let customerIdArray = []
+            if (customer_ids) {
+                const decodedCustomerIds = decodeURIComponent(customer_ids)
+                customerIdArray = decodedCustomerIds.split(',')
+                    .map(id => id.trim())
+                    .filter(id => id && mongoose.Types.ObjectId.isValid(id))
+                    .map(id => new mongoose.Types.ObjectId(id))
+            }
+            
+            // Compatibilidad con customer_id (un solo cliente)
             if (customer_id) {
                 customer_id = Validation.oid(customer_id, "El identificador del cliente no es válido.")
             }
@@ -996,7 +1097,8 @@ module.exports = class Invoicing {
                 ...(startDate && endDate ? { updatedAt: { $gte: startDate, $lte: endDate } } : {}),
                 // Solo aplicar filtro de vendedor por ID si es un ObjectId válido
                 ...(sellerFilter?.type === 'id' ? { $or: [{ created_by: sellerFilter.value }, { 'created_by._id': sellerFilter.value }] } : {}),
-                ...(customer_id ? { customer: customer_id } : {}),
+                // Filtro de clientes: priorizar customer_ids (múltiples), luego customer_id (uno solo)
+                ...(customerIdArray.length > 0 ? { customer: { $in: customerIdArray } } : customer_id ? { customer: customer_id } : {}),
                 ...(Number.isFinite(parsedInvoiceNumber) ? { $or: [{ order_number: parsedInvoiceNumber }, { remission_number: parsedInvoiceNumber }] } : {}),
                 // Filtro por estado de pago
                 ...(status === 'pending' ? { balance: { $gt: 0 } } : {}), // Créditos pendientes (con saldo > 0)
