@@ -263,4 +263,27 @@ router.get('/CustomerPurchaseDetail/:customer_id', requirePermissions(['view_rep
     }
 })
 
+// ==================== RECALCULAR BALANCES DE FACTURAS ====================
+router.post('/RecalculateInvoiceBalances', requirePermissions(['configure_system'], { mode: 'any' }), async (req, res) => {
+    try {
+        const { company_id } = routeLocals(req)
+        const { invoice_id } = req.body
+
+        const RecalculateInvoiceBalances = require('../controllers/InvoicingController/classes/RecalculateInvoiceBalances')
+        const recalculate = new RecalculateInvoiceBalances()
+        
+        const resp = await recalculate.exec({
+            company_id,
+            invoice_id
+        })
+        
+        res.status(200).json(SuccessResponse({
+            message: resp.message,
+            payload: resp
+        }))
+    } catch (error) {
+        throw error
+    }
+})
+
 module.exports = router
