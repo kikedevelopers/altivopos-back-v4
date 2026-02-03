@@ -66,6 +66,7 @@ module.exports = class RegisterPayment extends MongoSession {
             const payment = await this.#insertPayment(paymentData)
 
             invoice_payments.push(payment._id)
+            invoice.balance = new_balance
             await invoice.save({ session: this.session })
 
             await new this.#Movements({ session: this.session }).newMovement({
