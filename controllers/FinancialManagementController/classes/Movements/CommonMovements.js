@@ -125,13 +125,10 @@ module.exports = class CommonMovements {
 
                     if( sale_payment_update_target.modifiedCount === 0 ) throw new this.#HttpError('No se pudo realizar el pago a la venta: error al actualizar el balance del destino.', 400, 'VALIDATION_ERROR')
 
-                    const sale_payment_update_source = await source_model.updateOne({
-                        _id: source,
-                    }, {
-                        $inc: { balance: -amount }
-                    }, { session }) // resta el monto a la referencia de origen
-
-                    if( sale_payment_update_source.modifiedCount === 0 ) throw new this.#HttpError('No se pudo realizar el pago a la venta: error al actualizar el balance del origen.', 400, 'VALIDATION_ERROR')
+                    // NOTA: No se actualiza el balance de la factura (source) aquí porque ya fue 
+                    // calculado y guardado correctamente en RecordPaymentPosInvoice.js
+                    // Anteriormente se hacía $inc: { balance: -amount } lo cual causaba doble sustracción
+                    // resultando en balances negativos incorrectos
                 break
                 
                 case 'purchase_payment': // Pago compra
