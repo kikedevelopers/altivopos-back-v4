@@ -50,12 +50,18 @@ function log(message) {
 
 async function connectDB() {
     try {
-        // Soportar múltiples formatos de variables de entorno
+        // Usar la misma lógica de conexión que database/config.js
+        const NODE_ENV = process.env.NODE_ENV;
+        const DB_HOST = process.env.DB_HOST;
+        const DB_NAME = process.env.DB_NAME;
+        
         let mongoUri;
         
-        if (process.env.DB_HOST && process.env.DB_NAME) {
-            // Formato usado en producción: DB_HOST + DB_NAME
-            mongoUri = `${process.env.DB_HOST}/${process.env.DB_NAME}?replicaSet=rs0`;
+        if (DB_HOST && DB_NAME) {
+            // Formato usado en el proyecto: con authSource=admin en producción
+            mongoUri = (NODE_ENV === "production") 
+                ? `${DB_HOST}/${DB_NAME}?authSource=admin&replicaSet=rs0` 
+                : `${DB_HOST}/${DB_NAME}?replicaSet=rs0`;
         } else {
             // Formato alternativo
             mongoUri = process.env.MONGO_URI || process.env.MONGODB_URI || 'mongodb://localhost:27017/altivopos';
