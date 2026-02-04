@@ -1129,18 +1129,10 @@ module.exports = class Invoicing {
             // Si hay filtros que requieren post-procesamiento, cargar todos los registros
             // De lo contrario, aplicar paginación directamente
             const queryBuilder = InvoiceModel.find(query)
+                .select('_id customer order_number remission_number total balance credit_info created_by createdAt updatedAt')
                 .populate({
                     path: 'customer',
                     select: 'name identification_number'
-                })
-                .populate({
-                    path: 'created_by',
-                    select: 'name'
-                })
-                .populate({
-                    path: 'invoice_payments',
-                    match: { isArchived: false },
-                    select: 'amount'
                 })
                 .sort({ updatedAt: -1 })
 
@@ -1151,10 +1143,10 @@ module.exports = class Invoicing {
 
             const creditInvoices = await queryBuilder.lean()
 
-            // Process each invoice to calculate payments and status
+            // Process each invoice - usar el balance ya calculado en la factura
             let processedInvoices = creditInvoices.map(invoice => {
-                const totalPayments = (invoice.invoice_payments || []).reduce((sum, payment) => sum + (payment.amount || 0), 0)
-                const balance = Math.max(0, invoice.total - totalPayments)
+                const balance = invoice.balance || 0
+                const totalPayments = invoice.total - balance
                 const isOverdue = invoice.credit_info?.expiration_date
                     ? dayjs().isAfter(dayjs(invoice.credit_info.expiration_date), 'day')
                     : false

@@ -194,4 +194,7 @@ schema.index(
 
 schema.index({ company: 1, 'created_by._id': 1, isArchived: 1, invoice_type: 1, createdAt: -1 });
 
+// Índice para reporte de créditos
+schema.index({ company: 1, 'credit_info.is_credit': 1, isArchived: 1, branch: 1, balance: 1, updatedAt: -1 });
+
 module.exports = mongoose.model("Invoice", schema);
