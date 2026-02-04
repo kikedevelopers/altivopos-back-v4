@@ -172,17 +172,33 @@ module.exports = class SaveDailyCashClose {
                 }
             },
             {
+                $lookup: {
+                    from: 'customers',
+                    localField: 'invoice.customer',
+                    foreignField: '_id',
+                    as: 'customerInfo'
+                }
+            },
+            {
+                $unwind: {
+                    path: '$customerInfo',
+                    preserveNullAndEmptyArrays: true
+                }
+            },
+            {
                 $project: {
                     _id: 1,
                     invoice_id: 1,
                     amount: 1,
                     means_of_payment: 1,
+                    payment_channel: 1,
                     createdAt: 1,
                     'invoice.remission_number': 1,
                     'invoice.order_number': 1,
                     'invoice.invoice_number': 1,
                     'invoice.discount': 1,
-                    'invoice.subtotal': 1
+                    'invoice.subtotal': 1,
+                    'customerInfo.name': 1
                 }
             }
         ])
@@ -206,6 +222,7 @@ module.exports = class SaveDailyCashClose {
                         _id: payment.payment_channel._id,
                         name: payment.payment_channel.name
                     } : null,
+                    client: payment.customerInfo?.name || 'Cliente no especificado',
                     date: payment.createdAt
                 }))
             })
@@ -224,38 +241,86 @@ module.exports = class SaveDailyCashClose {
      * @param {String} user_id - ID del usuario
      */
     async collectConsignmentSales(company_id, user_id) {
-        // Buscar pagos de facturas en consignación del día actual
-        const consignmentPayments = await this.invoice_payments_model.find({
-            company: company_id,
-            'registered_by._id': new mongoose.Types.ObjectId(user_id),
-            createdAt: { $gte: this.today, $lt: this.tomorrow },
-            'means_of_payment.name': 'Consignación',  // Nombre exacto según el documento
-            isArchived: false
-        }).populate('invoice_id', 'invoice_number remission_number order_number customer discount subtotal branch')
+        // Buscar pagos de facturas en consignación del día actual usando aggregation
+        const consignmentPayments = await this.invoice_payments_model.aggregate([
+            {
+                $match: {
+                    company: new mongoose.Types.ObjectId(company_id),
+                    'registered_by._id': new mongoose.Types.ObjectId(user_id),
+                    createdAt: { $gte: this.today, $lt: this.tomorrow },
+                    'means_of_payment.name': 'Consignación',
+                    isArchived: false
+                }
+            },
+            {
+                $lookup: {
+                    from: 'invoices',
+                    localField: 'invoice_id',
+                    foreignField: '_id',
+                    as: 'invoice'
+                }
+            },
+            {
+                $unwind: '$invoice'
+            },
+            {
+                $match: {
+                    'invoice.branch': null, // Excluir ventas a sucursal
+                    'invoice.credit_info.is_credit': { $ne: true } // Excluir pagos a facturas a crédito
+                }
+            },
+            {
+                $lookup: {
+                    from: 'customers',
+                    localField: 'invoice.customer',
+                    foreignField: '_id',
+                    as: 'customerInfo'
+                }
+            },
+            {
+                $unwind: {
+                    path: '$customerInfo',
+                    preserveNullAndEmptyArrays: true
+                }
+            },
+            {
+                $project: {
+                    _id: 1,
+                    invoice_id: 1,
+                    amount: 1,
+                    means_of_payment: 1,
+                    payment_channel: 1,
+                    createdAt: 1,
+                    'invoice.remission_number': 1,
+                    'invoice.order_number': 1,
+                    'invoice.invoice_number': 1,
+                    'invoice.discount': 1,
+                    'invoice.subtotal': 1,
+                    'customerInfo.name': 1
+                }
+            }
+        ])
 
-        const filteredConsignmentPayments = consignmentPayments.filter((payment) => {
-            return (payment?.invoice_id?.branch === null) || (payment?.invoice_id?.branch === undefined)
-        })
-
-        if (filteredConsignmentPayments.length > 0) {
-            const total = filteredConsignmentPayments.reduce((sum, payment) => sum + payment.amount, 0)
+        if (consignmentPayments.length > 0) {
+            const total = consignmentPayments.reduce((sum, payment) => sum + payment.amount, 0)
 
             this.transactions.push({
                 closure_of: 'consignment_sales',
                 total,
-                items: filteredConsignmentPayments.map(payment => ({
+                items: consignmentPayments.map(payment => ({
                     _id: payment._id,
-                    remission_number: payment.invoice_id?.remission_number,
-                    order_number: payment.invoice_id?.order_number,
-                    invoice_number: payment.invoice_id?.invoice_number,
+                    remission_number: payment.invoice?.remission_number,
+                    order_number: payment.invoice?.order_number,
+                    invoice_number: payment.invoice?.invoice_number,
                     total: payment.amount,
-                    discount: payment.invoice_id?.discount || 0,
-                    subtotal: payment.invoice_id?.subtotal || 0,
+                    discount: payment.invoice?.discount || 0,
+                    subtotal: payment.invoice?.subtotal || 0,
                     payment_method: payment.means_of_payment.name,
                     payment_channel: payment.payment_channel ? {
                         _id: payment.payment_channel._id,
                         name: payment.payment_channel.name
                     } : null,
+                    client: payment.customerInfo?.name || 'Cliente no especificado',
                     date: payment.createdAt
                 }))
             })
@@ -274,16 +339,43 @@ module.exports = class SaveDailyCashClose {
      * @param {String} user_id - ID del usuario
      */
     async collectCreditSales(company_id, user_id) {
-        // Buscar facturas a crédito creadas hoy
+        // Buscar facturas a crédito creadas o convertidas a crédito hoy
         const creditInvoices = await this.invoices_model.aggregate([
             {
                 $match: {
                     company: new mongoose.Types.ObjectId(company_id),
                     'created_by._id': new mongoose.Types.ObjectId(user_id),
-                    createdAt: { $gte: this.today, $lt: this.tomorrow },
+                    $or: [
+                        // Facturas creadas hoy como crédito
+                        { createdAt: { $gte: this.today, $lt: this.tomorrow } },
+                        // Facturas convertidas a crédito hoy (actualizadas hoy)
+                        { updatedAt: { $gte: this.today, $lt: this.tomorrow } }
+                    ],
                     'credit_info.is_credit': true,
                     branch: null,
                     isArchived: false
+                }
+            },
+            {
+                $lookup: {
+                    from: 'invoice_payments',
+                    let: { invoice_id: '$_id' },
+                    pipeline: [
+                        {
+                            $match: {
+                                $expr: { $eq: ['$invoice_id', '$$invoice_id'] },
+                                isArchived: false,
+                                createdAt: { $gte: this.today, $lt: this.tomorrow }
+                            }
+                        }
+                    ],
+                    as: 'payments_today'
+                }
+            },
+            {
+                $match: {
+                    // Excluir facturas que tienen pagos del día (esos van en credit_payments)
+                    payments_today: { $size: 0 }
                 }
             },
             {
