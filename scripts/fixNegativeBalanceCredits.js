@@ -59,8 +59,8 @@ async function connectDB() {
         
         if (DB_HOST && DB_NAME) {
             // Formato usado en el proyecto: con authSource=admin en producción
-            mongoUri = (NODE_ENV === "production") 
-                ? `${DB_HOST}/${DB_NAME}?authSource=admin&replicaSet=rs0` 
+            mongoUri = (NODE_ENV !== "development") 
+                ? `mongodb://altivopos_admindb:Alt1v0p02m0ng0DB@${DB_HOST}/${DB_NAME}` 
                 : `${DB_HOST}/${DB_NAME}?replicaSet=rs0`;
         } else {
             // Formato alternativo
