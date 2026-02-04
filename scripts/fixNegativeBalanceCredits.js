@@ -50,7 +50,18 @@ function log(message) {
 
 async function connectDB() {
     try {
-        const mongoUri = process.env.MONGO_URI || process.env.MONGODB_URI || 'mongodb://localhost:27017/altivopos';
+        // Soportar múltiples formatos de variables de entorno
+        let mongoUri;
+        
+        if (process.env.DB_HOST && process.env.DB_NAME) {
+            // Formato usado en producción: DB_HOST + DB_NAME
+            mongoUri = `${process.env.DB_HOST}/${process.env.DB_NAME}?replicaSet=rs0`;
+        } else {
+            // Formato alternativo
+            mongoUri = process.env.MONGO_URI || process.env.MONGODB_URI || 'mongodb://localhost:27017/altivopos';
+        }
+        
+        log(`🔗 Conectando a: ${mongoUri.replace(/\/\/.*@/, '//***@')}`); // Ocultar credenciales en log
         await mongoose.connect(mongoUri);
         log(`✅ Conectado a MongoDB`);
     } catch (error) {
