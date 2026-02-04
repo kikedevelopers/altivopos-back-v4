@@ -1119,97 +1119,11 @@ module.exports = class Invoicing {
             const hasSellerNameFilter = sellerFilter?.type === 'name'
             const needsPostProcessingFilter = hasSearchTerm || hasSellerNameFilter
 
-            // Contar el total de documentos y calcular summary cuando no hay post-procesamiento
+            // Contar el total de documentos cuando no hay post-procesamiento
             let total_items_count = 0
-            let summaryStats = null
             
             if (!needsPostProcessingFilter) {
-                // Usar aggregation para obtener count y summary en una sola query
-                const aggregationResult = await InvoiceModel.aggregate([
-                    { $match: query },
-                    {
-                        $lookup: {
-                            from: 'invoice_payments',
-                            localField: '_id',
-                            foreignField: 'invoice_id',
-                            as: 'invoice_payments'
-                        }
-                    },
-                    {
-                        $addFields: {
-                            totalPayments: {
-                                $sum: {
-                                    $map: {
-                                        input: {
-                                            $filter: {
-                                                input: '$invoice_payments',
-                                                cond: { $eq: ['$$this.isArchived', false] }
-                                            }
-                                        },
-                                        in: '$$this.amount'
-                                    }
-                                }
-                            },
-                            balance: {
-                                $max: [
-                                    0,
-                                    {
-                                        $subtract: [
-                                            '$total',
-                                            {
-                                                $sum: {
-                                                    $map: {
-                                                        input: {
-                                                            $filter: {
-                                                                input: '$invoice_payments',
-                                                                cond: { $eq: ['$$this.isArchived', false] }
-                                                            }
-                                                        },
-                                                        in: '$$this.amount'
-                                                    }
-                                                }
-                                            }
-                                        ]
-                                    }
-                                ]
-                            },
-                            is_overdue: {
-                                $cond: {
-                                    if: { $ifNull: ['$credit_info.expiration_date', false] },
-                                    then: { $lt: ['$credit_info.expiration_date', todayStart] },
-                                    else: false
-                                }
-                            }
-                        }
-                    },
-                    {
-                        $group: {
-                            _id: null,
-                            total_items: { $sum: 1 },
-                            total_credit: { $sum: '$total' },
-                            total_payments: { $sum: '$totalPayments' },
-                            total_pending: { $sum: '$balance' },
-                            overdue_invoices: {
-                                $sum: {
-                                    $cond: [{ $eq: ['$is_overdue', true] }, 1, 0]
-                                }
-                            }
-                        }
-                    }
-                ])
-
-                if (aggregationResult.length > 0) {
-                    const stats = aggregationResult[0]
-                    total_items_count = stats.total_items
-                    summaryStats = {
-                        total_credit: stats.total_credit,
-                        total_payments: stats.total_payments,
-                        total_pending: stats.total_pending,
-                        total_invoices: stats.total_items,
-                        overdue_invoices: stats.overdue_invoices,
-                        current_invoices: stats.total_items - stats.overdue_invoices
-                    }
-                }
+                total_items_count = await InvoiceModel.countDocuments(query)
             }
 
             // Si hay filtros que requieren post-procesamiento, cargar todos los registros
@@ -1289,34 +1203,20 @@ module.exports = class Invoicing {
             // Calcular total_items después de filtrar
             const total_items = needsPostProcessingFilter ? processedInvoices.length : total_items_count
 
-            // Calculate summary statistics
-            let summary
-            if (needsPostProcessingFilter) {
-                // Calcular ANTES de paginar (sobre todos los registros filtrados)
-                const totalCredit = processedInvoices.reduce((sum, inv) => sum + inv.total, 0)
-                const totalPayments = processedInvoices.reduce((sum, inv) => sum + inv.payments, 0)
-                const totalPending = processedInvoices.reduce((sum, inv) => sum + inv.balance, 0)
-                const overdueCount = processedInvoices.filter(inv => inv.is_overdue).length
-                const currentCount = processedInvoices.length - overdueCount
-                
-                summary = {
-                    total_credit: totalCredit,
-                    total_payments: totalPayments,
-                    total_pending: totalPending,
-                    total_invoices: processedInvoices.length,
-                    overdue_invoices: overdueCount,
-                    current_invoices: currentCount
-                }
-            } else {
-                // Usar el summary calculado por aggregation
-                summary = summaryStats || {
-                    total_credit: 0,
-                    total_payments: 0,
-                    total_pending: 0,
-                    total_invoices: 0,
-                    overdue_invoices: 0,
-                    current_invoices: 0
-                }
+            // Calculate summary statistics sobre los registros actuales
+            const totalCredit = processedInvoices.reduce((sum, inv) => sum + inv.total, 0)
+            const totalPayments = processedInvoices.reduce((sum, inv) => sum + inv.payments, 0)
+            const totalPending = processedInvoices.reduce((sum, inv) => sum + inv.balance, 0)
+            const overdueCount = processedInvoices.filter(inv => inv.is_overdue).length
+            const currentCount = processedInvoices.length - overdueCount
+            
+            const summary = {
+                total_credit: totalCredit,
+                total_payments: totalPayments,
+                total_pending: totalPending,
+                total_invoices: total_items,
+                overdue_invoices: overdueCount,
+                current_invoices: currentCount
             }
 
             // Aplicar paginación si hubo filtros de post-procesamiento
