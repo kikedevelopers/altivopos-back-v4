@@ -349,4 +349,12 @@ module.exports = {
     customerTrackingHistory: async (payload) => {
         try { return await Invoicing.customerTrackingHistory(payload) } catch (error) { throw error }
     },
+    fixNegativeBalanceCredits: async (payload) => {
+        try {
+            const FixNegativeBalanceCredits = require('./classes/FixNegativeBalanceCredits')
+            return await FixNegativeBalanceCredits.exec(payload)
+        } catch (error) {
+            throw error
+        }
+    },
 }

@@ -286,4 +286,24 @@ router.post('/RecalculateInvoiceBalances', requirePermissions(['configure_system
     }
 })
 
+// ==================== ADMIN: CORRECCIÓN DE BALANCES NEGATIVOS ====================
+router.post('/FixNegativeBalanceCredits', requirePermissions(['admin'], { mode: 'all' }), async (req, res) => {
+    try {
+        const { company_id } = routeLocals(req)
+
+        const resp = await InvoicingController.fixNegativeBalanceCredits({
+            company_id,
+        })
+
+        res.status(200).json(SuccessResponse({
+            message: resp.fixed > 0 
+                ? `Se corrigieron ${resp.fixed} facturas con balance negativo.` 
+                : 'No se encontraron facturas con balance negativo que corregir.',
+            payload: resp
+        }))
+    } catch (error) {
+        throw error
+    }
+})
+
 module.exports = router
