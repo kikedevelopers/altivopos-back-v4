@@ -1129,12 +1129,17 @@ module.exports = class Invoicing {
             // Si hay filtros que requieren post-procesamiento, cargar todos los registros
             // De lo contrario, aplicar paginación directamente
             const queryBuilder = InvoiceModel.find(query)
-                .select('_id customer order_number remission_number total balance credit_info created_by createdAt updatedAt')
+                .select('_id customer order_number remission_number total balance credit_info created_by createdAt updatedAt invoice_payments')
                 .populate({
                     path: 'customer',
                     select: 'name identification_number'
                 })
-                .sort({ updatedAt: -1 })
+                .populate({
+                    path: 'invoice_payments',
+                    match: { isArchived: false },
+                    select: 'amount'
+                })
+                .sort({ createdAt: -1 })
 
             // Solo aplicar paginación si NO hay filtros de post-procesamiento
             if (!needsPostProcessingFilter) {
@@ -1143,10 +1148,12 @@ module.exports = class Invoicing {
 
             const creditInvoices = await queryBuilder.lean()
 
-            // Process each invoice - usar el balance ya calculado en la factura
+            // Process each invoice - recalcular balance desde invoice_payments para garantizar consistencia
             let processedInvoices = creditInvoices.map(invoice => {
-                const balance = invoice.balance || 0
-                const totalPayments = invoice.total - balance
+                const totalPayments = (invoice.invoice_payments || []).reduce(
+                    (sum, payment) => sum + (payment.amount || 0), 0
+                )
+                const balance = Math.max(0, invoice.total - totalPayments)
                 const isOverdue = invoice.credit_info?.expiration_date
                     ? dayjs().isAfter(dayjs(invoice.credit_info.expiration_date), 'day')
                     : false
@@ -1190,6 +1197,16 @@ module.exports = class Invoicing {
                            invoiceNumber.includes(searchLower) || 
                            sellerName.includes(searchLower)
                 })
+            }
+
+            // Filtrar por balance recalculado cuando hay post-procesamiento
+            // Esto corrige inconsistencias entre el índice y los datos reales
+            if (needsPostProcessingFilter && status === 'pending') {
+                processedInvoices = processedInvoices.filter(invoice => invoice.balance > 0)
+            } else if (needsPostProcessingFilter && status === 'paid') {
+                processedInvoices = processedInvoices.filter(invoice => invoice.balance === 0)
+            } else if (needsPostProcessingFilter && (status === 'overdue' || status === 'current')) {
+                processedInvoices = processedInvoices.filter(invoice => invoice.balance > 0)
             }
 
             // Calcular total_items después de filtrar
