@@ -1285,6 +1285,7 @@ module.exports = class Invoicing {
             let totalPayments = 0;
             let totalPending = 0;
             let overdueCount = 0;
+            let pendingCount = 0;
 
             creditInvoices.forEach(invoice => {
                 const invoicePayments = (invoice.invoice_payments || []).reduce((sum, payment) => sum + (payment.amount || 0), 0)
@@ -1296,8 +1297,11 @@ module.exports = class Invoicing {
                 totalCredit += invoice.total;
                 totalPayments += invoicePayments;
                 totalPending += balance;
-                if (isOverdue && balance > 0) {
-                    overdueCount++;
+                if (balance > 0) {
+                    pendingCount++;
+                    if (isOverdue) {
+                        overdueCount++;
+                    }
                 }
             });
 
@@ -1305,9 +1309,9 @@ module.exports = class Invoicing {
                 total_credit: totalCredit,
                 total_payments: totalPayments,
                 total_pending: totalPending,
-                total_invoices: creditInvoices.length,
+                total_invoices: pendingCount,
                 overdue_invoices: overdueCount,
-                current_invoices: creditInvoices.length - overdueCount
+                current_invoices: pendingCount - overdueCount
             }
 
         } catch (error) {
