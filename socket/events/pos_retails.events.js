@@ -60,11 +60,15 @@ module.exports = ({ socket, io, user_type }) => {
             select: { name: 1 }
         })
         .populate({
+            path: "branch",
+            select: { name: 1 }
+        })
+        .populate({
             path: "table",
             select: { name: 1, _id: 1 }
         })
         .sort({ createdAt: -1 })
-        .select({ invoice_type: 1, order_number: 1, total: 1, balance: 1, created_by: 1, createdAt: 1, isArchived: 1 })
+        .select({ invoice_type: 1, order_number: 1, total: 1, balance: 1, created_by: 1, createdAt: 1, isArchived: 1, branch: 1 })
         .lean()
     };
 
@@ -133,10 +137,14 @@ module.exports = ({ socket, io, user_type }) => {
             select: { name: 1 }
         })
         .populate({
+            path: "branch",
+            select: { name: 1 }
+        })
+        .populate({
             path: "table",
             select: { name: 1, _id: 1 }
         })
-        .select({ invoice_type: 1, electronic_document: 1, remission_number: 1, total: 1, balance: 1, created_by: 1, createdAt: 1, updatedAt: 1, credit_info: 1, isArchived: 1 })
+        .select({ invoice_type: 1, electronic_document: 1, remission_number: 1, total: 1, balance: 1, created_by: 1, createdAt: 1, updatedAt: 1, credit_info: 1, isArchived: 1, branch: 1 })
         .lean()
 
         // Agregar fecha de pago a cada remisión
@@ -180,11 +188,15 @@ module.exports = ({ socket, io, user_type }) => {
             select: { name: 1 }
         })
         .populate({
+            path: "branch",
+            select: { name: 1 }
+        })
+        .populate({
             path: "table",
             select: { name: 1, _id: 1 }
         })
         .sort({ createdAt: -1 })
-        .select({ invoice_type: 1, quote_number: 1, total: 1, balance: 1, created_by: 1, createdAt: 1, isArchived: 1 })
+        .select({ invoice_type: 1, quote_number: 1, total: 1, balance: 1, created_by: 1, createdAt: 1, isArchived: 1, branch: 1 })
         .lean()
     };
     

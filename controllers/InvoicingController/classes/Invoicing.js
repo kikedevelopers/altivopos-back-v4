@@ -50,6 +50,10 @@ module.exports = class Invoicing {
                     path: "table",
                     select: { name: 1 }
                 })
+                .populate({
+                    path: "branch",
+                    select: { name: 1, address: 1, phone_number: 1, document_number: 1 }
+                })
                 .select(projection || { updatedAt: 0 })
                 .session(session)
                 .lean()
@@ -1137,7 +1141,7 @@ module.exports = class Invoicing {
                 .populate({
                     path: 'invoice_payments',
                     match: { isArchived: false },
-                    select: 'amount'
+                    select: 'amount registered_by'
                 })
                 .sort({ createdAt: -1 })
 
@@ -1173,6 +1177,8 @@ module.exports = class Invoicing {
                     invoice_date: dayjs(invoice.createdAt).format('DD-MM-YYYY hh:mm A'),
                     createdAt: invoice.createdAt,
                     updatedAt: invoice.updatedAt,
+                    invoice_payments: invoice.invoice_payments || [],
+                    created_by: invoice.created_by || null,
                 }
             })
 
