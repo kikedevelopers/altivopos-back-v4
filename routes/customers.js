@@ -89,4 +89,40 @@ router.post('/ChangeCustomerStatus/:customer_id', requirePermissions(['edit_cust
     }
 })
 
+router.post('/ImportCustomers', requirePermissions(['create_customers'], { mode: 'any' }), async (req, res) => {
+    try {
+        const body = req.body
+        const { user, company_id } = routeLocals(req)
+
+        const resp = await CustomerController.ImportCustomers({
+            data: body.data,
+            company_id,
+            user
+        })
+
+        await Redis.delete(`${company_id}:pos_customers`)
+        res.status(201).json(SuccessResponse({
+            message: 'Clientes importados exitosamente.',
+            payload: resp
+        }))
+    } catch (error) {
+        throw error
+    }
+})
+
+router.get('/ExportCustomers', requirePermissions(['view_customers'], { mode: 'any' }), async (req, res) => {
+    try {
+        const { company_id } = routeLocals(req)
+
+        const resp = await CustomerController.ExportCustomers({ company_id })
+
+        res.status(200).json(SuccessResponse({
+            message: 'Clientes exportados exitosamente.',
+            payload: resp
+        }))
+    } catch (error) {
+        throw error
+    }
+})
+
 module.exports = router
