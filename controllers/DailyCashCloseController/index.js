@@ -39,5 +39,17 @@ module.exports = {
     async GetDailyCashCloses(payload) {
         const getDailyCashClose = new GetDailyCashClose()
         return await getDailyCashClose.list(payload)
+    },
+
+    /**
+     * Verifica si un usuario tiene cierres de caja pendientes de días anteriores
+     * @param {Object} payload - Datos para la consulta
+     * @param {String} payload.company_id - ID de la compañía
+     * @param {String} payload.user_id - ID del usuario
+     * @returns {Promise<Object>} - { has_pending: boolean, pending_dates: string[] }
+     */
+    async CheckPendingClosure(payload) {
+        const getDailyCashClose = new GetDailyCashClose()
+        return await getDailyCashClose.checkPendingClosure(payload)
     }
 }

@@ -45,8 +45,22 @@ module.exports = class SaveDailyCashClose {
             console.log('Fecha inicio para filtros:', this.today);
             console.log('Fecha fin para filtros:', this.tomorrow);
 
-            // Verificar si el usuario tiene cierres pendientes de días anteriores
-            await this.generatePendingClosures(user._id, company_id, daily_cash_close_id)
+            // Verificar si el usuario tiene cierres pendientes de días anteriores (solo para cierres del día actual sin fecha específica)
+            if (!date) {
+                await this.generatePendingClosures(user._id, company_id, daily_cash_close_id)
+            }
+
+            // Verificar si ya existe un cierre para este usuario en esta fecha (evitar duplicados)
+            if (!daily_cash_close_id) {
+                const existingClose = await this.daily_cash_close_model.exists({
+                    company: company_id,
+                    'created_by._id': user._id,
+                    date: { $gte: this.today, $lt: this.tomorrow }
+                })
+                if (existingClose) {
+                    throw new HttpError('Ya existe un cierre de caja para esta fecha.', 400)
+                }
+            }
 
             // Si es una actualización, verificar que el cierre exista
             if (daily_cash_close_id) {
@@ -73,18 +87,6 @@ module.exports = class SaveDailyCashClose {
             await this.collectPurchasePayments(company_id, user._id)
             await this.collectVariableExpenses(company_id, user._id)
             await this.collectTransfers(company_id, user._id)
-
-            // Validar balance = 0 para el día actual antes de cerrar
-            const isCurrentDayClose = (this.today && (this.today.toISOString().split('T')[0] === new Date().toISOString().split('T')[0]))
-            if (isCurrentDayClose && !daily_cash_close_id) {
-                const currentBalance = await this.getUserOrEmployeeBalance(user._id)
-                const balanceAmount = Math.abs(Number(currentBalance || 0))
-                
-                // Tolerancia de 1 centavo para manejar errores de precisión de punto flotante
-                if (balanceAmount > 0.01) {
-                    throw new HttpError(`No se puede generar el cierre: el saldo del usuario debe ser 0. Saldo actual: $${balanceAmount.toFixed(2)}. Realiza los traslados necesarios.`, 400)
-                }
-            }
 
             let dailyCashClose
 
@@ -128,6 +130,24 @@ module.exports = class SaveDailyCashClose {
                     status: 'closed',
                     transactions: this.transactions
                 })
+            }
+
+            // Actualizar progresivamente el cierre total del día correspondiente
+            try {
+                const closeDateStr = this.today ? this.today.toISOString().split('T')[0] : null
+                const SaveTotalDailyCashClose = require('../../TotalDailyCashCloseController/clases/SaveTotalDailyCashClose')
+                const saveTotalClose = new SaveTotalDailyCashClose()
+                await saveTotalClose.exec({
+                    company_id,
+                    user_id: user._id,
+                    user_name: user.name,
+                    auto_update: true,
+                    target_date: closeDateStr
+                })
+                console.log(`[DailyCashClose] Cierre total del ${closeDateStr} actualizado automáticamente`)
+            } catch (totalCloseError) {
+                // No bloquear el cierre individual si falla la actualización del total
+                console.error('[DailyCashClose] Error al actualizar cierre total automáticamente:', totalCloseError.message)
             }
 
             return dailyCashClose
