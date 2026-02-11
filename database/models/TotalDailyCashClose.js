@@ -274,7 +274,19 @@ const schema = new mongoose.Schema({
     unpaid_archived_orders: {
         type: Array,
         default: null
-    }
+    },
+    
+    // Usuarios que aún no han realizado su cierre individual del día
+    pending_users: [{
+        _id: {
+            type: mongoose.Schema.Types.ObjectId,
+            required: true
+        },
+        name: {
+            type: String,
+            required: true
+        }
+    }]
 }, { timestamps: true, versionKey: false, collection: 'total_daily_cash_closes' });
 
 // Método para calcular los totales consolidados

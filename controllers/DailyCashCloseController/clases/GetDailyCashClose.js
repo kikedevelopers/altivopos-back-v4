@@ -166,4 +166,128 @@ module.exports = class GetDailyCashClose {
             throw error
         }
     }
+
+    /**
+     * Verifica si un usuario tiene cierres de caja pendientes de días anteriores
+     * @param {Object} payload
+     * @param {String} payload.company_id - ID de la compañía
+     * @param {String} payload.user_id - ID del usuario
+     * @returns {Promise<Object>} - { has_pending: boolean, pending_dates: string[] }
+     */
+    async checkPendingClosure({ company_id, user_id }) {
+        try {
+            if (!isValidObjectId(company_id) || !isValidObjectId(user_id)) {
+                throw new HttpError('IDs no válidos.', 400)
+            }
+
+            const invoice_payments_model = require('../../../database/models/InvoicePayments')
+            const invoices_model = require('../../../database/models/Invoices')
+            const purchase_payments_model = require('../../../database/models/PurchasePayments')
+            const variable_expense_model = require('../../../database/models/VariableExpense')
+            const movement_model = require('../../../database/models/Movement')
+
+            const companyOid = new mongoose.Types.ObjectId(company_id)
+            const uid = new mongoose.Types.ObjectId(user_id)
+
+            console.log('[CheckPendingClosure] company_id:', company_id, 'user_id:', user_id)
+
+            // Buscar fechas con actividad en los últimos 30 días usando aggregation
+            const thirtyDaysAgo = new Date()
+            thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30)
+            const now = new Date()
+
+            const dateGroupStage = {
+                $group: {
+                    _id: {
+                        $dateToString: { format: '%Y-%m-%d', date: '$createdAt', timezone: 'America/Bogota' }
+                    }
+                }
+            }
+
+            // 1. Pagos de facturas (ventas efectivo, consignación, etc.)
+            const paymentDates = await invoice_payments_model.aggregate([
+                { $match: { company: companyOid, 'registered_by._id': uid, createdAt: { $gte: thirtyDaysAgo, $lte: now }, isArchived: { $ne: true } } },
+                dateGroupStage
+            ])
+
+            // 2. Facturas creadas (todas, no solo crédito)
+            const invoiceDates = await invoices_model.aggregate([
+                { $match: { company: companyOid, 'created_by._id': uid, createdAt: { $gte: thirtyDaysAgo, $lte: now }, isArchived: false } },
+                dateGroupStage
+            ])
+
+            // 3. Pagos a proveedores
+            const purchasePayDates = await purchase_payments_model.aggregate([
+                { $match: { company: companyOid, 'registered_by._id': uid, createdAt: { $gte: thirtyDaysAgo, $lte: now }, isArchived: { $ne: true } } },
+                dateGroupStage
+            ])
+
+            // 4. Gastos variables
+            const varExpDates = await variable_expense_model.aggregate([
+                { $match: { company: companyOid, 'created_by._id': uid, createdAt: { $gte: thirtyDaysAgo, $lte: now }, isArchived: { $ne: true } } },
+                dateGroupStage
+            ])
+
+            // 5. Traslados (como origen o destino)
+            const transferDates = await movement_model.aggregate([
+                { $match: { company: companyOid, createdAt: { $gte: thirtyDaysAgo, $lte: now }, movement_type: 'transfer', isArchived: { $ne: true }, $or: [{ 'created_by._id': uid }] } },
+                dateGroupStage
+            ])
+
+            // Unificar todas las fechas con actividad
+            const activityDatesSet = new Set()
+            ;[paymentDates, invoiceDates, purchasePayDates, varExpDates, transferDates].forEach(arr => {
+                arr.forEach(d => activityDatesSet.add(d._id))
+            })
+
+            console.log('[CheckPendingClosure] Fechas con actividad:', Array.from(activityDatesSet).sort())
+            console.log('[CheckPendingClosure] Detalle: payments=', paymentDates.map(d=>d._id), 'invoices=', invoiceDates.map(d=>d._id), 'purchPay=', purchasePayDates.map(d=>d._id), 'varExp=', varExpDates.map(d=>d._id), 'transfers=', transferDates.map(d=>d._id))
+
+            if (activityDatesSet.size === 0) {
+                console.log('[CheckPendingClosure] Sin actividad en los últimos 30 días')
+                return { has_pending: false, pending_dates: [] }
+            }
+
+            // 3. Obtener fechas de cierres existentes del usuario
+            const existingCloses = await this.daily_cash_close_model.aggregate([
+                {
+                    $match: {
+                        company: companyOid,
+                        'created_by._id': uid,
+                        date: { $gte: thirtyDaysAgo }
+                    }
+                },
+                {
+                    $group: {
+                        _id: {
+                            $dateToString: { format: '%Y-%m-%d', date: '$date', timezone: 'America/Bogota' }
+                        }
+                    }
+                }
+            ])
+
+            const closedDatesSet = new Set()
+            existingCloses.forEach(d => closedDatesSet.add(d._id))
+
+            console.log('[CheckPendingClosure] Fechas con cierre:', Array.from(closedDatesSet))
+
+            // 4. Fechas pendientes = actividad - cierres - hoy
+            const todayStr = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Bogota' }) // YYYY-MM-DD
+            const pendingDates = Array.from(activityDatesSet)
+                .filter(d => !closedDatesSet.has(d) && d !== todayStr)
+                .sort()
+
+            console.log('[CheckPendingClosure] Hoy Colombia:', todayStr)
+            console.log('[CheckPendingClosure] Fechas pendientes:', pendingDates)
+
+            return {
+                has_pending: pendingDates.length > 0,
+                pending_dates: pendingDates
+            }
+
+        } catch (error) {
+            console.error('[CheckPendingClosure] Error:', error)
+            throw error
+        }
+    }
 }

@@ -114,5 +114,27 @@ router.get('/GetDailyCashCloses', requirePermissions(['view_sales'], { mode: 'an
     }
 })
 
+/**
+ * Ruta para verificar si el usuario tiene cierres pendientes de días anteriores
+ */
+router.get('/CheckPendingClosure', requirePermissions(['create_sales'], { mode: 'any' }), async (req, res) => {
+    try {
+        const { user, company_id } = routeLocals(req)
+
+        const resp = await DailyCashCloseController.CheckPendingClosure({
+            company_id,
+            user_id: user._id
+        })
+
+        res.status(200).json(SuccessResponse({
+            message: 'Verificación de cierres pendientes completada.',
+            payload: resp
+        }))
+
+    } catch (error) {
+        throw error
+    }
+})
+
 // Exportar el router
 module.exports = router

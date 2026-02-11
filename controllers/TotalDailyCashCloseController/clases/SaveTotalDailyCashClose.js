@@ -14,14 +14,25 @@ module.exports = class SaveTotalDailyCashClose {
        this.purchase_model = require('../../../database/models/Purchases')
        this.purchase_line_model = require('../../../database/models/PurchaseLine')
        
-       // Configurar fechas para filtrar cierres del día actual
-       this.today = new Date()
+       // Las fechas se configuran en setTargetDate (por defecto hoy)
+       this.setTargetDate(null)
+    }
+
+    /**
+     * Configura las fechas de referencia para el cierre total
+     * @param {string|null} dateStr - Fecha en formato YYYY-MM-DD o null para usar hoy
+     */
+    setTargetDate(dateStr) {
+       if (dateStr) {
+           this.today = new Date(dateStr + 'T00:00:00.000-05:00')
+       } else {
+           this.today = new Date()
+       }
        this.today.setHours(0, 0, 0, 0)
        
        this.tomorrow = new Date(this.today)
        this.tomorrow.setDate(this.tomorrow.getDate() + 1)
        
-       // Configurar fecha de ayer para obtener el inventario inicial
        this.yesterday = new Date(this.today)
        this.yesterday.setDate(this.yesterday.getDate() - 1)
     }
@@ -265,6 +276,95 @@ module.exports = class SaveTotalDailyCashClose {
     }
 
     /**
+     * Calcula los usuarios que tuvieron actividad hoy pero no tienen cierre individual
+     * @param {string} company_id - ID de la compañía
+     * @param {Array} dailyCloses - Cierres individuales ya existentes del día
+     * @returns {Promise<Array>} - Array de { _id, name } de usuarios pendientes
+     */
+    async calculatePendingUsers(company_id, dailyCloses) {
+        try {
+            const invoice_payments_model = require('../../../database/models/InvoicePayments')
+            const invoices_model = require('../../../database/models/Invoices')
+            const purchase_payments_model = require('../../../database/models/PurchasePayments')
+            const variable_expense_model = require('../../../database/models/VariableExpense')
+            const users_model = require('../../../database/models/Users')
+            const employees_model = require('../../../database/models/Employees')
+
+            const companyOid = new mongoose.Types.ObjectId(company_id)
+
+            // IDs de usuarios que ya cerraron
+            const closedUserIds = new Set(
+                dailyCloses.map(c => c.created_by?._id?.toString()).filter(Boolean)
+            )
+
+            // Buscar IDs distintos de usuarios con actividad hoy
+            const [invPayUsers, creditInvUsers, purchPayUsers, varExpUsers, transferUsers] = await Promise.all([
+                invoice_payments_model.distinct('registered_by._id', {
+                    company: companyOid,
+                    createdAt: { $gte: this.today, $lt: this.tomorrow },
+                    isArchived: { $ne: true }
+                }),
+                invoices_model.distinct('created_by._id', {
+                    company: companyOid,
+                    createdAt: { $gte: this.today, $lt: this.tomorrow },
+                    isArchived: false
+                }),
+                purchase_payments_model.distinct('registered_by._id', {
+                    company: companyOid,
+                    createdAt: { $gte: this.today, $lt: this.tomorrow },
+                    isArchived: { $ne: true }
+                }),
+                variable_expense_model.distinct('created_by._id', {
+                    company: companyOid,
+                    createdAt: { $gte: this.today, $lt: this.tomorrow },
+                    isArchived: { $ne: true }
+                }),
+                this.movement_model.distinct('source', {
+                    company: companyOid,
+                    createdAt: { $gte: this.today, $lt: this.tomorrow },
+                    movement_type: 'transfer',
+                    isArchived: { $ne: true }
+                })
+            ])
+
+            // Unificar todos los IDs de usuarios activos
+            const allActiveIds = new Set()
+            ;[invPayUsers, creditInvUsers, purchPayUsers, varExpUsers, transferUsers].forEach(arr => {
+                arr.forEach(id => {
+                    const idStr = id?.toString()
+                    if (idStr && !closedUserIds.has(idStr)) {
+                        allActiveIds.add(idStr)
+                    }
+                })
+            })
+
+            if (allActiveIds.size === 0) return []
+
+            // Obtener nombres de los usuarios pendientes
+            const pendingIds = Array.from(allActiveIds).map(id => new mongoose.Types.ObjectId(id))
+            const [users, employees] = await Promise.all([
+                users_model.find({ _id: { $in: pendingIds } }).select({ name: 1, last_name: 1 }).lean(),
+                employees_model.find({ _id: { $in: pendingIds } }).select({ name: 1, last_name: 1 }).lean()
+            ])
+
+            const nameMap = new Map()
+            ;[...users, ...employees].forEach(u => {
+                const fullName = [u.name, u.last_name].filter(Boolean).join(' ').trim() || 'Usuario'
+                nameMap.set(u._id.toString(), fullName)
+            })
+
+            return Array.from(allActiveIds).map(id => ({
+                _id: id,
+                name: nameMap.get(id) || 'Usuario'
+            }))
+
+        } catch (error) {
+            console.error('Error al calcular usuarios pendientes:', error)
+            return []
+        }
+    }
+
+    /**
      * Ejecuta el proceso de guardar un cierre total del día
      * @param {Object} params - Parámetros para el cierre
      * @param {string} params.company_id - ID de la compañía
@@ -275,7 +375,13 @@ module.exports = class SaveTotalDailyCashClose {
      */
     async exec(params) {
         try {
-            const { company_id, user_id, user_name = 'Sistema Automático', total_daily_cash_close_id } = params
+            const { company_id, user_id, user_name = 'Sistema Automático', target_date } = params
+            let { total_daily_cash_close_id } = params
+
+            // Si se proporciona una fecha objetivo, reconfigurar rangos de fecha
+            if (target_date) {
+                this.setTargetDate(target_date)
+            }
 
             if (!isValidObjectId(company_id)) {
                 throw new HttpError('El ID de la compañía no es válido.', 400)
@@ -305,7 +411,12 @@ module.exports = class SaveTotalDailyCashClose {
             })
             
             if (existingTotalClose && !total_daily_cash_close_id) {
-                throw new HttpError('Ya existe un cierre total para el día de hoy.', 400)
+                // Si es una actualización automática (desde cierre individual), reusar el existente
+                if (params.auto_update) {
+                    total_daily_cash_close_id = existingTotalClose._id.toString()
+                } else {
+                    throw new HttpError('Ya existe un cierre total para el día de hoy.', 400)
+                }
             }
 
             // Obtener todos los cierres individuales del día que no estén incluidos en otro cierre total
@@ -368,14 +479,15 @@ module.exports = class SaveTotalDailyCashClose {
             // Obtener información del usuario que realiza el cierre
             let userName = user_name
             
-            // Si hay un ID de usuario, obtener su información
+            // Si hay un ID de usuario, obtener su información (puede ser usuario o empleado)
             if (user_id) {
-                this.user_model = require('../../../database/models/User')
-                const user = await this.user_model.findById(user_id).select('name')
-                if (!user) {
-                    throw new HttpError('Usuario no encontrado', 404)
+                const usersModel = require('../../../database/models/Users')
+                const employeesModel = require('../../../database/models/Employees')
+                const foundUser = await usersModel.findById(user_id).select('name').lean()
+                    || await employeesModel.findById(user_id).select('name').lean()
+                if (foundUser) {
+                    userName = foundUser.name
                 }
-                userName = user.name
             }
             
             // Obtener los traslados (transfers) del día con información de origen y destino
@@ -513,6 +625,9 @@ module.exports = class SaveTotalDailyCashClose {
             const unpaidArchivedOrders = await this.getUnpaidArchivedOrders(company_id);
             console.log(`Se encontraron ${unpaidArchivedOrders.length} órdenes no pagadas y archivadas para incluir en el cierre total`);
             
+            // Calcular usuarios pendientes (con actividad hoy pero sin cierre individual)
+            const pending_users = await this.calculatePendingUsers(company_id, dailyCloses);
+            
             // Crear o actualizar el cierre total
             let totalDailyClose
             
@@ -523,23 +638,24 @@ module.exports = class SaveTotalDailyCashClose {
                     _id: user_id || '000000000000000000000000', // ID ficticio para sistema
                     name: userName
                 },
-                date: new Date(),
+                date: this.today,
                 status: 'closed',
                 included_closes,
                 total_transfers, // Agregar el total de traslados al cierre
                 transfer_details, // Agregar los detalles de las transferencias
                 inventory_summary: inventoryData.inventory_summary, // Agregar resumen de inventario
                 inventory_details: inventoryData.inventory_details, // Agregar detalles de inventario
-                unpaid_archived_orders: unpaidArchivedOrders // Agregar órdenes no pagadas y archivadas
+                unpaid_archived_orders: unpaidArchivedOrders, // Agregar órdenes no pagadas y archivadas
+                pending_users // Usuarios que aún no han cerrado
             }
             
             if (total_daily_cash_close_id) {
-                // Actualizar cierre existente
-                totalDailyClose = await this.total_daily_cash_close_model.findByIdAndUpdate(
-                    total_daily_cash_close_id,
-                    totalDailyCloseData,
-                    { new: true }
-                )
+                // Actualizar cierre existente (usar save() para que se ejecute el pre('save') y recalcule totales)
+                totalDailyClose = await this.total_daily_cash_close_model.findById(total_daily_cash_close_id)
+                if (totalDailyClose) {
+                    Object.assign(totalDailyClose, totalDailyCloseData)
+                    await totalDailyClose.save()
+                }
                 
             } else {
                 // Crear nuevo cierre
