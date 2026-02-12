@@ -120,11 +120,13 @@ module.exports = class SaveDailyCashClose {
                 console.log('Tipo de cierre:', isAutomaticClose ? 'Automático' : 'Manual');
                 console.log('Fecha formateada para guardar:', closeDate);
                 
+                const userBalance = await this.getUserOrEmployeeBalance(user._id)
                 dailyCashClose = await this.daily_cash_close_model.create({
                     company: company_id,
                     created_by: {
                         _id: user._id,
-                        name: user.name
+                        name: user.name,
+                        balance: userBalance
                     },
                     date: closeDate, // Usar fecha correcta según tipo de cierre
                     status: 'closed',
@@ -823,9 +825,10 @@ module.exports = class SaveDailyCashClose {
                 // Para cierres automáticos pendientes, usar medianoche de la fecha especificada
                 const dateWithoutTimezone = new Date(dayStart.toISOString().split('T')[0] + 'T00:00:00.000-05:00')
                 const creatorName = await this.getUserOrEmployeeName(user_id)
+                const creatorBalance = await this.getUserOrEmployeeBalance(user_id)
                 await this.daily_cash_close_model.create({
                     company: company_id,
-                    created_by: { _id: user_id, name: creatorName },
+                    created_by: { _id: user_id, name: creatorName, balance: creatorBalance },
                     date: dateWithoutTimezone,
                     status: 'closed',
                     transactions: this.transactions

@@ -46,7 +46,6 @@ module.exports = class Remission {
      */
     static async assignCreditDueDate(payload, config) {
         const dayjs = require('dayjs');
-        const Invoicing = require('../../../classes/Invoicing');
         const Validation = require('../../../../../classes/Validation');
         const HttpError = require('../../../../../classes/HttpError');
         const Invoices = require('../../../../../database/models/Invoices');
@@ -65,33 +64,25 @@ module.exports = class Remission {
             invoice_id = Validation.oid(invoice_id, 'El identificador de la factura no es válido.');
             company_id = Validation.oid(company_id, 'El identificador del negocio no es válido.');
 
-            // Obtener detalles de la factura con una consulta optimizada
-            const details = await Invoicing.invoiceDetails({
-                invoice_id,
-                company_id
-            }, {
-                session,
-                extend_filters: {
-                    invoice_type: 'remission'
-                },
-                // Proyección para reducir datos transferidos
-                projection: {
-                    _id: 1,
-                    balance: 1,
-                    total: 1,
-                    'payments.amount': 1,
-                    'payments.isArchived': 1,
-                    customer: 1,
-                    branch: 1
-                }
-            });
+            // Consulta directa a la BD (sin Redis cache) para obtener datos frescos
+            // Esto evita que una versión cacheada con "CONSUMIDOR FINAL" (sin _id)
+            // impida la actualización del balance del cliente
+            const details = await Invoices.findOne({
+                _id: invoice_id,
+                company: company_id,
+                invoice_type: 'remission'
+            })
+                .populate({ path: 'customer', select: { _id: 1, name: 1, has_credit_enabled: 1, credit_limit: 1, balance: 1 } })
+                .populate({ path: 'invoice_payments', match: { isArchived: false }, select: { amount: 1, isArchived: 1 } })
+                .select({ _id: 1, balance: 1, total: 1, customer: 1, branch: 1, invoice_payments: 1 })
+                .lean();
 
             if (!details?._id) {
                 throw new HttpError('No se encontró una factura válida.', 404, 'INVOICE_NOT_FOUND');
             }
 
             // Verificar si es elegible para crédito
-            const { payments = [], balance = 0, total = 0, customer, branch } = (details || {});
+            const { invoice_payments: payments = [], balance = 0, total = 0, customer, branch } = (details || {});
 
             const hasValidBranch = (() => {
                 if (!branch) return false;
@@ -210,12 +201,12 @@ module.exports = class Remission {
             });
 
             // Actualizar la factura con operador atómico para mejorar rendimiento
-            const update_result = await Invoices.updateOne(
+            const invoiceUpdateQuery = Invoices.updateOne(
                 { _id: invoice_id, company: company_id },
                 { $set: { credit_info } }
-            )
-                .session(session)
-                .lean();
+            );
+            if (session) invoiceUpdateQuery.session(session);
+            const update_result = await invoiceUpdateQuery.lean();
 
             // Invalidar caché de Redis para esta factura
             const Redis = require('../../../../../classes/Redis');
@@ -224,19 +215,22 @@ module.exports = class Remission {
             // Actualizar el balance del cliente (aumentar su deuda) solo si existe customer
             if (customer?._id) {
                 const Customer = require('../../../../../database/models/Customer');
-                await Customer.updateOne(
+                const customerUpdateQuery = Customer.updateOne(
                     { _id: customer._id, company: company_id },
                     { 
                         $inc: { 
                             balance: balance // Incrementar la deuda del cliente por el monto pendiente
                         }
                     }
-                )
-                    .session(session)
-                    .lean();
+                );
+                if (session) customerUpdateQuery.session(session);
+                const customerUpdateResult = await customerUpdateQuery.lean();
+                console.log(`[assignCreditDueDate] Balance del cliente ${customer._id} incrementado en ${balance}. Matched: ${customerUpdateResult?.matchedCount}, Modified: ${customerUpdateResult?.modifiedCount}`);
                 
                 // Invalidar caché de clientes para que el frontend obtenga datos actualizados
                 await Redis.delete(`${company_id}:pos_customers`);
+            } else {
+                console.warn(`[assignCreditDueDate] No se encontró customer._id para la factura ${invoice_id}. Customer:`, customer);
             }
 
             return ((update_result?.modifiedCount === 1) && (update_result?.matchedCount === 1));
