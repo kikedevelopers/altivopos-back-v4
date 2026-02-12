@@ -306,4 +306,24 @@ router.post('/FixNegativeBalanceCredits', requirePermissions(['admin'], { mode: 
     }
 })
 
+// ==================== ADMIN: SINCRONIZAR BALANCES DE CLIENTES ====================
+router.post('/SyncCustomerBalances', requirePermissions(['admin'], { mode: 'all' }), async (req, res) => {
+    try {
+        const { company_id } = routeLocals(req)
+        const { customer_id } = (req.body || {})
+
+        const SyncCustomerBalances = require('../controllers/InvoicingController/classes/SyncCustomerBalances')
+        const resp = await SyncCustomerBalances.exec({ company_id, customer_id })
+
+        res.status(200).json(SuccessResponse({
+            message: resp.updated > 0
+                ? `Se sincronizaron ${resp.updated} balances de clientes.`
+                : 'Todos los balances de clientes están correctos.',
+            payload: resp
+        }))
+    } catch (error) {
+        throw error
+    }
+})
+
 module.exports = router
