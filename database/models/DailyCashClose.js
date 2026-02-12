@@ -103,6 +103,10 @@ const schema = new mongoose.Schema({
             type: String,
             trim: true,
             required: true
+        },
+        balance: {
+            type: Number,
+            default: 0
         }
     },
     date: {
