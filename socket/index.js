@@ -29,7 +29,7 @@ module.exports = (io) => {
 
             const { name, last_name, _id, company } = (user || {})
             socket.locals = {}
-            socket.locals.user = { name, last_name, full_name: `${name} ${last_name}`, _id, user_type: user_type || 'development', is_employee: Boolean(is_employee) }
+            socket.locals.user = { name, last_name, full_name: [name, last_name].filter(Boolean).join(' '), _id, user_type: user_type || 'development', is_employee: Boolean(is_employee) }
             socket.locals.company = { name: company.name, _id: company._id, apidian_token: (company?.apidian_token) }
 
             // Adjuntar rol si el usuario es empleado (para permitir validación de permisos en eventos)

@@ -103,7 +103,7 @@ module.exports = class Session {
             const token = await this.token.create(tokenData)
 
             return {
-                full_name: `${name} ${last_name}`,
+                full_name: [name, last_name].filter(Boolean).join(' '),
                 token,
                 user_type,
                 is_employee: isEmployee

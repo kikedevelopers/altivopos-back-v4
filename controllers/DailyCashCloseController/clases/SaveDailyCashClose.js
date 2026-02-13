@@ -52,12 +52,16 @@ module.exports = class SaveDailyCashClose {
 
             // Verificar si ya existe un cierre para este usuario en esta fecha (evitar duplicados)
             if (!daily_cash_close_id) {
-                const existingClose = await this.daily_cash_close_model.exists({
+                const existingClose = await this.daily_cash_close_model.findOne({
                     company: company_id,
                     'created_by._id': user._id,
                     date: { $gte: this.today, $lt: this.tomorrow }
-                })
+                }).lean()
                 if (existingClose) {
+                    // Si es un cierre pendiente (fecha específica proporcionada), retornar el existente sin error
+                    if (date) {
+                        return existingClose
+                    }
                     throw new HttpError('Ya existe un cierre de caja para esta fecha.', 400)
                 }
             }
