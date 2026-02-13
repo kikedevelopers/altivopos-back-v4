@@ -22,7 +22,7 @@ const securityStrategy = async (req) => {
 
         return {
             context: {
-                user: (Boolean(_id) === true) ? { name, last_name, full_name: `${name} ${last_name}`, _id, is_employee: Boolean(is_employee), user_type: user_type || 'development' } : null,
+                user: (Boolean(_id) === true) ? { name, last_name, full_name: [name, last_name].filter(Boolean).join(' '), _id, is_employee: Boolean(is_employee), user_type: user_type || 'development' } : null,
                 company: (Boolean(company._id) === true) ? { name: company.name, _id: company._id, apidian_token: (company?.apidian_token) } : null,
                 user_id: _id,
                 company_id: company._id,

@@ -19,7 +19,7 @@ module.exports = class FindUser {
 
             if( this.isValidObjectId(user?._id) === false ) throw new this.HttpError('No se encontró el usuario.', 400, 'INVALID_ID')
 
-            user.name = `${user?.name} ${user?.last_name}`.trim()
+            user.name = [user?.name, user?.last_name].filter(Boolean).join(' ')
             delete user.last_name
 
             return user

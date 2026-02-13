@@ -249,11 +249,12 @@ module.exports = class GetDailyCashClose {
             }
 
             // 3. Obtener fechas de cierres existentes del usuario
+            // Buscar con ObjectId y string para cubrir posibles inconsistencias de tipo
             const existingCloses = await this.daily_cash_close_model.aggregate([
                 {
                     $match: {
                         company: companyOid,
-                        'created_by._id': uid,
+                        'created_by._id': { $in: [uid, user_id, String(user_id)] },
                         date: { $gte: thirtyDaysAgo }
                     }
                 },

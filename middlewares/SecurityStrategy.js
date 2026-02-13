@@ -31,7 +31,7 @@ const securityStrategy = async (req, res, next) => {
         req.locals.user = { 
             name, 
             last_name, 
-            full_name: `${name} ${last_name}`, 
+            full_name: [name, last_name].filter(Boolean).join(' '), 
             _id,
             is_employee: is_employee || false,
             user_type: user_type || 'development'
