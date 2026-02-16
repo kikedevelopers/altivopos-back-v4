@@ -70,6 +70,7 @@ module.exports = class ValidateInvoice {
 
             subtotal: z.number({ message: "El subtotal de la venta no tiene un formato valido." }).min(0, { message: "El subtotal de la venta no puede ser negativo." }),
             discount: z.number({ message: "El descuento de la venta no tiene un formato valido." }).optional().default(0),
+            tip: z.number({ message: "La propina no tiene un formato valido." }).min(0, { message: "La propina no puede ser negativa." }).optional().default(0),
             total: z.number({ message: "El total de la venta no tiene un formato valido." }).min(0, { message: "El total de la venta no puede ser negativo." }),
             returned: z.number({ message: "El vuelto no tiene un formato válido." }).optional().default(0),
             observations: z.string({ message: "Las observaciones no tienen un formato válido." }).trim().max(500, { message: "Las observaciones no pueden exceder 500 caracteres." }).optional().default(""),

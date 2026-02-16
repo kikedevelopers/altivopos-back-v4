@@ -46,6 +46,14 @@ module.exports = {
             throw error
         }
     },
+    UpdateTipPercentage: async (payload) => {
+        try {
+            const resp = await Super.updateTipPercentage(payload)
+            return resp
+        } catch (error) {
+            throw error
+        }
+    },
     UpdateChurnRisk: async (payload) => {
         try {
             const UpdateCompanySetting = require('./classes/UpdateCompanySetting')

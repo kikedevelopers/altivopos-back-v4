@@ -24,6 +24,26 @@ module.exports = class UpdateCompanySetting{
         }
     }
 
+    async updateTipPercentage({ company_id, tip_percentage }){
+        try {
+            const company_oid = this.#company_oid(company_id)
+            const value = Number(tip_percentage)
+            if (Number.isNaN(value) || value < 0 || value > 100) {
+                throw new this.HttpError('Parámetro inválido.', 400, 'INVALID_PARAM')
+            }
+            const resp = await this.model_company_config.findOneAndUpdate(
+                { company: company_oid },
+                { $set: { tip_percentage: value } },
+                { new: true }
+            )
+            .select({ company: 0, updatedAt: 0 })
+            .lean()
+            return resp
+        } catch (error) {
+            throw error
+        }
+    }
+
     async toggleElectronicBillingMode({ company_id }){
         try {
             const company_oid = this.#company_oid(company_id)

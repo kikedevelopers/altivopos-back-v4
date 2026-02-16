@@ -100,6 +100,20 @@ router.post('/UpdateEnforceCustomerCredit/:company_id', requirePermissions('conf
     }
 })
 
+router.post('/UpdateTipPercentage/:company_id', requirePermissions('configure_system'), async (req, res) => {
+    try {
+        const { company_id } = req.params
+        const { tip_percentage } = (req.body || {})
+        const resp = await SuperController.UpdateTipPercentage({ company_id, tip_percentage })
+        res.status(200).json(SuccessResponse({
+            message: 'Porcentaje de propina actualizado.',
+            payload: resp
+        }))
+    } catch (error) {
+        throw error
+    }
+})
+
 router.post('/SaveAdminAccount', requirePermissions('configure_system'), async (req, res) => {
     try {
         const body = req.body
