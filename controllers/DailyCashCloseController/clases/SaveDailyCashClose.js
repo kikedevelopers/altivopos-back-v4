@@ -26,7 +26,6 @@ module.exports = class SaveDailyCashClose {
      * @returns {Promise<Object>} - Cierre de caja guardado
      */
     async exec({ user, company_id, daily_cash_close_id, date }) {
-        console.log("🚀 ~ file: SaveDailyCashClose.js:29 ~ user:", user)
         try {
             if (!isValidObjectId(company_id)) {
                 throw new HttpError('El ID de la compañía no es válido.', 400)
@@ -36,15 +35,12 @@ module.exports = class SaveDailyCashClose {
             // Si se proporciona una fecha específica, usarla; de lo contrario, usar la fecha actual
             const rawDateString = date || new Date().toISOString().split('T')[0];
             const dateString = String(rawDateString).split('T')[0];
-            console.log('Fecha recibida para cierre:', dateString);
+            
             
             // Crear fechas sin problemas de zona horaria
             this.today = new Date(dateString + 'T00:00:00.000Z');
             this.tomorrow = new Date(dateString + 'T00:00:00.000Z');
             this.tomorrow.setDate(this.tomorrow.getDate() + 1);
-            
-            console.log('Fecha inicio para filtros:', this.today);
-            console.log('Fecha fin para filtros:', this.tomorrow);
 
             // Verificar si el usuario tiene cierres pendientes de días anteriores (solo para cierres del día actual sin fecha específica)
             if (!date) {
@@ -122,10 +118,6 @@ module.exports = class SaveDailyCashClose {
                     closeDate = new Date(); // Hora actual del servidor
                 }
                 
-                console.log('Fecha para cierre de caja:', dateString);
-                console.log('Tipo de cierre:', isAutomaticClose ? 'Automático' : 'Manual');
-                console.log('Fecha formateada para guardar:', closeDate);
-                
                 const userBalance = await this.getUserOrEmployeeBalance(user._id)
                 dailyCashClose = await this.daily_cash_close_model.create({
                     company: company_id,
@@ -152,7 +144,6 @@ module.exports = class SaveDailyCashClose {
                     auto_update: true,
                     target_date: closeDateStr
                 })
-                console.log(`[DailyCashClose] Cierre total del ${closeDateStr} actualizado automáticamente`)
             } catch (totalCloseError) {
                 // No bloquear el cierre individual si falla la actualización del total
                 console.error('[DailyCashClose] Error al actualizar cierre total automáticamente:', totalCloseError.message)
@@ -372,7 +363,7 @@ module.exports = class SaveDailyCashClose {
             {
                 $match: {
                     company: new mongoose.Types.ObjectId(company_id),
-                    'created_by._id': new mongoose.Types.ObjectId(user_id),
+                    'credit_info.created_by._id': new mongoose.Types.ObjectId(user_id),
                     $or: [
                         // Facturas creadas hoy como crédito
                         { createdAt: { $gte: this.today, $lt: this.tomorrow } },
@@ -770,7 +761,7 @@ module.exports = class SaveDailyCashClose {
     async hasActivityBetween(company_id, user_id, from, to) {
         const [invPay, invCredit, prevCredPay, purchPay, varExp, transfers] = await Promise.all([
             this.invoice_payments_model.countDocuments({ company: company_id, 'registered_by._id': user_id, createdAt: { $gte: from, $lt: to }, isArchived: { $ne: true } }),
-            this.invoices_model.countDocuments({ company: company_id, 'created_by._id': user_id, createdAt: { $gte: from, $lt: to }, 'credit_info.is_credit': true, isArchived: false }),
+            this.invoices_model.countDocuments({ company: company_id, 'credit_info.created_by._id': user_id, createdAt: { $gte: from, $lt: to }, 'credit_info.is_credit': true, isArchived: false }),
             this.invoice_payments_model.countDocuments({ company: company_id, 'registered_by._id': user_id, createdAt: { $gte: from, $lt: to }, isArchived: { $ne: true } }),
             this.purchase_payments_model.countDocuments({ company: company_id, 'registered_by._id': user_id, createdAt: { $gte: from, $lt: to }, isArchived: { $ne: true } }),
             this.variable_expense_model.countDocuments({ company: company_id, 'created_by._id': user_id, createdAt: { $gte: from, $lt: to }, isArchived: { $ne: true } }),
@@ -811,7 +802,6 @@ module.exports = class SaveDailyCashClose {
             // Evitar duplicados si ya existe un cierre para ese día
             const existsClose = await this.daily_cash_close_model.exists({ company: company_id, 'created_by._id': user_id, date: { $gte: dayStart, $lte: dayEnd } })
             if (hasActivity && !existsClose) {
-                console.log('[DailyCashClose] Generando cierre pendiente para:', dayStart.toISOString())
                 // Preparar contexto de fechas y recopilar datos
                 const backupToday = this.today
                 const backupTomorrow = this.tomorrow

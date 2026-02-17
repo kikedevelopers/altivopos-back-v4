@@ -110,6 +110,9 @@ const PERMISSIONS = [
   'manage_employee_boxes',
   'create_employee_box_transactions',
   'create_any_box_transactions',
+
+  // Cierre de Caja
+  'perform_daily_cash_close',
 ]
 
 const PERMISSIONS_SET = new Set(PERMISSIONS)

@@ -1170,6 +1170,7 @@ module.exports = class Invoicing {
                     payments: totalPayments,
                     balance: balance,
                     seller: invoice.created_by?.name || 'SIN VENDEDOR',
+                    cashier: invoice.credit_info?.created_by?.name || 'SIN CAJERO',
                     due_date: invoice.credit_info?.expiration_date
                         ? dayjs(invoice.credit_info.expiration_date).format('DD-MM-YYYY')
                         : 'SIN FECHA',
