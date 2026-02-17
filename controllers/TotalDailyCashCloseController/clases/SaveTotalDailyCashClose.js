@@ -430,12 +430,55 @@ module.exports = class SaveTotalDailyCashClose {
                 throw new HttpError('No hay cierres individuales para consolidar en el día actual.', 400)
             }
             
+            // Filtrar cierres: excluir usuarios sin permiso que tengan todos los totales en 0
+            const { getUserPermissions } = require('../../helpers/getUserPermissions')
             
+            console.log(`[TotalClose] Procesando ${dailyCloses.length} cierres individuales para filtrado`)
             
+            const filteredCloses = []
+            for (const close of dailyCloses) {
+                // Verificar permiso del usuario
+                const userId = close.created_by?._id
+                if (!userId) {
+                    console.log('[TotalClose] Cierre sin usuario, omitiendo:', close._id)
+                    continue
+                }
+                
+                const userPermissions = await getUserPermissions(userId, company_id)
+                const hasClosePermission = userPermissions.includes('perform_daily_cash_close')
+                
+                // Verificar si todos los totales están en 0
+                const allZero = (
+                    close.total_cash_sales === 0 &&
+                    close.total_consignment_sales === 0 &&
+                    close.total_credit_sales === 0 &&
+                    close.total_credit_payments === 0 &&
+                    close.total_previous_credit_payments === 0 &&
+                    close.total_purchase_payments === 0 &&
+                    close.total_variable_expenses === 0
+                )
+                
+                console.log(`[TotalClose] Usuario ${close.created_by.name}: permiso=${hasClosePermission}, allZero=${allZero}`)
+                
+                // Incluir si: tiene permiso O tiene actividad (no todos en 0)
+                if (hasClosePermission || !allZero) {
+                    filteredCloses.push(close)
+                    console.log(`[TotalClose] ✓ Cierre incluido para ${close.created_by.name}`)
+                } else {
+                    console.log(`[TotalClose] ✗ Cierre excluido para ${close.created_by.name} (sin permiso y sin actividad)`)
+                }
+            }
             
+            console.log(`[TotalClose] Cierres después de filtrado: ${filteredCloses.length}/${dailyCloses.length}`)
+            
+            // Verificar si hay cierres después del filtrado
+            if (filteredCloses.length === 0) {
+                console.log('[TotalClose] No hay cierres para incluir después del filtrado de permisos')
+                throw new HttpError('No hay cierres individuales válidos para consolidar en el día actual.', 400)
+            }
             
             // Preparar los cierres individuales para incluirlos en el cierre total
-            const included_closes = dailyCloses.map((close, index) => {
+            const included_closes = filteredCloses.map((close, index) => {
                 
                 
                 // Asegurarse de que created_by existe y tiene la estructura correcta

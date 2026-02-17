@@ -180,6 +180,19 @@ module.exports = class GetDailyCashClose {
                 throw new HttpError('IDs no válidos.', 400)
             }
 
+            const { getUserPermissions } = require('../../helpers/getUserPermissions')
+            
+            // Verificar si el usuario tiene permiso de cierre de caja
+            const userPermissions = await getUserPermissions(user_id, company_id)
+            const hasClosePermission = userPermissions.includes('perform_daily_cash_close')
+            
+            if (!hasClosePermission) {
+                return { 
+                    has_pending: false, 
+                    pending_dates: []
+                }
+            }
+
             const invoice_payments_model = require('../../../database/models/InvoicePayments')
             const invoices_model = require('../../../database/models/Invoices')
             const purchase_payments_model = require('../../../database/models/PurchasePayments')
@@ -188,8 +201,6 @@ module.exports = class GetDailyCashClose {
 
             const companyOid = new mongoose.Types.ObjectId(company_id)
             const uid = new mongoose.Types.ObjectId(user_id)
-
-            console.log('[CheckPendingClosure] company_id:', company_id, 'user_id:', user_id)
 
             // Buscar fechas con actividad en los últimos 30 días usando aggregation
             const thirtyDaysAgo = new Date()
@@ -210,9 +221,9 @@ module.exports = class GetDailyCashClose {
                 dateGroupStage
             ])
 
-            // 2. Facturas creadas (todas, no solo crédito)
+            // 2. Facturas a crédito otorgadas por el cajero
             const invoiceDates = await invoices_model.aggregate([
-                { $match: { company: companyOid, 'created_by._id': uid, createdAt: { $gte: thirtyDaysAgo, $lte: now }, isArchived: false } },
+                { $match: { company: companyOid, 'credit_info.created_by._id': uid, 'credit_info.is_credit': true, createdAt: { $gte: thirtyDaysAgo, $lte: now }, isArchived: false } },
                 dateGroupStage
             ])
 
@@ -240,11 +251,9 @@ module.exports = class GetDailyCashClose {
                 arr.forEach(d => activityDatesSet.add(d._id))
             })
 
-            console.log('[CheckPendingClosure] Fechas con actividad:', Array.from(activityDatesSet).sort())
-            console.log('[CheckPendingClosure] Detalle: payments=', paymentDates.map(d=>d._id), 'invoices=', invoiceDates.map(d=>d._id), 'purchPay=', purchasePayDates.map(d=>d._id), 'varExp=', varExpDates.map(d=>d._id), 'transfers=', transferDates.map(d=>d._id))
+           
 
             if (activityDatesSet.size === 0) {
-                console.log('[CheckPendingClosure] Sin actividad en los últimos 30 días')
                 return { has_pending: false, pending_dates: [] }
             }
 
@@ -270,16 +279,11 @@ module.exports = class GetDailyCashClose {
             const closedDatesSet = new Set()
             existingCloses.forEach(d => closedDatesSet.add(d._id))
 
-            console.log('[CheckPendingClosure] Fechas con cierre:', Array.from(closedDatesSet))
-
             // 4. Fechas pendientes = actividad - cierres - hoy
             const todayStr = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Bogota' }) // YYYY-MM-DD
             const pendingDates = Array.from(activityDatesSet)
                 .filter(d => !closedDatesSet.has(d) && d !== todayStr)
                 .sort()
-
-            console.log('[CheckPendingClosure] Hoy Colombia:', todayStr)
-            console.log('[CheckPendingClosure] Fechas pendientes:', pendingDates)
 
             return {
                 has_pending: pendingDates.length > 0,
