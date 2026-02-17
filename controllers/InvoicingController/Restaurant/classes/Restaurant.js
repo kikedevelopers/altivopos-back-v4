@@ -109,10 +109,8 @@ module.exports = class Restaurant {
                 }
             }
 
-            // Guardar propina si existe
-            if (tip > 0) {
-                await Order.updateTip({ order_id, company_id, tip })
-            }
+            // Guardar propina (permitir 0 para editar)
+            await Order.updateTip({ order_id, company_id, tip: tip || 0 })
 
             // Cerrar la orden (solo si las validaciones pasaron)
             await order.closeOrder({ order_id, company_id, observations }, { REDIS_KEY_ORDER_DATA })

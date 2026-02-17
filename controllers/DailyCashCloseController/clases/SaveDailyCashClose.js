@@ -34,7 +34,8 @@ module.exports = class SaveDailyCashClose {
             
             // Configurar fechas para filtrar transacciones
             // Si se proporciona una fecha específica, usarla; de lo contrario, usar la fecha actual
-            const dateString = date || new Date().toISOString().split('T')[0];
+            const rawDateString = date || new Date().toISOString().split('T')[0];
+            const dateString = String(rawDateString).split('T')[0];
             console.log('Fecha recibida para cierre:', dateString);
             
             // Crear fechas sin problemas de zona horaria
@@ -108,7 +109,8 @@ module.exports = class SaveDailyCashClose {
             } else {
                 // Crear nuevo cierre
                 // Diferenciación entre cierres automáticos y manuales
-                const dateString = date || new Date().toISOString().split('T')[0];
+                const rawCloseDate = date || new Date().toISOString().split('T')[0];
+                const dateString = String(rawCloseDate).split('T')[0];
                 const isAutomaticClose = !!date; // Si se proporciona fecha específica, es automático
                 
                 let closeDate;

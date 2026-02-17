@@ -67,6 +67,17 @@ module.exports = class Super {
         }
     }
 
+    static async updateTipPercentage({ company_id, ...rest }) {
+        try {
+            const UpdateCompanySetting = require('./UpdateCompanySetting')
+            const updateCompanySetting = new UpdateCompanySetting({ company_id })
+            const results = await updateCompanySetting.updateTipPercentage({ company_id, ...rest })
+            return results
+        } catch (error) {
+            throw error
+        }
+    }
+
     static async saveAdminAccount(payload) {
         try {
             const SaveAdminAccount = require('./SaveAdminAccount')

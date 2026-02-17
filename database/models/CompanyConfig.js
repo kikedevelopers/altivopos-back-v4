@@ -19,6 +19,12 @@ const schema = new mongoose.Schema({
         type: Boolean,
         default: true,
     },
+    tip_percentage: {
+        type: Number,
+        min: 0,
+        max: 100,
+        default: 10,
+    },
     churn_risk: {
         low_max_days: { type: Number, default: 15 },
         medium_min_days: { type: Number, default: 30 },

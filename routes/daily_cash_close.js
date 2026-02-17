@@ -121,6 +121,10 @@ router.get('/CheckPendingClosure', requirePermissions(['create_sales'], { mode: 
     try {
         const { user, company_id } = routeLocals(req)
 
+        res.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate')
+        res.set('Pragma', 'no-cache')
+        res.set('Expires', '0')
+
         const resp = await DailyCashCloseController.CheckPendingClosure({
             company_id,
             user_id: user._id
