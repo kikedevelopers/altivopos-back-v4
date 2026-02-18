@@ -788,9 +788,19 @@ module.exports = class SaveDailyCashClose {
         const isCurrentDayClose = this.today && (this.today.toISOString().split('T')[0] === new Date().toISOString().split('T')[0])
         if (!isCurrentDayClose) return
 
-        // Último cierre existente
-        const lastClose = await this.daily_cash_close_model.findOne({ company: company_id, 'created_by._id': user_id })
-            .sort({ date: -1 }).lean()
+        const companyOid = new mongoose.Types.ObjectId(company_id)
+        const userOid = new mongoose.Types.ObjectId(user_id)
+
+        // Último cierre existente ANTERIOR a hoy (para no saltar días pendientes si ya hay cierre de hoy)
+        const lastClose = await this.daily_cash_close_model.findOne({
+            company: companyOid,
+            'created_by._id': userOid,
+            date: { $lt: new Date(this.today) }
+        }).sort({ date: -1 }).lean()
+
+        console.log('[generatePendingClosures] user_id:', user_id, 'company_id:', company_id)
+        console.log('[generatePendingClosures] this.today:', this.today)
+        console.log('[generatePendingClosures] lastClose:', lastClose ? { _id: lastClose._id, date: lastClose.date } : null)
 
         // Empezar desde el día posterior al último cierre; si no hay, limitar búsqueda a últimos 30 días
         const endDate = new Date(this.today) // inicio del día actual (UTC 00:00)
@@ -806,13 +816,16 @@ module.exports = class SaveDailyCashClose {
             cursor.setUTCDate(cursor.getUTCDate() + 1)
         }
 
+        console.log('[generatePendingClosures] endDate:', endDate, 'cursor inicial:', cursor)
+
         while (cursor < endDate) {
             const dayStart = new Date(Date.UTC(cursor.getUTCFullYear(), cursor.getUTCMonth(), cursor.getUTCDate(), 0, 0, 0, 0))
             const dayEnd = new Date(Date.UTC(cursor.getUTCFullYear(), cursor.getUTCMonth(), cursor.getUTCDate(), 23, 59, 59, 999))
 
             const hasActivity = await this.hasActivityBetween(company_id, user_id, dayStart, dayEnd)
             // Evitar duplicados si ya existe un cierre para ese día
-            const existsClose = await this.daily_cash_close_model.exists({ company: company_id, 'created_by._id': user_id, date: { $gte: dayStart, $lte: dayEnd } })
+            const existsClose = await this.daily_cash_close_model.exists({ company: companyOid, 'created_by._id': userOid, date: { $gte: dayStart, $lte: dayEnd } })
+            console.log('[generatePendingClosures] día:', dayStart.toISOString().split('T')[0], '| hasActivity:', hasActivity, '| existsClose:', !!existsClose)
             if (hasActivity && !existsClose) {
                 // Preparar contexto de fechas y recopilar datos
                 const backupToday = this.today
@@ -862,8 +875,12 @@ module.exports = class SaveDailyCashClose {
      */
     async generatePendingClosuresForEmployee({ company_id, employee_id }) {
         const HttpError = require('../../../classes/HttpError')
-        if (!company_id) throw new HttpError('El ID de la compañía es requerido.', 400)
         if (!employee_id) throw new HttpError('El ID del empleado es requerido.', 400)
+
+        // Obtener la compañía real del empleado (puede diferir de la del admin que hace la petición)
+        const employeeDoc = await this.employees_model.findById(employee_id).select('company').lean()
+        if (!employeeDoc) throw new HttpError('Empleado no encontrado.', 404)
+        const effective_company_id = employeeDoc.company.toString()
 
         // Fijar this.today = inicio del día actual en UTC para que generatePendingClosures funcione
         const todayStr = new Date().toISOString().split('T')[0]
@@ -876,16 +893,16 @@ module.exports = class SaveDailyCashClose {
 
         // Obtener cierres existentes antes para comparar cuáles son nuevos
         const closesBefore = await this.daily_cash_close_model.find(
-            { company: company_id, 'created_by._id': employee_id },
+            { company: effective_company_id, 'created_by._id': employee_id },
             { _id: 1, date: 1 }
         ).lean()
         const closeDatesBefore = new Set(closesBefore.map(c => c._id.toString()))
 
-        await this.generatePendingClosures(employee_id, company_id, null)
+        await this.generatePendingClosures(employee_id, effective_company_id, null)
 
         // Obtener cierres después para identificar los recién creados
         const closesAfter = await this.daily_cash_close_model.find(
-            { company: company_id, 'created_by._id': employee_id },
+            { company: effective_company_id, 'created_by._id': employee_id },
             { _id: 1, date: 1 }
         ).lean()
         const newCloses = closesAfter.filter(c => !closeDatesBefore.has(c._id.toString()))
@@ -900,7 +917,7 @@ module.exports = class SaveDailyCashClose {
                     const closeDateStr = new Date(close.date).toISOString().split('T')[0]
                     const saveTotalClose = new SaveTotalDailyCashClose()
                     await saveTotalClose.exec({
-                        company_id,
+                        company_id: effective_company_id,
                         user_id: employee_id,
                         user_name: employeeName,
                         auto_update: true,
