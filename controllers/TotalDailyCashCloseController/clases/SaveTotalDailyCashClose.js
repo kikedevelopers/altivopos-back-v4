@@ -340,8 +340,20 @@ module.exports = class SaveTotalDailyCashClose {
 
             if (allActiveIds.size === 0) return []
 
-            // Obtener nombres de los usuarios pendientes
-            const pendingIds = Array.from(allActiveIds).map(id => new mongoose.Types.ObjectId(id))
+            // Filtrar: solo usuarios con permiso perform_daily_cash_close son obligados a cerrar
+            const { getUserPermissions } = require('../../helpers/getUserPermissions')
+            const usersWithPermission = []
+            for (const id of allActiveIds) {
+                const perms = await getUserPermissions(id, company_id)
+                if (perms.includes('perform_daily_cash_close')) {
+                    usersWithPermission.push(id)
+                }
+            }
+
+            if (usersWithPermission.length === 0) return []
+
+            // Obtener nombres de los usuarios pendientes con permiso
+            const pendingIds = usersWithPermission.map(id => new mongoose.Types.ObjectId(id))
             const [users, employees] = await Promise.all([
                 users_model.find({ _id: { $in: pendingIds } }).select({ name: 1, last_name: 1 }).lean(),
                 employees_model.find({ _id: { $in: pendingIds } }).select({ name: 1, last_name: 1 }).lean()
@@ -353,7 +365,7 @@ module.exports = class SaveTotalDailyCashClose {
                 nameMap.set(u._id.toString(), fullName)
             })
 
-            return Array.from(allActiveIds).map(id => ({
+            return usersWithPermission.map(id => ({
                 _id: id,
                 name: nameMap.get(id) || 'Usuario'
             }))

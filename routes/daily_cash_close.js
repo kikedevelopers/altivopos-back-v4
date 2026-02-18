@@ -140,5 +140,31 @@ router.get('/CheckPendingClosure', requirePermissions(['create_sales'], { mode: 
     }
 })
 
+/**
+ * Ruta para generar cierres de caja pendientes de días anteriores para un empleado específico
+ * Solo accesible por administradores
+ */
+router.post('/GeneratePendingClosures', requirePermissions(['view_reports'], { mode: 'any' }), async (req, res) => {
+    try {
+        const { company_id } = routeLocals(req)
+        const { employee_id } = req.body
+
+        const resp = await DailyCashCloseController.GeneratePendingClosures({
+            company_id,
+            employee_id
+        })
+
+        res.status(200).json(SuccessResponse({
+            message: resp.generated > 0
+                ? `Se generaron ${resp.generated} cierre(s) pendiente(s) exitosamente.`
+                : 'No se encontraron cierres pendientes para generar.',
+            payload: resp
+        }))
+
+    } catch (error) {
+        throw error
+    }
+})
+
 // Exportar el router
 module.exports = router
