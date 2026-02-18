@@ -770,15 +770,16 @@ module.exports = class SaveDailyCashClose {
 
     /** Verifica si hay actividad del usuario en un rango de fechas */
     async hasActivityBetween(company_id, user_id, from, to) {
-        const [invPay, invCredit, prevCredPay, purchPay, varExp, transfers] = await Promise.all([
-            this.invoice_payments_model.countDocuments({ company: company_id, 'registered_by._id': user_id, createdAt: { $gte: from, $lt: to }, isArchived: { $ne: true } }),
-            this.invoices_model.countDocuments({ company: company_id, 'credit_info.created_by._id': user_id, createdAt: { $gte: from, $lt: to }, 'credit_info.is_credit': true, isArchived: false }),
-            this.invoice_payments_model.countDocuments({ company: company_id, 'registered_by._id': user_id, createdAt: { $gte: from, $lt: to }, isArchived: { $ne: true } }),
-            this.purchase_payments_model.countDocuments({ company: company_id, 'registered_by._id': user_id, createdAt: { $gte: from, $lt: to }, isArchived: { $ne: true } }),
-            this.variable_expense_model.countDocuments({ company: company_id, 'created_by._id': user_id, createdAt: { $gte: from, $lt: to }, isArchived: { $ne: true } }),
-            this.movement_model.countDocuments({ company: company_id, createdAt: { $gte: from, $lt: to }, movement_type: 'transfer', isArchived: { $ne: true }, $or: [ { source: user_id }, { target: user_id } ] })
+        const companyOid = new mongoose.Types.ObjectId(company_id)
+        const userOid = new mongoose.Types.ObjectId(user_id)
+        const [invPay, invCredit, purchPay, varExp, transfers] = await Promise.all([
+            this.invoice_payments_model.countDocuments({ company: companyOid, 'registered_by._id': userOid, createdAt: { $gte: from, $lt: to }, isArchived: { $ne: true } }),
+            this.invoices_model.countDocuments({ company: companyOid, 'credit_info.created_by._id': userOid, createdAt: { $gte: from, $lt: to }, 'credit_info.is_credit': true, isArchived: false }),
+            this.purchase_payments_model.countDocuments({ company: companyOid, 'registered_by._id': userOid, createdAt: { $gte: from, $lt: to }, isArchived: { $ne: true } }),
+            this.variable_expense_model.countDocuments({ company: companyOid, 'created_by._id': userOid, createdAt: { $gte: from, $lt: to }, isArchived: { $ne: true } }),
+            this.movement_model.countDocuments({ company: companyOid, createdAt: { $gte: from, $lt: to }, movement_type: 'transfer', isArchived: { $ne: true }, $or: [ { source: userOid }, { target: userOid } ] })
         ])
-        return (invPay + invCredit + prevCredPay + purchPay + varExp + transfers) > 0
+        return (invPay + invCredit + purchPay + varExp + transfers) > 0
     }
 
     /** Genera automáticamente cierres pendientes (días con actividad sin cierre), hasta el día anterior */
