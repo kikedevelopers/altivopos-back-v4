@@ -779,6 +779,7 @@ module.exports = class SaveDailyCashClose {
             this.variable_expense_model.countDocuments({ company: companyOid, 'created_by._id': userOid, createdAt: { $gte: from, $lt: to }, isArchived: { $ne: true } }),
             this.movement_model.countDocuments({ company: companyOid, createdAt: { $gte: from, $lt: to }, movement_type: 'transfer', isArchived: { $ne: true }, $or: [ { source: userOid }, { target: userOid } ] })
         ])
+        console.log(`[hasActivityBetween] ${from.toISOString().split('T')[0]} | invPay:${invPay} invCredit:${invCredit} purchPay:${purchPay} varExp:${varExp} transfers:${transfers}`)
         return (invPay + invCredit + purchPay + varExp + transfers) > 0
     }
 
