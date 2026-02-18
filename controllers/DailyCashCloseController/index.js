@@ -51,5 +51,17 @@ module.exports = {
     async CheckPendingClosure(payload) {
         const getDailyCashClose = new GetDailyCashClose()
         return await getDailyCashClose.checkPendingClosure(payload)
+    },
+
+    /**
+     * Genera cierres de caja pendientes de días anteriores para un empleado específico
+     * @param {Object} payload
+     * @param {String} payload.company_id - ID de la compañía
+     * @param {String} payload.employee_id - ID del empleado objetivo
+     * @returns {Promise<Object>} - { generated: number }
+     */
+    async GeneratePendingClosures(payload) {
+        const saveDailyCashClose = new SaveDailyCashClose()
+        return await saveDailyCashClose.generatePendingClosuresForEmployee(payload)
     }
 }

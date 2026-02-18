@@ -42,11 +42,6 @@ module.exports = class SaveDailyCashClose {
             this.tomorrow = new Date(dateString + 'T00:00:00.000Z');
             this.tomorrow.setDate(this.tomorrow.getDate() + 1);
 
-            // Verificar si el usuario tiene cierres pendientes de días anteriores (solo para cierres del día actual sin fecha específica)
-            if (!date) {
-                await this.generatePendingClosures(user._id, company_id, daily_cash_close_id)
-            }
-
             // Verificar si ya existe un cierre para este usuario en esta fecha (evitar duplicados)
             if (!daily_cash_close_id) {
                 const existingClose = await this.daily_cash_close_model.findOne({
@@ -59,7 +54,23 @@ module.exports = class SaveDailyCashClose {
                     if (date) {
                         return existingClose
                     }
-                    throw new HttpError('Ya existe un cierre de caja para esta fecha.', 400)
+                    // Si el cierre existente tiene todos los totales en 0 (fue creado automáticamente),
+                    // permitir que el usuario lo sobreescriba con el cierre manual
+                    const allZero = (
+                        (existingClose.total_cash_sales || 0) === 0 &&
+                        (existingClose.total_consignment_sales || 0) === 0 &&
+                        (existingClose.total_credit_sales || 0) === 0 &&
+                        (existingClose.total_credit_payments || 0) === 0 &&
+                        (existingClose.total_previous_credit_payments || 0) === 0 &&
+                        (existingClose.total_purchase_payments || 0) === 0 &&
+                        (existingClose.total_variable_expenses || 0) === 0
+                    )
+                    if (allZero) {
+                        // Reusar el ID del cierre vacío para actualizarlo con los datos reales
+                        daily_cash_close_id = existingClose._id.toString()
+                    } else {
+                        throw new HttpError('Ya existe un cierre de caja para esta fecha.', 400)
+                    }
                 }
             }
 
@@ -839,6 +850,68 @@ module.exports = class SaveDailyCashClose {
             // Siguiente día (UTC)
             cursor.setUTCDate(cursor.getUTCDate() + 1)
         }
+    }
+
+    /**
+     * Punto de entrada público para generar cierres pendientes de un empleado desde el controlador
+     * @param {Object} payload
+     * @param {String} payload.company_id
+     * @param {String} payload.employee_id
+     * @returns {Promise<{ generated: number }>}
+     */
+    async generatePendingClosuresForEmployee({ company_id, employee_id }) {
+        const HttpError = require('../../../classes/HttpError')
+        if (!company_id) throw new HttpError('El ID de la compañía es requerido.', 400)
+        if (!employee_id) throw new HttpError('El ID del empleado es requerido.', 400)
+
+        // Fijar this.today = inicio del día actual en UTC para que generatePendingClosures funcione
+        const todayStr = new Date().toISOString().split('T')[0]
+        this.today = new Date(todayStr + 'T00:00:00.000Z')
+        this.tomorrow = new Date(todayStr + 'T00:00:00.000Z')
+        this.tomorrow.setDate(this.tomorrow.getDate() + 1)
+        this.transactions = []
+
+        let generated = 0
+
+        // Obtener cierres existentes antes para comparar cuáles son nuevos
+        const closesBefore = await this.daily_cash_close_model.find(
+            { company: company_id, 'created_by._id': employee_id },
+            { _id: 1, date: 1 }
+        ).lean()
+        const closeDatesBefore = new Set(closesBefore.map(c => c._id.toString()))
+
+        await this.generatePendingClosures(employee_id, company_id, null)
+
+        // Obtener cierres después para identificar los recién creados
+        const closesAfter = await this.daily_cash_close_model.find(
+            { company: company_id, 'created_by._id': employee_id },
+            { _id: 1, date: 1 }
+        ).lean()
+        const newCloses = closesAfter.filter(c => !closeDatesBefore.has(c._id.toString()))
+        generated = newCloses.length
+
+        // Disparar actualización del cierre total para cada fecha generada
+        if (generated > 0) {
+            const SaveTotalDailyCashClose = require('../../TotalDailyCashCloseController/clases/SaveTotalDailyCashClose')
+            const employeeName = await this.getUserOrEmployeeName(employee_id)
+            for (const close of newCloses) {
+                try {
+                    const closeDateStr = new Date(close.date).toISOString().split('T')[0]
+                    const saveTotalClose = new SaveTotalDailyCashClose()
+                    await saveTotalClose.exec({
+                        company_id,
+                        user_id: employee_id,
+                        user_name: employeeName,
+                        auto_update: true,
+                        target_date: closeDateStr
+                    })
+                } catch (totalCloseError) {
+                    console.error('[GeneratePendingClosures] Error al actualizar cierre total para fecha', close.date, ':', totalCloseError.message)
+                }
+            }
+        }
+
+        return { generated }
     }
 
     /**
