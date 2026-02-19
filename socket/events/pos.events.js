@@ -376,6 +376,15 @@ module.exports = ({ socket, io, user_type }) => {
             await Redis.delete(cacheKey);
             console.log(`Caché eliminado: ${cacheKey} después de guardar orden`);
 
+            // Emitir mesas actualizadas con nuevos montos
+            try {
+                const Tables = require("../../controllers/InvoicingController/Restaurant/classes/Tables");
+                const tables = await Tables.getPos({ company_id: COMPANY_ID });
+                emit({ io, room_name: `${COMPANY_ID}`, user_type, event_name: 'pos_tables', payload: tables });
+            } catch (e) {
+                console.error('Error emitiendo pos_tables tras guardar orden:', e);
+            }
+
             // Emitir actualización para que todos los clientes soliciten datos actualizados
             emitInvoiceUpdate(COMPANY_ID);
 
@@ -411,6 +420,15 @@ module.exports = ({ socket, io, user_type }) => {
             const cacheKey = `${COMPANY_ID}:pos_orders`;
             await Redis.delete(cacheKey);
             console.log(`Caché eliminado: ${cacheKey} después de cerrar orden`);
+
+            // Emitir mesas actualizadas con nuevos montos
+            try {
+                const Tables = require("../../controllers/InvoicingController/Restaurant/classes/Tables");
+                const tables = await Tables.getPos({ company_id: COMPANY_ID });
+                emit({ io, room_name: `${COMPANY_ID}`, user_type, event_name: 'pos_tables', payload: tables });
+            } catch (e) {
+                console.error('Error emitiendo pos_tables tras cerrar orden:', e);
+            }
 
             // Emitir actualización para que todos los clientes soliciten datos actualizados
             emitInvoiceUpdate(COMPANY_ID);
