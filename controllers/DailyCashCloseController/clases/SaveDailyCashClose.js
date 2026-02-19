@@ -793,28 +793,28 @@ module.exports = class SaveDailyCashClose {
         const userOid = new mongoose.Types.ObjectId(user_id)
 
         // Último cierre existente ANTERIOR a hoy (para no saltar días pendientes si ya hay cierre de hoy)
+        // Buscar todos los cierres anteriores a hoy y tomar el más reciente por createdAt
         const lastClose = await this.daily_cash_close_model.findOne({
             company: companyOid,
             'created_by._id': userOid,
-            date: { $lt: new Date(this.today) }
-        }).sort({ date: -1 }).lean()
+            createdAt: { $lt: new Date(this.today) }
+        }).sort({ createdAt: -1 }).lean()
 
         console.log('[generatePendingClosures] user_id:', user_id, 'company_id:', company_id)
         console.log('[generatePendingClosures] this.today:', this.today)
-        console.log('[generatePendingClosures] lastClose:', lastClose ? { _id: lastClose._id, date: lastClose.date } : null)
+        console.log('[generatePendingClosures] lastClose:', lastClose ? { _id: lastClose._id, date: lastClose.date, createdAt: lastClose.createdAt } : null)
 
         // Empezar desde el día posterior al último cierre; si no hay, limitar búsqueda a últimos 30 días
         const endDate = new Date(this.today) // inicio del día actual (UTC 00:00)
-        const startDate = new Date(lastClose?.date || new Date(this.today))
-        // Si no hay último cierre, buscar hasta 30 días atrás (en UTC)
-        if (!lastClose) startDate.setUTCDate(startDate.getUTCDate() - 30)
 
-        // Iterar día por día hasta el inicio de hoy (incluye ayer)
-        let cursor = new Date(startDate)
-        // Si existía lastClose, empezar al día siguiente (en UTC)
+        let cursor
         if (lastClose) {
-            cursor = new Date(lastClose.date)
-            cursor.setUTCDate(cursor.getUTCDate() + 1)
+            // Calcular el inicio del día UTC del lastClose.date (ignorar hora para evitar desfases)
+            const lcd = new Date(lastClose.date)
+            cursor = new Date(Date.UTC(lcd.getUTCFullYear(), lcd.getUTCMonth(), lcd.getUTCDate() + 1, 0, 0, 0, 0))
+        } else {
+            cursor = new Date(this.today)
+            cursor.setUTCDate(cursor.getUTCDate() - 30)
         }
 
         console.log('[generatePendingClosures] endDate:', endDate, 'cursor inicial:', cursor)
