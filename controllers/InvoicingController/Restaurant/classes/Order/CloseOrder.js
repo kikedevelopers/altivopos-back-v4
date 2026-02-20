@@ -137,6 +137,20 @@ module.exports = class CloseOrder {
             order = { ...order, ...set_operation }
 
             await this.#redis.set(this.REDIS_KEY_ORDER_DATA, order, 300)
+
+            // Obtener información del domicilio si existe
+            const shipping_model = require('../../../../../database/models/DeliveryShipping')
+            const delivery_shipping = await shipping_model
+                .findOne({ company: company_oid, invoice: order_oid, isArchived: false })
+                .select({ invoice: 1, delivery: 1, payer_mode: 1, amount: 1, balance: 1 })
+                .populate([{ path: 'delivery', select: { name: 1 } }])
+                .lean()
+
+            if (delivery_shipping) {
+                order.delivery_shipping = delivery_shipping
+            }
+
+            return order
         } catch (error) {
             await this.#redis.delete(this.REDIS_KEY_ORDER_DATA)
             await this.#redis.delete(`${this.#REDIS_CONSECUTIVE_KEY}:${company_id}`)
