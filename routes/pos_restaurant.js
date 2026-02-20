@@ -25,9 +25,20 @@ router.post('/Restaurant/SaveOrder{/:order_id}', requirePermissions(['register_o
         await Redis.delete(tablesCacheKey)
 
         // Limpiar caché de facturas relacionadas con esta compañía
-        // Como no tenemos un invoice_id específico, limpiamos usando un patrón
         const invoicePattern = `invoice_data_${company_id}:*`
         await Redis.deletePattern(invoicePattern)
+
+        // Emitir mesas actualizadas via socket con order_id y amount correctos
+        try {
+            if (req.io) {
+                const Tables = require('../controllers/InvoicingController/Restaurant/classes/Tables')
+                const tables = await Tables.getPos({ company_id })
+                req.io.to(`${company_id}`).emit('pos_tables', tables)
+                console.log(`[Socket] Emitido pos_tables a sala ${company_id} tras SaveOrder`)
+            }
+        } catch (err) {
+            console.error('[Socket] Error al emitir pos_tables tras SaveOrder:', err)
+        }
 
         res.status(201).json(SuccessResponse({
             message: Boolean(order_id) ? `El pedido se actualizo exitosamente #P-${resp['order_number']}..` : `El pedido se registro exitosamente #P-${resp['order_number']}.`,
