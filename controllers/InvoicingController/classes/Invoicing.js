@@ -752,9 +752,9 @@ module.exports = class Invoicing {
                 query_date_range = {
                     $or: [
                         {
-                            // Ventas a crédito: usar createdAt de la factura
+                            // Ventas a crédito: usar updatedAt (fecha de conversión a crédito)
                             'credit_info.is_credit': true,
-                            createdAt: {
+                            updatedAt: {
                                 $gte: dateRangeStart,
                                 $lte: dateRangeEnd,
                             }
@@ -885,8 +885,8 @@ module.exports = class Invoicing {
             
             // Ordenar por la fecha correspondiente según el tipo de venta
             invoices = invoices.sort((a, b) => {
-                const dateA = a?.credit_info?.is_credit ? new Date(a.createdAt) : new Date(a.payment_date || a.updatedAt)
-                const dateB = b?.credit_info?.is_credit ? new Date(b.createdAt) : new Date(b.payment_date || b.updatedAt)
+                const dateA = a?.credit_info?.is_credit ? new Date(a.updatedAt) : new Date(a.payment_date || a.updatedAt)
+                const dateB = b?.credit_info?.is_credit ? new Date(b.updatedAt) : new Date(b.payment_date || b.updatedAt)
                 return dateB - dateA // Orden descendente (más reciente primero)
             })
 
@@ -910,8 +910,8 @@ module.exports = class Invoicing {
             if (group_by === "date") {
                 // Solo agrupar por fecha en el backend
                 invoices = _.groupBy(invoices, (invoice) => {
-                    // Usar createdAt para créditos, payment_date para efectivo
-                    const dateToUse = invoice?.credit_info?.is_credit ? invoice.createdAt : (invoice.payment_date || invoice.updatedAt)
+                    // Usar updatedAt para créditos (fecha de conversión), payment_date para efectivo
+                    const dateToUse = invoice?.credit_info?.is_credit ? invoice.updatedAt : (invoice.payment_date || invoice.updatedAt)
                     return dayjs(dateToUse).format("MM-DD-YYYY")
                 })
                 let new_array = []
