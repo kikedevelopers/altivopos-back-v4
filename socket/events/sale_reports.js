@@ -22,6 +22,7 @@ module.exports = ({ socket, io, user_type }) => {
                 ...payload,
                 company_id: COMPANY_ID,
                 filter_user_id: isAdminLike ? null : user?._id,
+                exclude_paid_credits: true,
             })
             socket.emit("sale_reports", reports);
         } catch (error) {
