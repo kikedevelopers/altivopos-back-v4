@@ -692,7 +692,8 @@ module.exports = class Invoicing {
                 business_type,
                 zone,
                 city,
-                neighborhood
+                neighborhood,
+                exclude_paid_credits = false
             } = (payload || {})
 
             company_id = Validation.oid(company_id, "El identificador de la empresa es requerido.")
@@ -754,6 +755,7 @@ module.exports = class Invoicing {
                         {
                             // Ventas a crédito: usar updatedAt (fecha de conversión a crédito)
                             'credit_info.is_credit': true,
+                            ...(exclude_paid_credits ? { balance: { $gt: 0 } } : {}),
                             updatedAt: {
                                 $gte: dateRangeStart,
                                 $lte: dateRangeEnd,
