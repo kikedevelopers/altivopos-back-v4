@@ -103,6 +103,19 @@ const schema = new mongoose.Schema({
             required: true
         }
     },
+    edit_by: {
+        _id: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: 'User',
+        },
+        name: {
+            type: String,
+            trim: true,
+        },
+        edited_at: {
+            type: Date,
+        }
+    },
     electronic_document: {
         fac_code: {
             type: String,

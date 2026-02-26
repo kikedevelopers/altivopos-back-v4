@@ -35,6 +35,7 @@ module.exports = class SaveOrder extends MongoSession {
 
             const data = await this.#OrderValidate.exec(payload) // validar pedido
             let { invoice_lines, ...invoice_data } = (data || {})
+            const current_user = invoice_data?.created_by || null
 
             if (isUpdate) {
                 // Modo actualización: usar order_id y company_id del payload
@@ -52,6 +53,16 @@ module.exports = class SaveOrder extends MongoSession {
 
                 if (invoice_data?.sale_context !== undefined) {
                     delete invoice_data.sale_context
+                }
+
+                // Mantener inmutable el usuario creador y registrar el último editor
+                delete invoice_data.created_by
+                if (current_user?._id) {
+                    invoice_data.edit_by = {
+                        _id: current_user._id,
+                        name: current_user.name,
+                        edited_at: new Date(),
+                    }
                 }
 
                 // Actualizar datos de la factura
@@ -79,7 +90,7 @@ module.exports = class SaveOrder extends MongoSession {
             // Registrar acción
             await this.#registerUserAction({
                 company_id: (invoice_data.company_id || this.#company_id),
-                user_id: invoice_data.created_by._id,
+                user_id: current_user?._id,
                 action_type: isUpdate ? 'update_order_retail' : 'create_order_retail',
                 action_details: {
                     order_id: this.#order_id,

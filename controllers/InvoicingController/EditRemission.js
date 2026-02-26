@@ -249,6 +249,11 @@ class EditRemission {
                     balance: newBalance,
                     observations: observations,
                     customer: finalCustomerId || null,
+                    edit_by: {
+                        _id: user_id,
+                        name: user_name,
+                        edited_at: new Date(),
+                    },
                     updatedAt: new Date()
                 },
                 { new: true, session }

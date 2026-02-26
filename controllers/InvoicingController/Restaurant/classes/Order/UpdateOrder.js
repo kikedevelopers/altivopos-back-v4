@@ -40,6 +40,17 @@ module.exports = class UpdateOrder {
             // Validar los datos de la orden
             const data = await this.#OrderValidate.exec(payload, customConfig)
             let { invoice_lines, ...invoice_data } = (data || {})
+            const current_user = invoice_data?.created_by || null
+
+            // created_by debe permanecer inmutable en la orden
+            delete invoice_data.created_by
+            if (current_user?._id) {
+                invoice_data.edit_by = {
+                    _id: current_user._id,
+                    name: current_user.name,
+                    edited_at: new Date(),
+                }
+            }
 
             console.time("Update invoice")
             // Actualizar la información de la factura (subtotal, total, etc.)

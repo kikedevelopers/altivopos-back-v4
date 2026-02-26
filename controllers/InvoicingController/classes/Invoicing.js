@@ -809,7 +809,7 @@ module.exports = class Invoicing {
             }
 
             let invoices = await InvoiceModel.find(query)
-                .select({ created_by: 1, customer: 1, order_number: 1, remission_number: 1, invoice_lines: 1, balance: 1, electronic_document: 1, createdAt: 1, updatedAt: 1, credit_info: 1 })
+                .select({ created_by: 1, customer: 1, order_number: 1, remission_number: 1, invoice_lines: 1, balance: 1, electronic_document: 1, createdAt: 1, updatedAt: 1, credit_info: 1, branch: 1 })
                 .populate({
                     path: "invoice_lines",
                     select: { item_totals: 1 }
@@ -1013,9 +1013,13 @@ module.exports = class Invoicing {
             delete item.invoice_lines
 
             acc.length += 1
-            acc.total += invoice_lines.reduce((acc, line) => (acc + (line?.item_totals?.total || 0)), 0)
-            acc.profit += invoice_lines.reduce((acc, line) => (acc + (line?.item_totals?.profit || 0)), 0)
-            acc.margin = round(((acc.profit / acc.total) * 100), 2)
+
+            // Las remisiones con sucursal (branch != null) se listan, pero no suman en agregados.
+            if (!item?.branch) {
+                acc.total += invoice_lines.reduce((acc, line) => (acc + (line?.item_totals?.total || 0)), 0)
+                acc.profit += invoice_lines.reduce((acc, line) => (acc + (line?.item_totals?.profit || 0)), 0)
+                acc.margin = round(((acc.profit / acc.total) * 100), 2)
+            }
 
             item.customer = Boolean((item?.customer?._id)) ? item.customer : { name: "CONSUMIDOR FINAL" }
 
