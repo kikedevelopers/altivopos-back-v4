@@ -8,7 +8,7 @@ const NODE_ENV = getEnv("NODE_ENV")
 const DB_HOST = getEnv("DB_HOST")
 const DB_NAME = getEnv("DB_NAME")
 
-const URL_DB = (NODE_ENV === "production") ? `${DB_HOST}/${DB_NAME}?authSource=admin&replicaSet=rs0` : `${DB_HOST}/${DB_NAME}?replicaSet=rs0`
+const URL_DB = (NODE_ENV === "production") ? `${DB_HOST}/${DB_NAME}?authSource=admin&replicaSet=rs0` : `${DB_HOST}/${DB_NAME}?authSource=admin&replicaSet=rs0&directConnection=true`
 
 mongoose.connect(URL_DB)
     .then(async () => {
