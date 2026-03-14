@@ -61,10 +61,18 @@ router.get('/GetVariableExpenses', requirePermissions(['view_finances','view_rep
 
         const isAdminLike = (!is_employee && ['super','admin','development'].includes(user_type)) || role_privileges === 'all'
 
+        // Si no se proporcionan fechas, usar últimos 7 días por defecto
+        const dayjs = require('dayjs')
+        const hasDateFilter = queries?.min_date || queries?.max_date
+        const defaultMinDate = hasDateFilter ? queries.min_date : dayjs().subtract(6, 'days').format('DD-MM-YYYY')
+        const defaultMaxDate = hasDateFilter ? queries.max_date : dayjs().format('DD-MM-YYYY')
+
         const resp = await VariableExpenseController.getExpenses({
             user,
             company_id,
             ...queries,
+            min_date: defaultMinDate,
+            max_date: defaultMaxDate,
             filter_user_id: isAdminLike ? null : user?._id,
         })
 
