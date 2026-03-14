@@ -388,28 +388,6 @@ module.exports = class SaveDailyCashClose {
             },
             {
                 $lookup: {
-                    from: 'invoice_payments',
-                    let: { invoice_id: '$_id' },
-                    pipeline: [
-                        {
-                            $match: {
-                                $expr: { $eq: ['$invoice_id', '$$invoice_id'] },
-                                isArchived: false,
-                                createdAt: { $gte: this.today, $lt: this.tomorrow }
-                            }
-                        }
-                    ],
-                    as: 'payments_today'
-                }
-            },
-            {
-                $match: {
-                    // Excluir facturas que tienen pagos del día (esos van en credit_payments)
-                    payments_today: { $size: 0 }
-                }
-            },
-            {
-                $lookup: {
                     from: 'customers',
                     localField: 'customer',
                     foreignField: '_id',
