@@ -38,17 +38,13 @@ module.exports = class OrderValidate {
 
                 value.invoice_type = "order" // asignar el tipo de factura como pedido por defecto.
                 
-                // Calcular el total basado en subtotal, descuento de factura y descuentos por línea
+                // Calcular el total basado en subtotal y descuento de factura
+                // NOTA: El descuento de la factura ya incluye la sumatoria de los descuentos por línea enviados desde el frontend
                 const subtotal = value.subtotal || 0;
                 const discount = value.discount || 0;
                 
-                // Calcular descuentos por línea de producto
-                const lineDiscounts = (value.invoice_lines || []).reduce((acc, line) => {
-                    return acc + (line.discount_totals?.amount || 0);
-                }, 0);
-                
-                // Total = Subtotal - Descuento de factura - Descuentos por línea
-                value.total = subtotal - discount - lineDiscounts;
+                // Total = Subtotal - Descuento de factura
+                value.total = subtotal - discount;
                 
                 value.balance = value.total
                 return value
