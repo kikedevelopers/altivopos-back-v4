@@ -753,10 +753,10 @@ module.exports = class Invoicing {
                 query_date_range = {
                     $or: [
                         {
-                            // Ventas a crédito: usar updatedAt (fecha de conversión a crédito)
+                            // Ventas a crédito: usar createdAt (fecha de creación de la factura)
                             'credit_info.is_credit': true,
                             ...(exclude_paid_credits ? { balance: { $gt: 0 } } : {}),
-                            updatedAt: {
+                            createdAt: {
                                 $gte: dateRangeStart,
                                 $lte: dateRangeEnd,
                             }
