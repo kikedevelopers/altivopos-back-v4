@@ -42,7 +42,8 @@ module.exports = class SaveDailyCashClose {
             this.tomorrow = new Date(dateString + 'T00:00:00.000Z');
             this.tomorrow.setDate(this.tomorrow.getDate() + 1);
 
-            // Verificar si ya existe un cierre para este usuario en esta fecha (evitar duplicados)
+            // Si ya existe un cierre para este usuario en esta fecha, reusar su ID para actualizarlo
+            // Esto permite cierres parciales (el último actualiza al primero) y re-generar cierres pendientes
             if (!daily_cash_close_id) {
                 const existingClose = await this.daily_cash_close_model.findOne({
                     company: company_id,
@@ -50,27 +51,7 @@ module.exports = class SaveDailyCashClose {
                     date: { $gte: this.today, $lt: this.tomorrow }
                 }).lean()
                 if (existingClose) {
-                    // Si es un cierre pendiente (fecha específica proporcionada), retornar el existente sin error
-                    if (date) {
-                        return existingClose
-                    }
-                    // Si el cierre existente tiene todos los totales en 0 (fue creado automáticamente),
-                    // permitir que el usuario lo sobreescriba con el cierre manual
-                    const allZero = (
-                        (existingClose.total_cash_sales || 0) === 0 &&
-                        (existingClose.total_consignment_sales || 0) === 0 &&
-                        (existingClose.total_credit_sales || 0) === 0 &&
-                        (existingClose.total_credit_payments || 0) === 0 &&
-                        (existingClose.total_previous_credit_payments || 0) === 0 &&
-                        (existingClose.total_purchase_payments || 0) === 0 &&
-                        (existingClose.total_variable_expenses || 0) === 0
-                    )
-                    if (allZero) {
-                        // Reusar el ID del cierre vacío para actualizarlo con los datos reales
-                        daily_cash_close_id = existingClose._id.toString()
-                    } else {
-                        throw new HttpError('Ya existe un cierre de caja para esta fecha.', 400)
-                    }
+                    daily_cash_close_id = existingClose._id.toString()
                 }
             }
 
@@ -103,16 +84,17 @@ module.exports = class SaveDailyCashClose {
             let dailyCashClose
 
             if (daily_cash_close_id) {
-                dailyCashClose = await this.daily_cash_close_model.findOneAndUpdate(
-                    { _id: daily_cash_close_id, company: company_id },
-                    {
-                        $set: {
-                            transactions: this.transactions,
-                            status: 'closed'
-                        }
-                    },
-                    { new: true }
-                )
+                dailyCashClose = await this.daily_cash_close_model.findOne({
+                    _id: daily_cash_close_id,
+                    company: company_id
+                })
+                if (dailyCashClose) {
+                    dailyCashClose.transactions = this.transactions
+                    dailyCashClose.status = 'closed'
+                    const userBalance = await this.getUserOrEmployeeBalance(user._id)
+                    dailyCashClose.created_by.balance = userBalance
+                    await dailyCashClose.save() // dispara pre('save') -> calculateTotals()
+                }
             } else {
                 // Crear nuevo cierre
                 // Diferenciación entre cierres automáticos y manuales
