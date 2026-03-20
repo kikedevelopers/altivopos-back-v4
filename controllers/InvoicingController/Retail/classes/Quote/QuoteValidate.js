@@ -47,11 +47,7 @@ module.exports = class QuoteValidate {
                 const subtotal = value.subtotal || 0;
                 const discount = value.discount || 0;
 
-                const lineDiscounts = (value.invoice_lines || []).reduce((acc, line) => {
-                    return acc + (line.discount_totals?.amount || 0);
-                }, 0);
-
-                value.total = subtotal - discount - lineDiscounts;
+                value.total = subtotal - discount;
                 value.balance = value.total
                 return value
             })
