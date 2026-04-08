@@ -357,12 +357,7 @@ module.exports = class SaveDailyCashClose {
                 $match: {
                     company: new mongoose.Types.ObjectId(company_id),
                     'credit_info.created_by._id': new mongoose.Types.ObjectId(user_id),
-                    $or: [
-                        // Facturas creadas hoy como crédito
-                        { createdAt: { $gte: this.today, $lt: this.tomorrow } },
-                        // Facturas convertidas a crédito hoy (actualizadas hoy)
-                        { updatedAt: { $gte: this.today, $lt: this.tomorrow } }
-                    ],
+                    createdAt: { $gte: this.today, $lt: this.tomorrow },
                     'credit_info.is_credit': true,
                     branch: null,
                     isArchived: false
